@@ -1,0 +1,404 @@
+import { useEffect, useMemo, useState } from "react";
+import { Fan, Play, Plus, ShieldAlert, Square, Thermometer, Trash2 } from "lucide-react";
+import { api } from "../lib/api";
+import { call, patchSettingsLocal, reloadSettings, usePoll, useSettings } from "../lib/store";
+import { FAN_PRESETS, fmt, sensorDigits, sensorUnit, tempColor } from "../lib/format";
+import type { BridgeState, BridgeStatus, FanControl, FanCurve, FanMode, FanPreset, Sensor } from "../lib/types";
+import { CurveEditor } from "../components/charts";
+import { Badge, Btn, Card, Empty, Input, Notice, PageHeader, Segmented, Select, Toggle } from "../components/ui";
+
+const STATUS: Record<BridgeStatus, { label: string; tone: "ok" | "warn" | "hot" | "dim" }> = {
+  running: { label: "Çalışıyor", tone: "ok" },
+  starting: { label: "Başlatılıyor", tone: "warn" },
+  stopped: { label: "Durduruldu", tone: "dim" },
+  error: { label: "Hata", tone: "hot" },
+  missing: { label: "Köprü bulunamadı", tone: "hot" },
+};
+
+const DEFAULT_POINTS: [number, number][] = [
+  [40, 25],
+  [60, 40],
+  [75, 65],
+  [88, 100],
+];
+
+function FanCard({
+  control,
+  curve,
+  tempSensors,
+  onChanged,
+  locked,
+}: {
+  control: FanControl;
+  curve: FanCurve | undefined;
+  tempSensors: Sensor[];
+  onChanged: () => void;
+  /** A global preset drives this fan: show state only. */
+  locked: boolean;
+}) {
+  const [mode, setMode] = useState<FanMode>(curve?.enabled ? "curve" : control.mode);
+  const [manual, setManual] = useState<number>(Math.round(control.percent ?? 50));
+  const [draft, setDraft] = useState<FanCurve>(
+    curve ?? { controlId: control.id, enabled: true, sourceSensorId: tempSensors[0]?.id ?? "", points: DEFAULT_POINTS, hysteresisC: 3 },
+  );
+  const [dirty, setDirty] = useState(false);
+
+  // follow backend state unless the user is mid-edit
+  useEffect(() => {
+    if (!dirty) setMode(curve?.enabled ? "curve" : control.mode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [control.mode, curve?.enabled]);
+  useEffect(() => {
+    if (!draft.sourceSensorId && tempSensors[0]) setDraft((d) => ({ ...d, sourceSensorId: tempSensors[0].id }));
+  }, [tempSensors, draft.sourceSensorId]);
+
+  const switchMode = async (m: FanMode) => {
+    setMode(m);
+    if (m === "auto") {
+      setDirty(false);
+      if (curve) await call(api.deleteFanCurve(control.id));
+      await call(api.fanAuto(control.id), `${control.name}: otomatik`);
+      onChanged();
+    } else if (m === "manual") {
+      setDirty(false);
+      if (curve) await call(api.deleteFanCurve(control.id));
+      await call(api.fanSet(control.id, manual));
+      onChanged();
+    } else {
+      setDirty(true); // curve is applied when saved
+    }
+  };
+
+  const saveCurve = async () => {
+    if (!draft.sourceSensorId) return;
+    const pts = [...draft.points].sort((a, b) => a[0] - b[0]);
+    await call(api.saveFanCurve({ ...draft, points: pts, enabled: true, controlId: control.id }), "Fan eğrisi kaydedildi");
+    setDirty(false);
+    onChanged();
+  };
+
+  const upd = (patch: Partial<FanCurve>) => {
+    setDraft((d) => ({ ...d, ...patch }));
+    setDirty(true);
+  };
+  const srcTemp = tempSensors.find((s) => s.id === draft.sourceSensorId)?.value ?? null;
+
+  return (
+    <div className="rounded-lg border border-line bg-panel2/50 p-4">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <Fan className="size-3.5 text-accent" />
+        <span className="truncate text-[13px] font-medium">{control.name}</span>
+        <span className="truncate text-[11px] text-faint">{control.hardware}</span>
+        <Badge tone={control.backend === "uniwill" ? "warn" : "dim"}>{control.backend}</Badge>
+        <span className="num ml-auto text-[13px]">
+          {fmt(control.rpm, 0, " RPM")} · <span className="text-accent">{fmt(control.percent, 0, "%")}</span>
+        </span>
+      </div>
+      {locked && <div className="mb-2 text-xs text-faint">Fan profili bu fanı yönetiyor. Fan başına ayar için profili &quot;Özel&quot; yapın.</div>}
+      <div className={locked ? "pointer-events-none opacity-40" : undefined} aria-disabled={locked}>
+      <div className="mb-2">
+        <Segmented<FanMode>
+          value={mode}
+          onChange={(m) => void switchMode(m)}
+          options={[
+            { value: "auto", label: "Otomatik" },
+            { value: "manual", label: "Manuel" },
+            { value: "curve", label: "Eğri" },
+          ]}
+        />
+      </div>
+
+      {mode === "manual" && (
+        <div className="flex items-center gap-4">
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={manual}
+            className="flex-1"
+            onChange={(e) => setManual(Number(e.target.value))}
+            onPointerUp={() => void call(api.fanSet(control.id, manual)).then(onChanged)}
+            onKeyUp={() => void call(api.fanSet(control.id, manual)).then(onChanged)}
+          />
+          <span className="num w-10 text-right text-sm text-accent">{manual}%</span>
+        </div>
+      )}
+
+      {mode === "curve" && (
+        <div className="flex flex-col gap-2">
+          {tempSensors.length === 0 ? (
+            <Notice>Eğri için kaynak sıcaklık sensörü bulunamadı.</Notice>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-dim">
+                Kaynak
+                <Select
+                  className="max-w-64 flex-1"
+                  value={draft.sourceSensorId}
+                  onChange={(v) => upd({ sourceSensorId: v })}
+                  options={tempSensors.map((s) => ({ value: s.id, label: `${s.hardware} · ${s.name}` }))}
+                />
+                <span className="num" style={{ color: tempColor(srcTemp) }}>{fmt(srcTemp, 0, "°C")}</span>
+                <span className="ml-auto">Histerezis</span>
+                <Input
+                  type="number"
+                  min={0}
+                  max={15}
+                  className="num w-14"
+                  value={draft.hysteresisC}
+                  onChange={(e) => upd({ hysteresisC: Math.min(15, Math.max(0, Number(e.target.value) || 0)) })}
+                />
+                °C
+              </div>
+              <CurveEditor points={draft.points} onChange={(p) => upd({ points: p })} currentTemp={srcTemp} />
+              <div className="flex flex-wrap items-center gap-1.5">
+                {draft.points.map((p, i) => (
+                  <span key={i} className="inline-flex items-center gap-1 rounded-lg border border-line px-1 py-0.5 text-[11px] text-dim">
+                    <input
+                      type="number"
+                      className="num selectable w-9 bg-transparent text-right text-text outline-none"
+                      value={p[0]}
+                      onChange={(e) => upd({ points: draft.points.map((q, j) => (j === i ? [Math.min(110, Math.max(0, Number(e.target.value) || 0)), q[1]] : q)) })}
+                    />
+                    °→
+                    <input
+                      type="number"
+                      className="num selectable w-9 bg-transparent text-right text-text outline-none"
+                      value={p[1]}
+                      onChange={(e) => upd({ points: draft.points.map((q, j) => (j === i ? [q[0], Math.min(100, Math.max(0, Number(e.target.value) || 0))] : q)) })}
+                    />
+                    %
+                    {draft.points.length > 2 && (
+                      <button type="button" className="cursor-pointer text-faint hover:text-hot" onClick={() => upd({ points: draft.points.filter((_, j) => j !== i) })}>
+                        <Trash2 className="size-3" />
+                      </button>
+                    )}
+                  </span>
+                ))}
+                <Btn
+                  small
+                  variant="ghost"
+                  onClick={() => {
+                    const last = draft.points[draft.points.length - 1] ?? [50, 50];
+                    upd({ points: [...draft.points, [Math.min(100, last[0] + 5), last[1]]] });
+                  }}
+                >
+                  <Plus /> Nokta
+                </Btn>
+                <Btn small variant="primary" className="ml-auto" disabled={!dirty || !draft.sourceSensorId} onClick={() => void saveCurve()}>
+                  {curve?.enabled && !dirty ? "Eğri etkin" : "Kaydet & uygula"}
+                </Btn>
+              </div>
+              <div className="text-[11px] text-faint">Noktaları sürükleyin · boş alana çift tık: ekle · noktaya çift tık: sil</div>
+            </>
+          )}
+        </div>
+      )}
+      </div>
+    </div>
+  );
+}
+
+export default function Sensors() {
+  const [settings, update] = useSettings();
+  const { data: bridge, error, refresh } = usePoll<BridgeState>(() => api.bridgeStatus(), 1500);
+  const { data: curves, refresh: refreshCurves } = usePoll<FanCurve[]>(() => api.getFanCurves(), null);
+  const [kind, setKind] = useState("all");
+  const [q, setQ] = useState("");
+
+  const status: BridgeStatus = bridge?.status ?? "stopped";
+  const sensors = bridge?.sensors ?? [];
+  const controls = bridge?.controls ?? [];
+  const tempSensors = useMemo(() => sensors.filter((s) => s.kind === "Temperature"), [sensors]);
+  const kinds = useMemo(() => [...new Set(sensors.map((s) => s.kind))].sort(), [sensors]);
+
+  const grouped = useMemo(() => {
+    const ql = q.trim().toLowerCase();
+    const map = new Map<string, Sensor[]>();
+    for (const s of sensors) {
+      if (kind !== "all" && s.kind !== kind) continue;
+      if (ql && !`${s.hardware} ${s.name}`.toLowerCase().includes(ql)) continue;
+      const k = s.hardware || "Diğer";
+      if (!map.has(k)) map.set(k, []);
+      map.get(k)!.push(s);
+    }
+    return [...map.entries()];
+  }, [sensors, kind, q]);
+
+  const preset: FanPreset = settings?.fanPreset ?? "custom";
+  const presetInfo = FAN_PRESETS.find((p) => p.value === preset);
+  const setPreset = async (p: FanPreset) => {
+    if (p === preset) return;
+    patchSettingsLocal({ fanPreset: p });
+    const ok = await call(api.setFanPreset(p).then(() => true));
+    await reloadSettings();
+    if (ok) changed();
+  };
+
+  const changed = () => {
+    void refresh();
+    void refreshCurves();
+  };
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <PageHeader
+        title="Sensörler & Fanlar"
+        sub="LibreHardwareMonitor köprüsü: anakart/CPU sensörleri, fan kontrolü ve FPS ölçümü"
+        right={
+          <>
+            <Badge tone={STATUS[status]?.tone ?? "dim"}>{STATUS[status]?.label ?? status}</Badge>
+            {bridge?.status === "running" && <Badge tone={bridge.elevated ? "ok" : "warn"}>{bridge.elevated ? "Yönetici" : "Kısıtlı"}</Badge>}
+            {bridge?.fpsAvailable && <Badge tone="accent">FPS</Badge>}
+            {status === "running" || status === "starting" ? (
+              <Btn variant="danger" onClick={() => void call(api.bridgeStop()).then(refresh)}>
+                <Square /> Durdur
+              </Btn>
+            ) : (
+              <Btn variant="primary" onClick={() => void call(api.bridgeStart(settings?.bridgeElevated ?? true)).then(refresh)}>
+                <Play /> Gelişmiş sensörleri başlat
+              </Btn>
+            )}
+          </>
+        }
+      />
+
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto pr-1 [&>*]:shrink-0">
+        {(bridge?.message || error) && <Notice tone={status === "error" || status === "missing" || error ? "hot" : "accent"}>{bridge?.message ?? error}</Notice>}
+        {bridge?.fanBoost && (
+          <Notice tone="warn">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="min-w-0 flex-1">
+                Fanlar <b>tam hız (boost) modunda</b>: EC her iki fanı sıcaklıktan bağımsız maksimumda tutuyor. Bu mod klavyedeki fan kısayolu (Fn) veya Control Center ile açılır; açıkken fan profilleri etki etmez.
+              </span>
+              <Btn onClick={() => void call(api.fanBoostOff(), "Tam hız modu kapatıldı")}>Tam hız modunu kapat</Btn>
+            </div>
+          </Notice>
+        )}
+
+        {status !== "running" && (
+          <Card bodyClass="flex flex-wrap items-center gap-4">
+            <div className="min-w-64 flex-1 text-[13px] leading-relaxed text-dim">
+              Çekirdek sıcaklıkları, CPU güç tüketimi, anakart fanları ve FPS sayacı için yardımcı köprü işlemi gerekir. Donanım portlarına erişim
+              yönetici yetkisi ister; başlatırken Windows UAC onayı sorulur. Köprü olmadan uygulama temel telemetriyle çalışmaya devam eder.
+            </div>
+            <div className="w-72">
+              <Toggle
+                checked={settings?.bridgeElevated ?? true}
+                disabled={!settings}
+                onChange={(v) => update({ bridgeElevated: v })}
+                label="Yönetici olarak başlat"
+                hint="Kapalıyken yalnızca yetki gerektirmeyen sensörler okunur; fan kontrolü ve FPS çalışmayabilir."
+              />
+              <Toggle checked={settings?.startBridgeOnLaunch ?? false} disabled={!settings} onChange={(v) => update({ startBridgeOnLaunch: v })} label="Uygulama açılışında başlat" />
+            </div>
+          </Card>
+        )}
+
+        {bridge?.ecBackend && (
+          <Card title={`Deneysel: Dizüstü EC fan kontrolü (${bridge.ecBackend})`} icon={<ShieldAlert />}>
+            <Notice tone="warn">
+              <b>Uyarı:</b> Bu özellik gömülü denetleyiciye (EC) doğrudan yazar ve üretici tarafından desteklenmez. Yanlış fan hızı aşırı ısınmaya,
+              kararsızlığa veya donanım hasarına yol açabilir. Fanları düşük hıza sabitleyip yük altında bırakmayın; sorun olursa bilgisayarı
+              yeniden başlatmak EC'yi fabrika davranışına döndürür. Sorumluluk size aittir.
+            </Notice>
+            <div className="mt-2">
+              <Toggle
+                checked={settings?.ecFanControl ?? false}
+                disabled={!settings}
+                onChange={(v) => update({ ecFanControl: v })}
+                label="EC fan kontrolünü etkinleştir"
+                hint={bridge.ecEnabled ? "Etkin — dizüstü fanları aşağıda kontrol edilebilir." : "Kapalı — EC yalnızca okunur, yazma yapılmaz. Değişiklik köprü yeniden başlatılınca geçerli olabilir."}
+              />
+            </div>
+          </Card>
+        )}
+
+        <Card title="Fan Kontrolü" icon={<Fan />} bodyClass="flex flex-col gap-4">
+          <div className="rounded-lg border border-accent/25 bg-accent/5 p-4">
+            <div className="mb-2 flex flex-wrap items-center gap-4">
+              <span className="text-[13px] font-semibold">Fan profili</span>
+              <Segmented<FanPreset> value={preset} onChange={(p) => void setPreset(p)} options={FAN_PRESETS.map((p) => ({ value: p.value, label: p.label }))} />
+              <div className="ml-auto flex items-center gap-2 text-xs text-dim">
+                Oyun sırasında fan profili
+                <Select<FanPreset | "none">
+                  className="h-7"
+                  disabled={!settings}
+                  value={settings?.gameFanPreset ?? "none"}
+                  onChange={(v) => update({ gameFanPreset: v })}
+                  options={[{ value: "none" as const, label: "Değiştirme" }, ...FAN_PRESETS.filter((p) => p.value !== "custom").map((p) => ({ value: p.value, label: p.label }))]}
+                />
+              </div>
+            </div>
+            <div className="text-xs text-dim">{presetInfo?.desc ?? ""}</div>
+          </div>
+
+          {controls.length === 0 && (
+            <Notice tone="warn">
+              Profilin uygulanabilmesi için kontrol edilebilir fan gerekli; şu an hiç fan kontrolü yok. Seçiminiz kaydedilir ve fanlar göründüğünde uygulanır.{" "}
+              {status !== "running"
+                ? "Önce gelişmiş sensör köprüsünü (yönetici olarak) başlatın."
+                : bridge?.ecBackend
+                  ? bridge.ecEnabled
+                    ? "EC fan kontrolü açık ama fanlar listelenmedi; yukarıdaki köprü mesajına bakın."
+                    : "Bu dizüstünde fanlar EC üzerinden yönetiliyor: yukarıdaki deneysel \"EC fan kontrolünü etkinleştir\" seçeneğini açın."
+                  : "Masaüstü anakartlarda SuperIO desteği ve PawnIO sürücüsü gerekir; dizüstülerde yalnızca Uniwill/Tongfang EC desteklenir."}
+            </Notice>
+          )}
+
+          {controls.length > 0 && (
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              {controls.map((c) => (
+                <FanCard key={c.id} control={c} curve={curves?.find((x) => x.controlId === c.id)} tempSensors={tempSensors} onChanged={changed} locked={preset !== "custom"} />
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card
+          title={`Sensörler (${sensors.length})`}
+          icon={<Thermometer />}
+          bodyClass="p-0"
+          right={
+            <>
+              <Input placeholder="Ara…" value={q} onChange={(e) => setQ(e.target.value)} className="h-7 w-36" />
+              <Select className="h-7" value={kind} onChange={setKind} options={[{ value: "all", label: "Tüm türler" }, ...kinds.map((k) => ({ value: k, label: k }))]} />
+            </>
+          }
+        >
+          {grouped.length ? (
+            grouped.map(([hwName, list]) => (
+              <div key={hwName}>
+                <div className="flex items-center gap-2 border-b border-line bg-panel2/60 px-4 py-2 text-xs font-medium">
+                  {hwName} <span className="text-faint">{list[0]?.hardwareType}</span>
+                </div>
+                <table className="w-full text-[13px]">
+                  <tbody>
+                    {list.map((s) => {
+                      const u = sensorUnit(s.kind);
+                      const d = sensorDigits(s.kind);
+                      return (
+                        <tr key={s.id} className="border-b border-line/50 last:border-0 hover:bg-panel2/40">
+                          <td className="max-w-0 w-full truncate px-4 py-2">{s.name}</td>
+                          <td className="px-2 text-[11px] text-faint">{s.kind}</td>
+                          <td className="num w-24 px-2 text-right" style={{ color: s.kind === "Temperature" ? tempColor(s.value) : undefined }}>
+                            {fmt(s.value, d)} <span className="text-faint">{u}</span>
+                          </td>
+                          <td className="num w-20 px-2 text-right text-faint">{fmt(s.min, d)}</td>
+                          <td className="num w-20 px-4 text-right text-faint">{fmt(s.max, d)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ))
+          ) : (
+            <Empty>{sensors.length ? "Filtreyle eşleşen sensör yok" : "Sensör verisi yok — köprü çalışmıyor."}</Empty>
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+}

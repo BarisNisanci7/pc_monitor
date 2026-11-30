@@ -1,0 +1,169 @@
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { Activity, Cpu, Fan, Gamepad2, Gauge, Layers, LayoutDashboard, Lightbulb, ListTree, MonitorPlay, Settings as SettingsIcon, Timer } from "lucide-react";
+import { initTelemetry, useLatest } from "./lib/store";
+import { fmt, tempColor } from "./lib/format";
+import { TelemetryPanel } from "./components/TelemetryPanel";
+import { OverlayWindow } from "./components/OverlayWindow";
+import { Toasts, cx } from "./components/ui";
+import { Bar } from "./components/charts";
+import Dashboard from "./pages/Dashboard";
+import Hardware from "./pages/Hardware";
+import Sensors from "./pages/Sensors";
+import Games from "./pages/Games";
+import Processes from "./pages/Processes";
+import Profiles from "./pages/Profiles";
+import Telemetry from "./pages/Telemetry";
+import Lighting from "./pages/Lighting";
+import Benchmark from "./pages/Benchmark";
+import OsdPage from "./pages/OsdPage";
+import SettingsPage from "./pages/SettingsPage";
+
+type PageId = "dashboard" | "hardware" | "sensors" | "games" | "processes" | "profiles" | "telemetry" | "lighting" | "benchmark" | "osd" | "settings";
+
+const NAV: { id: PageId; label: string; icon: ReactNode; group: string }[] = [
+  { id: "dashboard", label: "Genel Bakış", icon: <LayoutDashboard />, group: "İzleme" },
+  { id: "hardware", label: "Donanım", icon: <Cpu />, group: "İzleme" },
+  { id: "sensors", label: "Sensörler & Fanlar", icon: <Fan />, group: "İzleme" },
+  { id: "telemetry", label: "Telemetri", icon: <Activity />, group: "İzleme" },
+  { id: "lighting", label: "Aydınlatma", icon: <Lightbulb />, group: "İzleme" },
+  { id: "games", label: "Oyunlar", icon: <Gamepad2 />, group: "Oyun" },
+  { id: "processes", label: "İşlemler", icon: <ListTree />, group: "Oyun" },
+  { id: "profiles", label: "Mod Profilleri", icon: <Layers />, group: "Oyun" },
+  { id: "benchmark", label: "Benchmark", icon: <Timer />, group: "Oyun" },
+  { id: "osd", label: "Oyun İçi Gösterge", icon: <MonitorPlay />, group: "Oyun" },
+  { id: "settings", label: "Ayarlar", icon: <SettingsIcon />, group: "Sistem" },
+];
+
+function loadPage(): PageId {
+  try {
+    const p = localStorage.getItem("pcm.page") as PageId | null;
+    if (p && NAV.some((n) => n.id === p)) return p;
+  } catch {
+    /* ignore */
+  }
+  return "dashboard";
+}
+
+function StatusRow({ label, usage, temp }: { label: string; usage: number | null | undefined; temp: number | null | undefined }) {
+  return (
+    <div>
+      <div className="mb-1 flex items-baseline gap-2 text-xs">
+        <span className="font-medium text-dim">{label}</span>
+        <span className="num ml-auto text-text">{fmt(usage, 0, "%")}</span>
+        <span className="num w-8 text-right" style={{ color: tempColor(temp) }}>
+          {fmt(temp, 0, "°")}
+        </span>
+      </div>
+      <Bar value={usage} className="h-1.5" />
+    </div>
+  );
+}
+
+function SidebarStatus() {
+  const s = useLatest();
+  return (
+    <div className="m-3 flex flex-col gap-3 rounded-xl border border-line bg-bg/50 p-3">
+      <StatusRow label="CPU" usage={s?.cpu.usage} temp={s?.cpu.tempC} />
+      <StatusRow label="GPU" usage={s?.gpu?.usage} temp={s?.gpu?.tempC} />
+      {s?.game && (
+        <div className="flex items-center gap-2 border-t border-line pt-2.5 text-xs text-accent">
+          <span className="pulse size-2 shrink-0 rounded-full bg-accent" />
+          <span className="truncate font-medium">{s.game.name}</span>
+          {s.fps && <span className="num ml-auto shrink-0">{s.fps.fps.toFixed(0)} FPS</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MainApp() {
+  const [page, setPage] = useState<PageId>(loadPage);
+  const go = (p: PageId) => {
+    setPage(p);
+    try {
+      localStorage.setItem("pcm.page", p);
+    } catch {
+      /* ignore */
+    }
+  };
+  const groups = [...new Set(NAV.map((n) => n.group))];
+
+  return (
+    <div className="app-bg flex h-full">
+      <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-panel/80">
+        <div className="flex h-16 shrink-0 items-center gap-3 px-5">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-linear-to-br from-accent to-accent2 text-bg shadow-[0_6px_18px_-6px_var(--color-accent)]">
+            <Gauge className="size-5" strokeWidth={2.4} />
+          </span>
+          <div className="min-w-0 leading-tight">
+            <div className="text-[15px] font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+              PC Monitor
+            </div>
+            <div className="text-[11px] text-faint">Performans merkezi</div>
+          </div>
+        </div>
+        <nav className="min-h-0 flex-1 overflow-auto px-3 pb-2">
+          {groups.map((g) => (
+            <div key={g} className="mb-3">
+              <div className="px-3 pb-1.5 pt-2 text-[11px] font-semibold uppercase tracking-wider text-faint">{g}</div>
+              <div className="flex flex-col gap-0.5">
+                {NAV.filter((n) => n.group === g).map((n) => {
+                  const active = page === n.id;
+                  return (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => go(n.id)}
+                      aria-current={active ? "page" : undefined}
+                      className={cx(
+                        "relative flex h-9 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-[13px] transition-colors duration-150 [&>svg]:size-4 [&>svg]:shrink-0",
+                        active ? "bg-accent/12 font-semibold text-accent" : "text-dim hover:bg-panel2 hover:text-text",
+                      )}
+                    >
+                      {active && <span className="absolute -left-3 top-2 h-5 w-1 rounded-r-full bg-accent" />}
+                      {n.icon}
+                      <span className="truncate">{n.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+        <SidebarStatus />
+      </aside>
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <div key={page} className="page-in flex min-h-0 flex-1 flex-col px-7 pb-6 pt-6">
+          {page === "dashboard" && <Dashboard />}
+          {page === "hardware" && <Hardware />}
+          {page === "sensors" && <Sensors />}
+          {page === "telemetry" && <Telemetry />}
+          {page === "lighting" && <Lighting />}
+          {page === "games" && <Games />}
+          {page === "processes" && <Processes />}
+          {page === "profiles" && <Profiles />}
+          {page === "benchmark" && <Benchmark />}
+          {page === "osd" && <OsdPage />}
+          {page === "settings" && <SettingsPage />}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export default function App() {
+  const isPanel = window.location.hash === "#/panel";
+  const isOverlay = window.location.hash === "#/overlay";
+  useEffect(() => {
+    initTelemetry();
+  }, []);
+  // The OSD window shows nothing but the overlay itself (no toasts, no chrome).
+  if (isOverlay) return <OverlayWindow />;
+  return (
+    <>
+      {isPanel ? <TelemetryPanel standalone /> : <MainApp />}
+      <Toasts />
+    </>
+  );
+}

@@ -1,0 +1,113 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type * as T from "./types";
+
+// Tauri converts camelCase argument keys to the snake_case Rust parameter names.
+
+export const api = {
+  // hardware + telemetry
+  getHardware: () => invoke<T.HardwareProfile>("get_hardware"),
+  getHistory: () => invoke<T.TelemetrySample[]>("get_history"),
+  openTelemetryWindow: () => invoke<void>("open_telemetry_window"),
+
+  // sensor bridge + fans
+  bridgeStatus: () => invoke<T.BridgeState>("bridge_status"),
+  bridgeStart: (elevated: boolean) => invoke<void>("bridge_start", { elevated }),
+  bridgeStop: () => invoke<void>("bridge_stop"),
+  fanSet: (controlId: string, percent: number) => invoke<void>("fan_set", { controlId, percent }),
+  fanAuto: (controlId: string) => invoke<void>("fan_auto", { controlId }),
+  getFanCurves: () => invoke<T.FanCurve[]>("get_fan_curves"),
+  saveFanCurve: (curve: T.FanCurve) => invoke<void>("save_fan_curve", { curve }),
+  deleteFanCurve: (controlId: string) => invoke<void>("delete_fan_curve", { controlId }),
+
+  /** Saves the preset in settings and applies it to every fan control. */
+  setFanPreset: (preset: T.FanPreset) => invoke<void>("set_fan_preset", { preset }),
+  /** Leaves the laptop EC's full-fan boost mode. */
+  fanBoostOff: () => invoke<void>("fan_boost_off"),
+  /** Applies keyboard lighting and stores it in settings.rgb. */
+  rgbApply: (config: T.RgbConfig) => invoke<void>("rgb_apply", { config }),
+
+  /** Called by the OSD window with its content size (CSS px) so the native window can hug it. */
+  overlayResize: (width: number, height: number) => invoke<void>("overlay_resize", { width, height }),
+
+  // settings
+  getSettings: () => invoke<T.Settings>("get_settings"),
+  saveSettings: (settings: T.Settings) => invoke<void>("save_settings", { settings }),
+
+  // module A
+  listGames: () => invoke<T.Game[]>("list_games"),
+  scanGames: () => invoke<T.Game[]>("scan_games"),
+  addManualGame: (exePath: string, name: string | null) =>
+    invoke<T.Game>("add_manual_game", { exePath, name }),
+  removeGame: (id: string) => invoke<void>("remove_game", { id }),
+  optimizerState: () => invoke<T.OptimizerState>("optimizer_state"),
+  listProcesses: () => invoke<T.ProcessInfo[]>("list_processes"),
+  setProcessPriority: (pid: number, priority: T.PriorityClass) =>
+    invoke<void>("set_process_priority", { pid, priority }),
+  setProcessAffinity: (pid: number, mask: string) =>
+    invoke<void>("set_process_affinity", { pid, mask }),
+  listPowerPlans: () => invoke<T.PowerPlan[]>("list_power_plans"),
+  setPowerPlan: (guid: string) => invoke<void>("set_power_plan", { guid }),
+
+  // module B
+  listProfiles: (gameId: string) => invoke<T.ProfileList>("list_profiles", { gameId }),
+  createProfile: (gameId: string, name: string, description: string) =>
+    invoke<T.Profile>("create_profile", { gameId, name, description }),
+  deleteProfile: (gameId: string, profileId: string) =>
+    invoke<void>("delete_profile", { gameId, profileId }),
+  /** profileId = null switches back to vanilla. */
+  activateProfile: (gameId: string, profileId: string | null) =>
+    invoke<T.ActivationReport>("activate_profile", { gameId, profileId }),
+  openProfileFolder: (gameId: string, profileId: string) =>
+    invoke<void>("open_profile_folder", { gameId, profileId }),
+  /** Copies a file/folder into the profile; targetRel is the path relative to the game folder. */
+  importIntoProfile: (gameId: string, profileId: string, sourcePath: string, targetRel: string) =>
+    invoke<number>("import_into_profile", { gameId, profileId, sourcePath, targetRel }),
+  takeSnapshot: (gameId: string) => invoke<number>("take_snapshot", { gameId }),
+  captureChanges: (gameId: string, profileId: string) =>
+    invoke<T.CaptureReport>("capture_changes", { gameId, profileId }),
+  getConfigPaths: (gameId: string) => invoke<string[]>("get_config_paths", { gameId }),
+  suggestConfigPaths: (gameId: string) => invoke<string[]>("suggest_config_paths", { gameId }),
+  setConfigPaths: (gameId: string, paths: string[]) =>
+    invoke<void>("set_config_paths", { gameId, paths }),
+  backupConfigs: (gameId: string, label: string) =>
+    invoke<T.ConfigBackup>("backup_configs", { gameId, label }),
+  listConfigBackups: (gameId: string) => invoke<T.ConfigBackup[]>("list_config_backups", { gameId }),
+  restoreConfigBackup: (gameId: string, backupId: string) =>
+    invoke<number>("restore_config_backup", { gameId, backupId }),
+  deleteConfigBackup: (gameId: string, backupId: string) =>
+    invoke<void>("delete_config_backup", { gameId, backupId }),
+  analyzeLogs: (gameId: string) => invoke<T.LogFinding[]>("analyze_logs", { gameId }),
+
+  // module C
+  startBenchmark: (seconds: number, label: string) =>
+    invoke<void>("start_benchmark", { seconds, label }),
+  stopBenchmark: () => invoke<void>("stop_benchmark"),
+  benchmarkState: () => invoke<T.BenchmarkState>("benchmark_state"),
+  listBenchmarks: () => invoke<T.BenchmarkSummary[]>("list_benchmarks"),
+  getBenchmark: (id: string) => invoke<T.BenchmarkResult>("get_benchmark", { id }),
+  deleteBenchmark: (id: string) => invoke<void>("delete_benchmark", { id }),
+  openBenchmarkFolder: () => invoke<void>("open_benchmark_folder"),
+};
+
+/** All commands reject with a human-readable string. */
+export function errText(e: unknown): string {
+  return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);
+}
+
+export const events = {
+  telemetry: (cb: (s: T.TelemetrySample) => void): Promise<UnlistenFn> =>
+    listen<T.TelemetrySample>("telemetry", (e) => cb(e.payload)),
+  optimizer: (cb: (s: T.OptimizerState) => void): Promise<UnlistenFn> =>
+    listen<T.OptimizerState>("optimizer", (e) => cb(e.payload)),
+  benchmark: (cb: (s: T.BenchmarkState) => void): Promise<UnlistenFn> =>
+    listen<T.BenchmarkState>("benchmark", (e) => cb(e.payload)),
+  /** Fired when a benchmark finishes and has been saved; payload is the new id. */
+  benchmarkDone: (cb: (id: string) => void): Promise<UnlistenFn> =>
+    listen<string>("benchmark-done", (e) => cb(e.payload)),
+  /** Settings changed outside the UI (tray menu, fan preset, RGB). */
+  settings: (cb: (s: T.Settings) => void): Promise<UnlistenFn> =>
+    listen<T.Settings>("settings", (e) => cb(e.payload)),
+  games: (cb: (g: T.Game[]) => void): Promise<UnlistenFn> =>
+    listen<T.Game[]>("games", (e) => cb(e.payload)),
+};

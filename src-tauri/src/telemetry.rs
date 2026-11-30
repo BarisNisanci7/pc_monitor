@@ -1,0 +1,418 @@
+//! 1 Hz sampling loop: CPU / RAM / GPU / sensors / FPS, fan curves, optimizer tick, benchmark feed.
+
+use crate::benchmark::{self, BenchState};
+use crate::bridge::{Poll, Sensor};
+use crate::gpu::{GpuReader, GpuSample};
+use crate::optimizer;
+use crate::state::{AppState, ProcSnap};
+use crate::util::now_ms;
+use crate::winproc;
+use serde::Serialize;
+use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+use tauri::{AppHandle, Emitter};
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct CpuSample {
+    pub usage: f32,
+    pub per_core: Vec<f32>,
+    pub freq_mhz: f32,
+    pub temp_c: Option<f32>,
+    pub power_w: Option<f32>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct MemSample {
+    pub used_mb: f32,
+    pub total_mb: f32,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FpsSample {
+    pub pid: u32,
+    pub process: String,
+    pub fps: f32,
+    pub low1: f32,
+    pub frametime_ms: f32,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FanReading {
+    pub id: String,
+    pub name: String,
+    pub rpm: Option<f32>,
+    pub percent: Option<f32>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcSample {
+    pub pid: u32,
+    pub name: String,
+    pub cpu: f32,
+    pub mem_mb: f32,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameRef {
+    pub id: String,
+    pub name: String,
+    pub pid: u32,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct TelemetrySample {
+    pub t: u64,
+    pub cpu: CpuSample,
+    pub mem: MemSample,
+    pub gpu: Option<GpuSample>,
+    pub fps: Option<FpsSample>,
+    pub fans: Vec<FanReading>,
+    pub procs: Vec<ProcSample>,
+    pub game: Option<GameRef>,
+}
+
+const HISTORY: usize = 300;
+
+fn pick<'a>(sensors: &'a [Sensor], hw_prefix: &str, kind: &str, prefer: &[&str]) -> Option<&'a Sensor> {
+    let pool: Vec<&Sensor> = sensors
+        .iter()
+        .filter(|s| s.hardware_type.starts_with(hw_prefix) && s.kind == kind && s.value.is_some())
+        .collect();
+    for p in prefer {
+        if let Some(s) = pool.iter().find(|s| s.name.to_lowercase().contains(&p.to_lowercase())) {
+            return Some(s);
+        }
+    }
+    pool.first().copied()
+}
+
+fn cpu_temp(sensors: &[Sensor]) -> Option<f32> {
+    pick(sensors, "Cpu", "Temperature", &["package", "tctl", "average", "core max"])
+        .or_else(|| pick(sensors, "EmbeddedController", "Temperature", &["cpu"]))
+        .and_then(|s| s.value)
+}
+
+fn fill_gpu_from_sensors(g: &mut GpuSample, sensors: &[Sensor]) {
+    let v = |kind: &str, prefer: &[&str]| pick(sensors, "Gpu", kind, prefer).and_then(|s| s.value);
+    if g.temp_c.is_none() {
+        g.temp_c = v("Temperature", &["gpu core", "core"]);
+    }
+    g.hotspot_c = sensors
+        .iter()
+        .find(|s| s.hardware_type.starts_with("Gpu") && s.kind == "Temperature" && s.name.to_lowercase().contains("hot spot"))
+        .and_then(|s| s.value);
+    if g.power_w.is_none() {
+        g.power_w = v("Power", &["package", "total", "core"]);
+    }
+    if g.fan_rpm.is_none() {
+        g.fan_rpm = v("Fan", &[]);
+    }
+    if g.fan_pct.is_none() {
+        g.fan_pct = v("Control", &[]);
+    }
+}
+
+pub(crate) fn curve_target(points: &[(f32, f32)], temp: f32) -> Option<f32> {
+    let mut pts = points.to_vec();
+    pts.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    let first = pts.first()?;
+    if temp <= first.0 {
+        return Some(first.1);
+    }
+    for w in pts.windows(2) {
+        if temp <= w[1].0 {
+            let span = (w[1].0 - w[0].0).max(0.001);
+            return Some(w[0].1 + (w[1].1 - w[0].1) * (temp - w[0].0) / span);
+        }
+    }
+    pts.last().map(|p| p.1)
+}
+
+pub(crate) fn apply_fan_curves(state: &AppState, poll: &Poll) {
+    let mut curves = state.fan_curves.lock().unwrap();
+    let mut curve_ids = Vec::new();
+    for c in curves.iter_mut().filter(|c| c.enabled) {
+        if !poll.controls.iter().any(|k| k.id == c.control_id) {
+            continue;
+        }
+        curve_ids.push(c.control_id.clone());
+        let temp = poll.sensors.iter().find(|s| s.id == c.source_sensor_id).and_then(|s| s.value);
+        let Some(temp) = temp else {
+            // Lost the temperature source: never leave a fan pinned to a stale value.
+            if c.last_percent.take().is_some() {
+                let _ = state.bridge.command(&format!("auto {}", c.control_id));
+            }
+            continue;
+        };
+        // Rising temperature reacts immediately; falling waits for the hysteresis band.
+        if let Some(last) = c.last_temp {
+            if temp < last && last - temp < c.hysteresis_c {
+                continue;
+            }
+        }
+        let Some(target) = curve_target(&c.points, temp) else { continue };
+        let target = target.clamp(0.0, 100.0).round();
+        c.last_temp = Some(temp);
+        if c.last_percent.map(|p| (p - target).abs() >= 1.0).unwrap_or(true)
+            && state.bridge.command(&format!("set {} {}", c.control_id, target)).is_ok()
+        {
+            c.last_percent = Some(target);
+        }
+    }
+    drop(curves);
+    state.bridge.mark_curve_modes(&curve_ids);
+}
+
+struct FrameWindow {
+    frames: VecDeque<f32>,
+    total_ms: f32,
+}
+
+impl FrameWindow {
+    fn push(&mut self, frames: &[f32]) {
+        for f in frames {
+            self.frames.push_back(*f);
+            self.total_ms += *f;
+        }
+        while self.total_ms > 10_000.0 && self.frames.len() > 1 {
+            if let Some(f) = self.frames.pop_front() {
+                self.total_ms -= f;
+            }
+        }
+    }
+    fn low1(&self) -> f32 {
+        if self.frames.len() < 20 {
+            return 0.0;
+        }
+        let mut v: Vec<f32> = self.frames.iter().cloned().collect();
+        v.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+        let n = (v.len() / 100).max(1);
+        1000.0 / (v[..n].iter().sum::<f32>() / n as f32)
+    }
+}
+
+pub fn spawn(app: AppHandle, state: Arc<AppState>) {
+    std::thread::Builder::new()
+        .name("telemetry".into())
+        .spawn(move || run(app, state))
+        .expect("telemetry thread");
+}
+
+fn run(app: AppHandle, state: Arc<AppState>) {
+    let mut sys = System::new();
+    let mut gpu = GpuReader::new(&state.hardware.gpus);
+    let logical = state.hardware.cpu.logical_cores.max(1) as f32;
+    let own_pid = std::process::id();
+    let mut windows: HashMap<u32, FrameWindow> = HashMap::new();
+    let mut tick: u64 = 0;
+    let mut automation = crate::automation::Automation::default();
+    sys.refresh_cpu_all();
+
+    loop {
+        let started = Instant::now();
+        tick += 1;
+
+        sys.refresh_cpu_all();
+        sys.refresh_memory();
+        sys.refresh_processes_specifics(
+            ProcessesToUpdate::All,
+            true,
+            ProcessRefreshKind::nothing()
+                .with_cpu()
+                .with_memory()
+                .with_exe(UpdateKind::OnlyIfNotSet),
+        );
+
+        let procs: Vec<ProcSnap> = sys
+            .processes()
+            .iter()
+            .map(|(pid, p)| ProcSnap {
+                pid: pid.as_u32(),
+                name: p.name().to_string_lossy().to_string(),
+                exe: p.exe().map(|e| e.to_path_buf()),
+                cpu: p.cpu_usage() / logical,
+                mem_mb: p.memory() as f32 / 1048576.0,
+                start_time: p.start_time(),
+            })
+            .collect();
+
+        // Game detection + optimizer every other tick.
+        if tick % 2 == 0 {
+            if optimizer::tick(&state, &procs) {
+                let _ = app.emit("games", state.games.lock().unwrap().clone());
+                let enabled = state.settings.lock().unwrap().auto_optimize;
+                let _ = app.emit("optimizer", state.optimizer.lock().unwrap().view(enabled));
+            }
+        }
+        let game = state.optimizer.lock().unwrap().active_game();
+        let running_game_pids: Vec<u32> = match &game {
+            Some((id, _, _)) => state.optimizer.lock().unwrap().view(true).session.filter(|s| &s.game_id == id).map(|s| s.pids).unwrap_or_default(),
+            None => vec![],
+        };
+
+        let poll = state.bridge.poll();
+        let sensors: &[Sensor] = poll.as_ref().map(|p| p.sensors.as_slice()).unwrap_or(&[]);
+
+        let mut gpu_sample = gpu.sample();
+        if let Some(g) = gpu_sample.as_mut() {
+            fill_gpu_from_sensors(g, sensors);
+        }
+
+        // FPS: the game if one is tracked, otherwise whatever presents in the foreground.
+        let mut fps = None;
+        let mut bench_frames: Vec<f32> = Vec::new();
+        if let Some(p) = &poll {
+            let candidates: Vec<_> = p
+                .fps
+                .iter()
+                .filter(|f| f.pid != own_pid && !f.name.eq_ignore_ascii_case("dwm.exe") && !f.name.eq_ignore_ascii_case("dwm"))
+                .collect();
+            for f in &candidates {
+                windows.entry(f.pid).or_insert_with(|| FrameWindow { frames: VecDeque::new(), total_ms: 0.0 }).push(&f.frames);
+            }
+            windows.retain(|pid, _| candidates.iter().any(|f| f.pid == *pid));
+            let fg = winproc::foreground_pid();
+            let chosen = candidates
+                .iter()
+                .filter(|f| running_game_pids.contains(&f.pid))
+                .max_by(|a, b| a.fps.partial_cmp(&b.fps).unwrap_or(std::cmp::Ordering::Equal))
+                .or_else(|| candidates.iter().find(|f| Some(f.pid) == fg));
+            if let Some(f) = chosen {
+                if f.fps > 0.0 {
+                    bench_frames = f.frames.clone();
+                    fps = Some(FpsSample {
+                        pid: f.pid,
+                        process: f.name.clone(),
+                        fps: f.fps,
+                        low1: windows.get(&f.pid).map(|w| w.low1()).unwrap_or(0.0),
+                        frametime_ms: if f.frames.is_empty() { 1000.0 / f.fps } else { f.frames.iter().sum::<f32>() / f.frames.len() as f32 },
+                    });
+                }
+            }
+        } else {
+            windows.clear();
+        }
+
+        // Fans: controls first (they carry rpm + duty), then bare tach sensors.
+        let mut fans: Vec<FanReading> = Vec::new();
+        if let Some(p) = &poll {
+            let mut used = Vec::new();
+            for c in &p.controls {
+                if let Some(id) = &c.fan_sensor_id {
+                    used.push(id.clone());
+                }
+                fans.push(FanReading { id: c.id.clone(), name: c.name.clone(), rpm: c.rpm, percent: c.percent });
+            }
+            for s in p.sensors.iter().filter(|s| s.kind == "Fan" && !used.contains(&s.id)) {
+                fans.push(FanReading { id: s.id.clone(), name: s.name.clone(), rpm: s.value, percent: None });
+            }
+        }
+
+        let mut top: Vec<&ProcSnap> = procs.iter().filter(|p| p.pid != 0).collect();
+        top.sort_by(|a, b| b.cpu.partial_cmp(&a.cpu).unwrap_or(std::cmp::Ordering::Equal));
+
+        let sample = TelemetrySample {
+            t: now_ms(),
+            cpu: CpuSample {
+                usage: sys.global_cpu_usage(),
+                per_core: sys.cpus().iter().map(|c| c.cpu_usage()).collect(),
+                freq_mhz: sys.cpus().first().map(|c| c.frequency() as f32).unwrap_or(0.0),
+                temp_c: cpu_temp(sensors),
+                // Without driver access the RAPL counters read as a flat 0.
+                power_w: pick(sensors, "Cpu", "Power", &["package"]).and_then(|s| s.value).filter(|w| *w > 0.0),
+            },
+            mem: MemSample {
+                used_mb: sys.used_memory() as f32 / 1048576.0,
+                total_mb: sys.total_memory() as f32 / 1048576.0,
+            },
+            gpu: gpu_sample,
+            fps,
+            fans,
+            procs: top
+                .iter()
+                .take(8)
+                .map(|p| ProcSample { pid: p.pid, name: p.name.clone(), cpu: p.cpu, mem_mb: p.mem_mb })
+                .collect(),
+            game: game.map(|(id, name, pid)| GameRef { id, name, pid }),
+        };
+
+        let mut notify = |body: String| {
+            use tauri_plugin_notification::NotificationExt;
+            let _ = app.notification().builder().title("PC Monitor — yüksek sıcaklık").body(body).show();
+        };
+        automation.tick(
+            &mut notify,
+            &state,
+            poll.as_ref(),
+            sample.cpu.temp_c,
+            sample.gpu.as_ref().and_then(|g| g.temp_c),
+            sample.game.is_some(),
+        );
+
+        crate::overlay::sync(&app, &state, sample.game.is_some() || sample.fps.is_some(), tick);
+
+        *state.procs.lock().unwrap() = procs;
+        {
+            let mut h = state.history.lock().unwrap();
+            h.push_back(sample.clone());
+            while h.len() > HISTORY {
+                h.pop_front();
+            }
+        }
+        let _ = app.emit("telemetry", &sample);
+
+        // Benchmark feed.
+        let finished = {
+            let mut b = state.benchmark.lock().unwrap();
+            if let Some(run) = b.as_mut() {
+                run.push(&sample, &bench_frames);
+                let _ = app.emit("benchmark", run.state());
+                if run.done() { b.take() } else { None }
+            } else {
+                None
+            }
+        };
+        if let Some(run) = finished {
+            let _ = app.emit("benchmark", BenchState::default());
+            match benchmark::finish(&state.data_dir, run) {
+                Ok(id) => {
+                    let _ = app.emit("benchmark-done", id);
+                }
+                Err(e) => eprintln!("benchmark save failed: {e}"),
+            }
+        }
+
+        if tick % 3 == 0 {
+            if let Some(tray) = app.tray_by_id("main") {
+                let mut tip = format!("PC Monitor\nCPU {:.0}%", sample.cpu.usage);
+                if let Some(t) = sample.cpu.temp_c {
+                    tip.push_str(&format!(" · {t:.0}°C"));
+                }
+                if let Some(g) = &sample.gpu {
+                    tip.push_str(&format!("\nGPU {:.0}%", g.usage.unwrap_or(0.0)));
+                    if let Some(t) = g.temp_c {
+                        tip.push_str(&format!(" · {t:.0}°C"));
+                    }
+                }
+                if let Some(f) = &sample.fps {
+                    tip.push_str(&format!("\n{:.0} FPS", f.fps));
+                }
+                let _ = tray.set_tooltip(Some(tip));
+            }
+        }
+
+        let elapsed = started.elapsed();
+        if elapsed < Duration::from_millis(1000) {
+            std::thread::sleep(Duration::from_millis(1000) - elapsed);
+        }
+    }
+}

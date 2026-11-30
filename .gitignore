@@ -1,0 +1,17 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/resources/bridge/
+bridge/bin/
+bridge/obj/
+*.log
+
+# makineye ozel tani ciktilari
+diag/*.txt
+
+# editor / isletim sistemi
+.vscode/
+.idea/
+Thumbs.db
+.claude/settings.local.json

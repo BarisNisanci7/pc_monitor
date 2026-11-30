@@ -1,0 +1,121 @@
+use serde::{de::DeserializeOwned, Serialize};
+use std::fs;
+use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+pub fn load_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
+    let text = fs::read_to_string(path).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+/// Writes through a temp file so a crash never leaves a half-written state file.
+pub fn save_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, text).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Makes an arbitrary string safe to use as a single path component.
+pub fn safe_name(s: &str) -> String {
+    let cleaned: String = s
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '-' })
+        .collect();
+    let trimmed = cleaned.trim_matches(|c| c == '-' || c == '.').to_string();
+    if trimmed.is_empty() { "x".into() } else { trimmed }
+}
+
+pub fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+pub fn from_wide(buf: &[u16]) -> String {
+    let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..end])
+}
+
+pub fn parse_mask(s: &str) -> Result<usize, String> {
+    let t = s.trim().trim_start_matches("0x").trim_start_matches("0X");
+    usize::from_str_radix(t, 16).map_err(|_| format!("Geçersiz çekirdek maskesi: {s}"))
+}
+
+pub fn fmt_mask(mask: u64) -> String {
+    format!("0x{mask:x}")
+}
+
+/// Case-insensitive "is `path` inside `dir`" for Windows paths.
+pub fn path_is_under(path: &Path, dir: &Path) -> bool {
+    let p = path.to_string_lossy().to_lowercase().replace('/', "\\");
+    let mut d = dir.to_string_lossy().to_lowercase().replace('/', "\\");
+    if d.is_empty() {
+        return false;
+    }
+    if !d.ends_with('\\') {
+        d.push('\\');
+    }
+    p.starts_with(&d)
+}
+
+pub fn open_in_explorer(path: &Path) -> Result<(), String> {
+    std::process::Command::new("explorer.exe")
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Recursive copy; returns (files, bytes). Files larger than `max_file` bytes are skipped.
+pub fn copy_tree(src: &Path, dst: &Path, max_file: u64) -> Result<(u64, u64), String> {
+    let mut files = 0;
+    let mut bytes = 0;
+    if src.is_file() {
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        bytes = fs::copy(src, dst).map_err(|e| format!("{}: {e}", src.display()))?;
+        return Ok((1, bytes));
+    }
+    for entry in walkdir::WalkDir::new(src).follow_links(false) {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let rel = entry.path().strip_prefix(src).map_err(|e| e.to_string())?;
+        let target = dst.join(rel);
+        if entry.file_type().is_dir() {
+            fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", target.display()))?;
+        } else if entry.file_type().is_file() {
+            let len = entry.metadata().map(|m| m.len()).unwrap_or(0);
+            if len > max_file {
+                continue;
+            }
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            fs::copy(entry.path(), &target).map_err(|e| format!("{}: {e}", entry.path().display()))?;
+            files += 1;
+            bytes += len;
+        }
+    }
+    Ok((files, bytes))
+}
+
+pub fn tree_stats(dir: &Path) -> (u64, u64) {
+    let mut files = 0;
+    let mut bytes = 0;
+    for entry in walkdir::WalkDir::new(dir).follow_links(false).into_iter().flatten() {
+        if entry.file_type().is_file() {
+            files += 1;
+            bytes += entry.metadata().map(|m| m.len()).unwrap_or(0);
+        }
+    }
+    (files, bytes)
+}

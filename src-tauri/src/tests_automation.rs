@@ -1,0 +1,124 @@
+//! Drives the fan-preset / lighting / alert automation against a scripted helper that
+//! reports two fans and an RGB keyboard and records every command it receives.
+
+use crate::automation::Automation;
+use crate::state::{AppState, RgbConfig, Settings};
+use crate::{bridge, hardware};
+use std::collections::VecDeque;
+use std::fs;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+const FAKE_BRIDGE: &str = r#"
+import net from 'node:net';
+import fs from 'node:fs';
+const a = process.argv;
+const log = a[2];
+const port = +a[a.indexOf('--connect') + 1];
+const token = a[a.indexOf('--token') + 1];
+const s = net.connect(port, '127.0.0.1');
+let buf = '';
+const state = {
+  sensors: [], fps: [], fpsAvailable: false, ecBackend: 'uniwill', ecEnabled: true,
+  controls: [
+    { id: 'ec/fan1', hardware: 'EC', name: 'CPU Fan', percent: 30, rpm: 2000, mode: 'auto', backend: 'uniwill' },
+    { id: 'ec/fan2', hardware: 'EC', name: 'GPU Fan', percent: 30, rpm: 2000, mode: 'auto', backend: 'uniwill' },
+  ],
+  rgb: { supported: true, kind: 'uniwill-1zone', maxBrightness: 4, r: 255, g: 255, b: 255, brightness: 2, rainbow: false },
+};
+s.on('connect', () => s.write('hello ' + token + ' 1\n'));
+s.on('data', (d) => {
+  buf += d;
+  let i;
+  while ((i = buf.indexOf('\n')) >= 0) {
+    const line = buf.slice(0, i).trim();
+    buf = buf.slice(i + 1);
+    if (line === 'poll') s.write(JSON.stringify(state) + '\n');
+    else if (line === 'quit') { s.end(); process.exit(0); }
+    else { fs.appendFileSync(log, line + '\n'); s.write(JSON.stringify({ ok: true }) + '\n'); }
+  }
+});
+s.on('close', () => process.exit(0));
+"#;
+
+#[test]
+fn automation_drives_fans_and_lighting_through_the_bridge() {
+    let root = std::env::temp_dir().join(format!("pcm-test-automation-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    let log = root.join("commands.log");
+    let script = root.join("fake.mjs");
+    fs::write(&script, FAKE_BRIDGE).unwrap();
+    let cmd = root.join("fake.cmd");
+    fs::write(&cmd, format!("@node \"{}\" \"{}\" %*\r\n", script.display(), log.display())).unwrap();
+
+    let state = AppState {
+        hardware: hardware::detect(),
+        data_dir: root.join("data"),
+        bridge_exe: None,
+        settings: Mutex::new(Settings::default()),
+        history: Mutex::new(VecDeque::new()),
+        bridge: bridge::Bridge::new(),
+        games: Mutex::new(vec![]),
+        optimizer: Mutex::new(Default::default()),
+        fan_curves: Mutex::new(vec![]),
+        benchmark: Mutex::new(None),
+        procs: Mutex::new(vec![]),
+        overlay_size: Mutex::new((320.0, 200.0)),
+    };
+    state.bridge.start(Some(cmd), false, false).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !state.bridge.is_running() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(state.bridge.is_running(), "fake bridge did not connect: {:?}", state.bridge.state().message);
+
+    let mut auto = Automation::default();
+    let mut toasts: Vec<String> = Vec::new();
+    // One automation tick with the given temperatures; returns the commands the helper received.
+    let mut step = |cpu: f32, gpu: f32, game: bool| -> Vec<String> {
+        let poll = state.bridge.poll().expect("poll");
+        let mut notify = |b: String| toasts.push(b);
+        auto.tick(&mut notify, &state, Some(&poll), Some(cpu), Some(gpu), game);
+        std::thread::sleep(Duration::from_millis(80));
+        let all = fs::read_to_string(&log).unwrap_or_default();
+        let _ = fs::write(&log, "");
+        all.lines().map(|l| l.to_string()).collect()
+    };
+
+    // auto: fans are only handed back, never driven.
+    assert_eq!(step(50.0, 50.0, false), ["auto ec/fan1", "auto ec/fan2"]);
+    assert!(step(90.0, 90.0, false).is_empty());
+
+    // balanced: each fan follows its own component.
+    state.settings.lock().unwrap().fan_preset = "balanced".into();
+    assert_eq!(step(65.0, 40.0, false), ["auto ec/fan1", "auto ec/fan2", "set ec/fan1 55", "set ec/fan2 30"]);
+    // A small drop stays inside the hysteresis band; a rise reacts at once.
+    assert!(step(63.0, 40.0, false).is_empty());
+    assert_eq!(step(85.0, 40.0, false), ["set ec/fan1 100"]);
+
+    // A game session swaps in its own preset and hands back afterwards.
+    state.settings.lock().unwrap().game_fan_preset = "max".into();
+    assert_eq!(step(60.0, 60.0, true), ["set ec/fan1 100", "set ec/fan2 100"]);
+    assert_eq!(step(60.0, 60.0, false), ["set ec/fan1 48", "set ec/fan2 48"]);
+
+    // Lighting: sent once, re-sent only when it changes.
+    state.settings.lock().unwrap().fan_preset = "auto".into();
+    step(50.0, 50.0, false);
+    state.settings.lock().unwrap().rgb = Some(RgbConfig { mode: "static".into(), r: 0, g: 200, b: 255, brightness: 3 });
+    assert_eq!(step(50.0, 50.0, false), ["rgb 0 200 255 3 0"]);
+    assert!(step(50.0, 50.0, false).is_empty());
+    state.settings.lock().unwrap().rgb.as_mut().unwrap().mode = "off".into();
+    assert_eq!(step(50.0, 50.0, false), ["rgb 0 200 255 0 0"]);
+
+    // Alert: five consecutive hot ticks, then quiet during the cooldown.
+    for _ in 0..8 {
+        step(97.0, 50.0, false);
+    }
+    drop(step);
+    assert_eq!(toasts.len(), 1, "{toasts:?}");
+    assert!(toasts[0].contains("97"));
+
+    state.bridge.stop();
+    let _ = fs::remove_dir_all(&root);
+}

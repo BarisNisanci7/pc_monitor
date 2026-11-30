@@ -1,0 +1,758 @@
+mod automation;
+mod benchmark;
+mod bridge;
+mod games;
+mod gpu;
+mod hardware;
+mod logs;
+mod optimizer;
+mod overlay;
+mod profiles;
+mod state;
+mod telemetry;
+mod util;
+mod winproc;
+
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod tests_automation;
+
+use state::{AppState, FanCurve, RgbConfig, Settings};
+use std::collections::VecDeque;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use tauri::menu::{Menu, MenuItem, Submenu};
+use tauri_plugin_autostart::ManagerExt;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+
+type S<'a> = State<'a, Arc<AppState>>;
+type R<T> = Result<T, String>;
+
+// ---------- hardware + telemetry ----------
+
+#[tauri::command]
+fn get_hardware(state: S) -> hardware::HardwareProfile {
+    state.hardware.clone()
+}
+
+#[tauri::command]
+fn get_history(state: S) -> Vec<telemetry::TelemetrySample> {
+    state.history.lock().unwrap().iter().cloned().collect()
+}
+
+fn open_panel(app: &AppHandle) -> R<()> {
+    if let Some(w) = app.get_webview_window("panel") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(app, "panel", WebviewUrl::App("index.html#/panel".into()))
+        .title("PC Monitor — Telemetri")
+        .inner_size(1280.0, 720.0)
+        .min_inner_size(800.0, 480.0)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn open_telemetry_window(app: AppHandle) -> R<()> {
+    open_panel(&app)
+}
+
+// ---------- sensor bridge + fans ----------
+
+#[tauri::command]
+fn bridge_status(state: S) -> bridge::BridgeState {
+    let mut s = state.bridge.state();
+    if s.status == "stopped" && state.bridge_exe.is_none() {
+        s.status = "missing".into();
+        s.message = Some("PcmBridge.exe bulunamadı (pnpm bridge ile derleyin)".into());
+    }
+    s
+}
+
+#[tauri::command]
+fn bridge_start(state: S, elevated: bool) -> R<()> {
+    let ec = state.settings.lock().unwrap().ec_fan_control;
+    state.bridge.start(state.bridge_exe.clone(), elevated, ec)
+}
+
+#[tauri::command]
+async fn bridge_stop(state: S<'_>) -> R<()> {
+    state.bridge.stop();
+    Ok(())
+}
+
+fn check_id(id: &str) -> R<()> {
+    if id.is_empty() || id.chars().any(|c| c.is_whitespace()) {
+        return Err("Geçersiz fan kimliği".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn fan_set(state: S, control_id: String, percent: f32) -> R<()> {
+    check_id(&control_id)?;
+    if !percent.is_finite() {
+        return Err("Geçersiz fan değeri".into());
+    }
+    state.bridge.command(&format!("set {control_id} {}", percent.clamp(0.0, 100.0).round()))
+}
+
+#[tauri::command]
+fn fan_auto(state: S, control_id: String) -> R<()> {
+    check_id(&control_id)?;
+    state.bridge.command(&format!("auto {control_id}"))
+}
+
+/// Turns off the EC's "full fan" boost mode (laptops).
+#[tauri::command]
+fn fan_boost_off(state: S) -> R<()> {
+    state.bridge.command("boost off")
+}
+
+#[tauri::command]
+fn get_fan_curves(state: S) -> Vec<FanCurve> {
+    state.fan_curves.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn save_fan_curve(state: S, curve: FanCurve) -> R<()> {
+    check_id(&curve.control_id)?;
+    if curve.points.len() < 2 {
+        return Err("Eğri en az iki nokta içermeli".into());
+    }
+    {
+        let mut curves = state.fan_curves.lock().unwrap();
+        curves.retain(|c| c.control_id != curve.control_id);
+        curves.push(curve);
+    }
+    state.save_curves()
+}
+
+#[tauri::command]
+fn delete_fan_curve(state: S, control_id: String) -> R<()> {
+    state.fan_curves.lock().unwrap().retain(|c| c.control_id != control_id);
+    state.save_curves()
+}
+
+fn apply_fan_preset(app: &AppHandle, preset: &str) -> R<()> {
+    if !automation::is_preset(preset) {
+        return Err(format!("Bilinmeyen fan profili: {preset}"));
+    }
+    let state = app.state::<Arc<AppState>>();
+    let snapshot = {
+        let mut s = state.settings.lock().unwrap();
+        s.fan_preset = preset.to_string();
+        s.clone()
+    };
+    state.save_settings()?;
+    // The telemetry loop picks the new preset up on its next tick.
+    let _ = app.emit("settings", snapshot);
+    Ok(())
+}
+
+#[tauri::command]
+fn set_fan_preset(app: AppHandle, preset: String) -> R<()> {
+    apply_fan_preset(&app, &preset)
+}
+
+#[tauri::command]
+fn rgb_apply(app: AppHandle, state: S, config: RgbConfig) -> R<()> {
+    if !["static", "rainbow", "temperature", "off"].contains(&config.mode.as_str()) {
+        return Err("Geçersiz aydınlatma modu".into());
+    }
+    // Fixed modes are sent right away so a failure reaches the UI; the loop keeps them applied.
+    if config.mode != "temperature" {
+        state.bridge.command(&automation::rgb_command(&config, None))?;
+    } else if !state.bridge.is_running() {
+        return Err("Sensör köprüsü çalışmıyor".into());
+    }
+    let snapshot = {
+        let mut s = state.settings.lock().unwrap();
+        s.rgb = Some(config);
+        s.clone()
+    };
+    state.save_settings()?;
+    let _ = app.emit("settings", snapshot);
+    Ok(())
+}
+
+// ---------- settings ----------
+
+#[tauri::command]
+fn get_settings(state: S) -> Settings {
+    state.settings.lock().unwrap().clone()
+}
+
+/// (Re)registers every global shortcut the app owns: benchmark toggle and OSD toggle.
+fn register_hotkeys(app: &AppHandle, settings: &Settings) -> R<()> {
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+    let mut errors = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    for hotkey in [&settings.benchmark_hotkey, &settings.overlay.hotkey] {
+        let hotkey = hotkey.trim();
+        if hotkey.is_empty() || seen.iter().any(|s| s.eq_ignore_ascii_case(hotkey)) {
+            continue;
+        }
+        seen.push(hotkey.to_string());
+        if let Err(e) = gs.register(hotkey) {
+            errors.push(format!("Kısayol atanamadı ({hotkey}): {e}"));
+        }
+    }
+    if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
+}
+
+fn hotkey_matches(hotkey: &str, pressed: &Shortcut) -> bool {
+    hotkey.trim().parse::<Shortcut>().map(|s| &s == pressed).unwrap_or(false)
+}
+
+/// Re-evaluates the OSD window off the calling thread (window creation must not run
+/// inside a synchronous command handler).
+fn refresh_overlay(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let state = app.state::<Arc<AppState>>();
+        let in_game = state.history.lock().unwrap().back().map(|s| s.game.is_some() || s.fps.is_some()).unwrap_or(false);
+        overlay::sync(&app, &state, in_game, 1);
+        overlay::place(&app, &state);
+    });
+}
+
+fn toggle_overlay(app: &AppHandle) {
+    let state = app.state::<Arc<AppState>>();
+    let snapshot = {
+        let mut s = state.settings.lock().unwrap();
+        s.overlay.enabled = !s.overlay.enabled;
+        s.clone()
+    };
+    let _ = state.save_settings();
+    let _ = app.emit("settings", snapshot);
+    refresh_overlay(app);
+}
+
+#[tauri::command]
+fn overlay_resize(app: AppHandle, state: S, width: f64, height: f64) {
+    overlay::resize(&app, &state, width, height);
+}
+
+#[tauri::command]
+fn save_settings(app: AppHandle, state: S, settings: Settings) -> R<()> {
+    let old = std::mem::replace(&mut *state.settings.lock().unwrap(), settings.clone());
+    state.save_settings()?;
+    // Other windows (OSD, telemetry panel) keep their own copy of the settings.
+    let _ = app.emit("settings", settings.clone());
+    if old.ec_fan_control != settings.ec_fan_control && state.bridge.is_running() {
+        state.bridge.command(if settings.ec_fan_control { "ec on" } else { "ec off" })?;
+    }
+    if old.overlay != settings.overlay {
+        refresh_overlay(&app);
+    }
+
+    if old.autostart != settings.autostart {
+        let auto = app.autolaunch();
+        let result = if settings.autostart { auto.enable() } else { auto.disable() };
+        result.map_err(|e| format!("Otomatik başlatma ayarlanamadı: {e}"))?;
+    }
+    if old.benchmark_hotkey != settings.benchmark_hotkey || old.overlay.hotkey != settings.overlay.hotkey {
+        if let Err(e) = register_hotkeys(&app, &settings) {
+            // Everything else stays saved; only the shortcut that could not be taken is rolled back.
+            let snapshot = {
+                let mut s = state.settings.lock().unwrap();
+                s.benchmark_hotkey = old.benchmark_hotkey.clone();
+                s.overlay.hotkey = old.overlay.hotkey.clone();
+                s.clone()
+            };
+            let _ = state.save_settings();
+            let _ = register_hotkeys(&app, &snapshot);
+            let _ = app.emit("settings", snapshot);
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+
+// ---------- module A ----------
+
+#[tauri::command]
+fn list_games(state: S) -> Vec<games::Game> {
+    state.games.lock().unwrap().clone()
+}
+
+#[tauri::command]
+async fn scan_games(state: S<'_>) -> R<Vec<games::Game>> {
+    let mut fresh = games::scan_all(&state.data_dir);
+    let mut games = state.games.lock().unwrap();
+    for g in fresh.iter_mut() {
+        g.running = games.iter().any(|o| o.id == g.id && o.running);
+    }
+    *games = fresh.clone();
+    Ok(fresh)
+}
+
+#[tauri::command]
+fn add_manual_game(state: S, exe_path: String, name: Option<String>) -> R<games::Game> {
+    let game = games::make_manual(&exe_path, name)?;
+    let mut games = state.games.lock().unwrap();
+    if games.iter().any(|g| g.id == game.id) {
+        return Err("Bu oyun zaten listede".into());
+    }
+    games.push(game.clone());
+    games::save_manual(&state.data_dir, &games)?;
+    Ok(game)
+}
+
+#[tauri::command]
+fn remove_game(state: S, id: String) -> R<()> {
+    let mut games = state.games.lock().unwrap();
+    games.retain(|g| g.id != id);
+    games::save_manual(&state.data_dir, &games)
+}
+
+#[tauri::command]
+fn optimizer_state(state: S) -> optimizer::OptimizerState {
+    let enabled = state.settings.lock().unwrap().auto_optimize;
+    state.optimizer.lock().unwrap().view(enabled)
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProcessInfo {
+    pid: u32,
+    name: String,
+    exe: Option<String>,
+    cpu: f32,
+    mem_mb: f32,
+    priority: Option<&'static str>,
+    affinity: Option<String>,
+}
+
+#[tauri::command]
+async fn list_processes(state: S<'_>) -> R<Vec<ProcessInfo>> {
+    let procs = state.procs.lock().unwrap().clone();
+    let mut out: Vec<ProcessInfo> = procs
+        .into_iter()
+        .filter(|p| p.pid != 0)
+        .map(|p| ProcessInfo {
+            priority: winproc::get_priority(p.pid).and_then(winproc::priority_name),
+            affinity: winproc::get_affinity(p.pid).map(|a| format!("0x{:x}", a.0)),
+            pid: p.pid,
+            name: p.name,
+            exe: p.exe.map(|e| e.to_string_lossy().to_string()),
+            cpu: p.cpu,
+            mem_mb: p.mem_mb,
+        })
+        .collect();
+    out.sort_by(|a, b| b.cpu.partial_cmp(&a.cpu).unwrap_or(std::cmp::Ordering::Equal));
+    Ok(out)
+}
+
+#[tauri::command]
+fn set_process_priority(pid: u32, priority: String) -> R<()> {
+    let class = winproc::priority_from_name(&priority).ok_or("Geçersiz öncelik")?;
+    winproc::set_priority(pid, class)
+}
+
+#[tauri::command]
+fn set_process_affinity(pid: u32, mask: String) -> R<()> {
+    winproc::set_affinity(pid, util::parse_mask(&mask)?)
+}
+
+#[tauri::command]
+fn list_power_plans() -> Vec<winproc::PowerPlan> {
+    winproc::list_power_plans()
+}
+
+#[tauri::command]
+fn set_power_plan(guid: String) -> R<()> {
+    winproc::set_power_plan(&guid)
+}
+
+// ---------- module B ----------
+
+#[tauri::command]
+async fn list_profiles(state: S<'_>, game_id: String) -> R<profiles::ProfileList> {
+    Ok(profiles::list(&state.data_dir, &game_id))
+}
+
+#[tauri::command]
+fn create_profile(state: S, game_id: String, name: String, description: String) -> R<profiles::Profile> {
+    state.game(&game_id)?;
+    profiles::create(&state.data_dir, &game_id, &name, &description)
+}
+
+#[tauri::command]
+async fn delete_profile(state: S<'_>, game_id: String, profile_id: String) -> R<()> {
+    profiles::delete(&state.data_dir, &game_id, &profile_id)
+}
+
+#[tauri::command]
+async fn activate_profile(state: S<'_>, game_id: String, profile_id: Option<String>) -> R<profiles::ActivationReport> {
+    let game = state.game(&game_id)?;
+    profiles::activate(&state.data_dir, &game, profile_id.as_deref())
+}
+
+#[tauri::command]
+fn open_profile_folder(state: S, game_id: String, profile_id: String) -> R<()> {
+    profiles::open_folder(&state.data_dir, &game_id, &profile_id)
+}
+
+#[tauri::command]
+async fn import_into_profile(
+    state: S<'_>,
+    game_id: String,
+    profile_id: String,
+    source_path: String,
+    target_rel: String,
+) -> R<u64> {
+    let game = state.game(&game_id)?;
+    profiles::import(&state.data_dir, &game, &profile_id, &source_path, &target_rel)
+}
+
+#[tauri::command]
+async fn take_snapshot(state: S<'_>, game_id: String) -> R<u64> {
+    profiles::take_snapshot(&state.data_dir, &state.game(&game_id)?)
+}
+
+#[tauri::command]
+async fn capture_changes(state: S<'_>, game_id: String, profile_id: String) -> R<profiles::CaptureReport> {
+    profiles::capture(&state.data_dir, &state.game(&game_id)?, &profile_id)
+}
+
+#[tauri::command]
+fn get_config_paths(state: S, game_id: String) -> Vec<String> {
+    profiles::get_config_paths(&state.data_dir, &game_id)
+}
+
+#[tauri::command]
+async fn suggest_config_paths(state: S<'_>, game_id: String) -> R<Vec<String>> {
+    Ok(profiles::suggest_config_paths(&state.data_dir, &state.game(&game_id)?))
+}
+
+#[tauri::command]
+fn set_config_paths(state: S, game_id: String, paths: Vec<String>) -> R<()> {
+    profiles::set_config_paths(&state.data_dir, &game_id, paths)
+}
+
+#[tauri::command]
+async fn backup_configs(state: S<'_>, game_id: String, label: String) -> R<profiles::ConfigBackup> {
+    profiles::backup_configs(&state.data_dir, &game_id, &label)
+}
+
+#[tauri::command]
+fn list_config_backups(state: S, game_id: String) -> Vec<profiles::ConfigBackup> {
+    profiles::list_config_backups(&state.data_dir, &game_id)
+}
+
+#[tauri::command]
+async fn restore_config_backup(state: S<'_>, game_id: String, backup_id: String) -> R<u64> {
+    profiles::restore_config_backup(&state.data_dir, &game_id, &backup_id)
+}
+
+#[tauri::command]
+fn delete_config_backup(state: S, game_id: String, backup_id: String) -> R<()> {
+    profiles::delete_config_backup(&state.data_dir, &game_id, &backup_id)
+}
+
+#[tauri::command]
+async fn analyze_logs(state: S<'_>, game_id: String) -> R<Vec<logs::LogFinding>> {
+    let game = state.game(&game_id)?;
+    Ok(logs::analyze(std::path::Path::new(&game.install_dir)))
+}
+
+// ---------- module C ----------
+
+fn begin_benchmark(app: &AppHandle, state: &AppState, seconds: u32, label: &str) -> R<()> {
+    let mut b = state.benchmark.lock().unwrap();
+    if b.is_some() {
+        return Err("Zaten bir benchmark çalışıyor".into());
+    }
+    let run = benchmark::Run::new(seconds, label);
+    let _ = app.emit("benchmark", run.state());
+    *b = Some(run);
+    Ok(())
+}
+
+fn end_benchmark(app: &AppHandle, state: &AppState) -> R<()> {
+    let run = state.benchmark.lock().unwrap().take();
+    if let Some(run) = run {
+        let _ = app.emit("benchmark", benchmark::BenchState::default());
+        let id = benchmark::finish(&state.data_dir, run)?;
+        let _ = app.emit("benchmark-done", id);
+    }
+    Ok(())
+}
+
+fn toggle_benchmark(app: &AppHandle) {
+    let state = app.state::<Arc<AppState>>();
+    let running = state.benchmark.lock().unwrap().is_some();
+    let result = if running {
+        end_benchmark(app, &state)
+    } else {
+        let seconds = state.settings.lock().unwrap().benchmark_seconds;
+        begin_benchmark(app, &state, seconds, "Kısayol")
+    };
+    if let Err(e) = result {
+        eprintln!("benchmark: {e}");
+    }
+}
+
+#[tauri::command]
+fn start_benchmark(app: AppHandle, state: S, seconds: u32, label: String) -> R<()> {
+    begin_benchmark(&app, &state, seconds, &label)
+}
+
+#[tauri::command]
+fn stop_benchmark(app: AppHandle, state: S) -> R<()> {
+    end_benchmark(&app, &state)
+}
+
+#[tauri::command]
+fn benchmark_state(state: S) -> benchmark::BenchState {
+    state.benchmark.lock().unwrap().as_ref().map(|r| r.state()).unwrap_or_default()
+}
+
+#[tauri::command]
+async fn list_benchmarks(state: S<'_>) -> R<Vec<benchmark::Summary>> {
+    Ok(benchmark::list(&state.data_dir))
+}
+
+#[tauri::command]
+async fn get_benchmark(state: S<'_>, id: String) -> R<benchmark::BenchResult> {
+    benchmark::get(&state.data_dir, &id)
+}
+
+#[tauri::command]
+fn delete_benchmark(state: S, id: String) -> R<()> {
+    benchmark::delete(&state.data_dir, &id)
+}
+
+#[tauri::command]
+fn open_benchmark_folder(state: S) -> R<()> {
+    let dir = benchmark::dir(&state.data_dir);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    util::open_in_explorer(&dir)
+}
+
+// ---------- app lifecycle ----------
+
+fn find_bridge_exe(app: &AppHandle) -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(res) = app.path().resource_dir() {
+        candidates.push(res.join("resources").join("bridge").join("PcmBridge.exe"));
+        candidates.push(res.join("bridge").join("PcmBridge.exe"));
+    }
+    #[cfg(debug_assertions)]
+    candidates.push(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/bridge/PcmBridge.exe")));
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+/// Undo everything the app changed on the system, then exit.
+fn quit(app: &AppHandle) {
+    let state = app.state::<Arc<AppState>>();
+    let procs = state.procs.lock().unwrap().clone();
+    state.optimizer.lock().unwrap().shutdown(&procs, &state.data_dir);
+    state.bridge.stop();
+    app.exit(0);
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let show = MenuItem::with_id(app, "show", "PC Monitor'ü göster", true, None::<&str>)?;
+    let panel = MenuItem::with_id(app, "panel", "Telemetri paneli", true, None::<&str>)?;
+    let bench = MenuItem::with_id(app, "bench", "Benchmark başlat / durdur", true, None::<&str>)?;
+    let osd = MenuItem::with_id(app, "osd", "Oyun içi göstergeyi aç / kapat", true, None::<&str>)?;
+    let exit = MenuItem::with_id(app, "quit", "Çıkış", true, None::<&str>)?;
+    let mut preset_items = Vec::new();
+    for (id, label) in automation::PRESETS {
+        preset_items.push(MenuItem::with_id(app, format!("fan:{id}"), *label, true, None::<&str>)?);
+    }
+    let preset_refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
+        preset_items.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<tauri::Wry>).collect();
+    let fans = Submenu::with_items(app, "Fan profili", true, &preset_refs)?;
+    let menu = Menu::with_items(app, &[&show, &panel, &osd, &fans, &bench, &exit])?;
+    let mut builder = TrayIconBuilder::with_id("main")
+        .tooltip("PC Monitor")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "show" => show_main(app),
+            "panel" => {
+                let _ = open_panel(app);
+            }
+            "bench" => toggle_benchmark(app),
+            "osd" => toggle_overlay(app),
+            "quit" => quit(app),
+            id => {
+                if let Some(preset) = id.strip_prefix("fan:") {
+                    if let Err(e) = apply_fan_preset(app, preset) {
+                        eprintln!("{e}");
+                    }
+                }
+            }
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                show_main(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--minimized"]),
+        ))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        let osd = app.state::<Arc<AppState>>().settings.lock().unwrap().overlay.hotkey.clone();
+                        if hotkey_matches(&osd, shortcut) {
+                            toggle_overlay(app);
+                        } else {
+                            toggle_benchmark(app);
+                        }
+                    }
+                })
+                .build(),
+        )
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let data_dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data_dir)?;
+            optimizer::recover(&data_dir);
+
+            let mut hw = hardware::detect();
+            if gpu::nvml_available() {
+                if let Some(g) = hw.gpus.iter_mut().find(|g| g.vendor == "nvidia") {
+                    g.nvml = true;
+                }
+            }
+            let settings_path = data_dir.join("settings.json");
+            let settings: Settings = util::load_json(&settings_path).unwrap_or_else(|| Settings::for_hardware(&hw));
+
+            let state = Arc::new(AppState {
+                bridge_exe: find_bridge_exe(&handle),
+                games: Mutex::new(games::scan_all(&data_dir)),
+                fan_curves: Mutex::new(AppState::load_curves(&data_dir)),
+                hardware: hw,
+                data_dir,
+                settings: Mutex::new(settings.clone()),
+                history: Mutex::new(VecDeque::new()),
+                bridge: bridge::Bridge::new(),
+                optimizer: Mutex::new(optimizer::Optimizer::default()),
+                benchmark: Mutex::new(None),
+                procs: Mutex::new(Vec::new()),
+                overlay_size: Mutex::new((320.0, 200.0)),
+            });
+            let _ = state.save_settings();
+            app.manage(state.clone());
+
+            build_tray(&handle)?;
+            // Launched by Windows at sign-in: stay in the tray.
+            if !std::env::args().any(|a| a == "--minimized") {
+                show_main(&handle);
+            }
+            if let Err(e) = register_hotkeys(&handle, &settings) {
+                eprintln!("{e}");
+            }
+            if settings.start_bridge_on_launch {
+                let _ = state.bridge.start(state.bridge_exe.clone(), settings.bridge_elevated, settings.ec_fan_control);
+            }
+            telemetry::spawn(handle, state);
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() != "main" {
+                    return;
+                }
+                let app = window.app_handle();
+                let to_tray = app.state::<Arc<AppState>>().settings.lock().unwrap().minimize_to_tray;
+                if to_tray {
+                    api.prevent_close();
+                    let _ = window.hide();
+                } else {
+                    quit(app);
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_hardware,
+            get_history,
+            open_telemetry_window,
+            bridge_status,
+            bridge_start,
+            bridge_stop,
+            set_fan_preset,
+            fan_boost_off,
+            rgb_apply,
+            overlay_resize,
+            fan_set,
+            fan_auto,
+            get_fan_curves,
+            save_fan_curve,
+            delete_fan_curve,
+            get_settings,
+            save_settings,
+            list_games,
+            scan_games,
+            add_manual_game,
+            remove_game,
+            optimizer_state,
+            list_processes,
+            set_process_priority,
+            set_process_affinity,
+            list_power_plans,
+            set_power_plan,
+            list_profiles,
+            create_profile,
+            delete_profile,
+            activate_profile,
+            open_profile_folder,
+            import_into_profile,
+            take_snapshot,
+            capture_changes,
+            get_config_paths,
+            suggest_config_paths,
+            set_config_paths,
+            backup_configs,
+            list_config_backups,
+            restore_config_backup,
+            delete_config_backup,
+            analyze_logs,
+            start_benchmark,
+            stop_benchmark,
+            benchmark_state,
+            list_benchmarks,
+            get_benchmark,
+            delete_benchmark,
+            open_benchmark_folder,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running PC Monitor");
+}
