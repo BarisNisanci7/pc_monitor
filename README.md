@@ -1,7 +1,37 @@
 # PC Monitor
 
 Windows 10/11 için sistem monitörü, oyun optimizasyonu, mod profil yöneticisi ve telemetri paneli.
-Tauri v2 (Rust) + React/TypeScript/Tailwind; yükseltilmiş sensör/fan/FPS işleri için küçük bir .NET Framework 4.8 yardımcı süreci (`PcmBridge.exe`).
+
+Tauri v2 (Rust) + React / TypeScript / Tailwind ile yazıldı. Yönetici yetkisi isteyen sensör, fan ve FPS işleri küçük bir .NET Framework 4.8 yardımcı sürecinde (`PcmBridge.exe`) çalışır; uygulamanın kendisi standart kullanıcıyla açılır.
+
+![Genel Bakış ekranı](docs/genel-bakis.png)
+
+## Özellikler
+
+**İzleme**
+
+- **Genel Bakış** — CPU, GPU, RAM ve VRAM için canlı göstergeler, son 90 saniyenin grafiği, çekirdek yükleri, fanlar ve en çok kaynak kullanan işlemler.
+- **Donanım** — sistem, işlemci topolojisi (P-Core / E-Core, çift CCD / V-Cache), ekran kartları, monitörler ve diskler.
+- **Sensörler & Fanlar** — LibreHardwareMonitor sensörleri, hazır fan profilleri (Sessiz, Dengeli, Performans, Maksimum) ve fan başına manuel hız ya da sıcaklık eğrisi.
+- **Telemetri** — ikinci monitöre sürüklenip tam ekran yapılabilen canlı izleme paneli.
+- **Aydınlatma** — klavye RGB: sabit renk, gökkuşağı, sıcaklığa göre renk.
+
+**Oyun**
+
+- **Oyunlar** — Steam, Epic, GOG ve Xbox kütüphanelerini tarar. Oyun başladığında güç planını, işlem önceliğini ve çekirdek benzeşimini ayarlar, oyun kapanınca geri alır.
+- **İşlemler** — çalışan işlemlerin öncelik sınıfını ve CPU benzeşimini değiştirme.
+- **Mod Profilleri** — junction / hardlink ile anında profil geçişi, config yedekleri ve mod log analizi.
+- **Benchmark** — süreli kayıt, FPS istatistikleri, iki sonucu karşılaştırma, JSON / CSV çıktısı.
+- **Oyun İçi Gösterge** — oyunun üzerinde duran, tıklamaları geçiren, öğeleri seçilebilen gösterge (OSD).
+
+Ayrıca: sistem tepsisinde çalışma, Windows ile başlatma, sıcaklık eşiği bildirimleri.
+
+## Gereksinimler
+
+- Windows 10 veya 11 (x64)
+- [Node.js](https://nodejs.org) ve [pnpm](https://pnpm.io)
+- [Rust](https://rustup.rs) ve Visual Studio C++ Build Tools
+- .NET SDK (yardımcı süreci derlemek için; hedef .NET Framework 4.8)
 
 ## Çalıştırma
 
@@ -12,7 +42,21 @@ pnpm tauri dev     # geliştirme
 pnpm tauri build   # kurulum paketi: src-tauri/target/release/bundle/nsis
 ```
 
+Yardımcı sürecin derleme çıktıları depoda tutulmaz; yeni bir klonda `pnpm tauri dev` veya `pnpm tauri build` öncesinde `pnpm bridge` çalıştırılmalıdır.
+
 Testler (gerçek donanım + geçici klasör üzerinde): `cargo test --lib -- --test-threads=1` (`src-tauri` içinde).
+
+## Yönetici izni gerektirenler
+
+"Gelişmiş sensörleri başlat" yardımcı süreci UAC ile yükseltir; şunlar yalnızca o zaman gelir:
+
+- FPS / %1 low (ETW: DXGI ve D3D9 present olayları),
+- anakart fan kontrolü ve CPU çekirdek sıcaklıkları (LibreHardwareMonitor 0.9.6; MSR/SuperIO erişimi için [PawnIO](https://pawnio.eu) sürücüsü kurulu olmalı),
+- Uniwill/Tongfang kasalı dizüstülerde (Monster, XMG, TUXEDO...) EC sıcaklık ve fan devri, klavye aydınlatması.
+
+Yardımcı süreç çalışmadan da uygulama temel telemetriyle (kullanım, bellek, GPU) çalışır.
+
+> **Uyarı:** Dizüstü EC fan *kontrolü* deneyseldir ve Ayarlar'dan ayrıca açılır. Gömülü denetleyiciye doğrudan yazar ve üretici tarafından desteklenmez; yanlış fan hızı aşırı ısınmaya yol açabilir. Bilgisayarı yeniden başlatmak EC'yi fabrika davranışına döndürür.
 
 ## Yapı
 
@@ -26,15 +70,12 @@ Testler (gerçek donanım + geçici klasör üzerinde): `cargo test --lib -- --t
 | `src-tauri/src/benchmark.rs` | Süreli kayıt, FPS istatistikleri, JSON/CSV çıktısı |
 | `src-tauri/src/bridge.rs` + `bridge/` | LibreHardwareMonitor sensörleri, fan kontrolü, ETW kare süreleri |
 | `src-tauri/src/automation.rs` | Hazır fan profilleri, klavye RGB modları, sıcaklık uyarıları |
-| `src-tauri/src/overlay.rs` | Oyun içi gösterge (OSD): şeffaf, üstte duran, tıklama geçiren pencere (`#/overlay`) |
-| `src/` | Arayüz; `#/panel` ikinci monitör paneli |
+| `src-tauri/src/overlay.rs` | Oyun içi gösterge: şeffaf, üstte duran, tıklama geçiren pencere (`#/overlay`) |
+| `src/pages/` | Arayüz sayfaları (yukarıdaki her özellik için bir dosya) |
+| `src/components/` | Ortak bileşenler (`ui.tsx`), grafikler (`charts.tsx`), ikinci monitör paneli (`#/panel`) ve gösterge |
+| `src/index.css` | Tema: renkler, yazı tipleri, animasyonlar |
+| `diag/` | Uniwill EC ve yardımcı süreç için tanı betikleri |
 
-## Yönetici izni gerektirenler
+## Veriler
 
-Uygulamanın kendisi standart kullanıcıyla çalışır. "Gelişmiş sensörleri başlat" yardımcı süreci UAC ile yükseltir; şunlar yalnızca o zaman gelir:
-
-- FPS / %1 low (ETW: DXGI ve D3D9 present olayları),
-- anakart fan kontrolü ve CPU çekirdek sıcaklıkları (LibreHardwareMonitor 0.9.6; MSR/SuperIO erişimi için [PawnIO](https://pawnio.eu) sürücüsü kurulu olmalı),
-- Uniwill/Tongfang kasalı dizüstülerde (Monster, XMG, TUXEDO...) EC sıcaklık ve fan devri; fan *kontrolü* deneyseldir ve Ayarlar'dan ayrıca açılır.
-
-Veriler `%APPDATA%\com.pcmonitor.app` altında tutulur (ayarlar, profiller, yedekler, benchmark sonuçları).
+Ayarlar, profiller, yedekler ve benchmark sonuçları `%APPDATA%\com.pcmonitor.app` altında tutulur.
