@@ -128,6 +128,75 @@ impl Drop for PdhGpu {
     }
 }
 
+/// ACPI thermal zones via performance counters. Needs no admin rights, so it is the
+/// CPU temperature source while the sensor bridge is not running. On laptops the zone
+/// is the EC's CPU sensor; some desktop boards expose a dummy zone with a fixed value,
+/// which is ignored until its reading has been seen to change.
+pub struct ThermalZones {
+    query: *mut c_void,
+    counter: *mut c_void,
+    /// true = counter is in tenths of a kelvin, false = whole kelvin
+    tenths: bool,
+    /// zone name -> (first reading, has it ever changed)
+    seen: HashMap<String, (f32, bool)>,
+}
+
+impl ThermalZones {
+    pub fn new() -> Option<Self> {
+        unsafe {
+            let mut query: *mut c_void = std::ptr::null_mut();
+            if PdhOpenQueryW(std::ptr::null(), 0, &mut query as *mut _ as *mut _) != 0 {
+                return None;
+            }
+            let mut counter: *mut c_void = std::ptr::null_mut();
+            let hi = wide(r"\Thermal Zone Information(*)\High Precision Temperature");
+            let lo = wide(r"\Thermal Zone Information(*)\Temperature");
+            let tenths = PdhAddEnglishCounterW(query as _, hi.as_ptr(), 0, &mut counter as *mut _ as *mut _) == 0;
+            if !tenths && PdhAddEnglishCounterW(query as _, lo.as_ptr(), 0, &mut counter as *mut _ as *mut _) != 0 {
+                PdhCloseQuery(query as _);
+                return None;
+            }
+            PdhCollectQueryData(query as _);
+            Some(Self { query, counter, tenths, seen: HashMap::new() })
+        }
+    }
+
+    /// Hottest trusted zone in °C.
+    pub fn sample(&mut self) -> Option<f32> {
+        unsafe {
+            if PdhCollectQueryData(self.query as _) != 0 {
+                return None;
+            }
+        }
+        let mut best: Option<f32> = None;
+        for (name, v) in PdhGpu::read_array(self.counter) {
+            let c = (if self.tenths { v / 10.0 } else { v } - 273.15) as f32;
+            if !(1.0..125.0).contains(&c) {
+                continue;
+            }
+            // 27.8 °C and 29.8 °C are the fixed readings of the usual dummy desktop zones:
+            // those must move before they count. Anything else is trusted right away.
+            let dummy = (c - 27.85).abs() < 0.15 || (c - 29.85).abs() < 0.15;
+            let e = self.seen.entry(name).or_insert((c, !dummy));
+            if (c - e.0).abs() >= 0.05 {
+                e.1 = true;
+            }
+            if e.1 {
+                best = Some(best.map_or(c, |b| b.max(c)));
+            }
+        }
+        best
+    }
+}
+
+impl Drop for ThermalZones {
+    fn drop(&mut self) {
+        unsafe {
+            PdhCloseQuery(self.query as _);
+        }
+    }
+}
+
 pub struct GpuReader {
     nvml: Option<Nvml>,
     pdh: Option<PdhGpu>,

@@ -2,7 +2,7 @@
 
 use crate::benchmark::{self, BenchState};
 use crate::bridge::{CpuLimits, Poll, Sensor};
-use crate::gpu::{GpuReader, GpuSample};
+use crate::gpu::{GpuReader, GpuSample, ThermalZones};
 use crate::optimizer;
 use crate::state::{AppState, ProcSnap};
 use crate::util::now_ms;
@@ -298,6 +298,7 @@ pub fn spawn(app: AppHandle, state: Arc<AppState>) {
 fn run(app: AppHandle, state: Arc<AppState>) {
     let mut sys = System::new();
     let mut gpu = GpuReader::new(&state.hardware.gpus);
+    let mut zones = ThermalZones::new();
     let logical = state.hardware.cpu.logical_cores.max(1) as f32;
     let own_pid = std::process::id();
     let mut windows: HashMap<u32, FrameWindow> = HashMap::new();
@@ -416,7 +417,12 @@ fn run(app: AppHandle, state: Arc<AppState>) {
                 usage: sys.global_cpu_usage(),
                 per_core: sys.cpus().iter().map(|c| c.cpu_usage()).collect(),
                 freq_mhz: sys.cpus().first().map(|c| c.frequency() as f32).unwrap_or(0.0),
-                temp_c: cpu_temp(sensors),
+                // Bridge sensors first; without the bridge, the ACPI thermal zone (no admin needed).
+                // The zone is sampled every tick so it is already trusted when it is needed.
+                temp_c: {
+                    let zone = zones.as_mut().and_then(|z| z.sample());
+                    cpu_temp(sensors).or(zone)
+                },
                 // Without driver access the RAPL counters read as a flat 0.
                 power_w: pick(sensors, "Cpu", "Power", &["package"]).and_then(|s| s.value).filter(|w| *w > 0.0),
             },

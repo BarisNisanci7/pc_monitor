@@ -131,7 +131,7 @@ export default function SettingsPage() {
         </Card>
 
         <Card title="Uyarılar" icon={<Thermometer />} className="col-span-12 lg:col-span-6">
-          <Field label="CPU sıcaklık uyarısı (°C, 0 = kapalı)" hint="Sıcaklık bu değerin üstünde kalırsa Windows bildirimi gösterilir. CPU sıcaklığı için sensör köprüsü gerekir.">
+          <Field label="CPU sıcaklık uyarısı (°C, 0 = kapalı)" hint="Sıcaklık bu değerin üstünde kalırsa Windows bildirimi gösterilir. Masaüstü bilgisayarlarda CPU sıcaklığı için gelişmiş sensörler gerekebilir.">
             <Input type="number" min={0} max={110} className="num w-24 text-right" value={cpuAlert} onChange={(e) => setCpuAlert(e.target.value)} onBlur={() => commitAlert("tempAlertCpuC", cpuAlert, setCpuAlert)} onKeyDown={(e) => e.key === "Enter" && commitAlert("tempAlertCpuC", cpuAlert, setCpuAlert)} />
           </Field>
           <Field label="GPU sıcaklık uyarısı (°C, 0 = kapalı)" hint="40–110 arası bir eşik girin.">

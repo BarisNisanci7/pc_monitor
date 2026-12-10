@@ -62,6 +62,21 @@ fn gpu_sampling_nvml_and_pdh() {
 }
 
 #[test]
+fn thermal_zone_cpu_temperature() {
+    // Not every machine has an ACPI thermal zone; where one exists the reading must be sane.
+    let Some(mut zones) = gpu::ThermalZones::new() else {
+        println!("no thermal zone counters");
+        return;
+    };
+    std::thread::sleep(Duration::from_millis(1100));
+    let t = zones.sample();
+    println!("thermal zone: {t:?}");
+    if let Some(t) = t {
+        assert!((1.0..125.0).contains(&t), "implausible temperature {t}");
+    }
+}
+
+#[test]
 fn power_plans_and_process_control() {
     let plans = winproc::list_power_plans();
     println!("{plans:?}");

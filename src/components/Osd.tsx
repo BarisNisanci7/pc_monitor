@@ -40,7 +40,7 @@ export const OSD_ITEMS: OsdItemDef[] = [
     text: (s) => (s.gpu?.memUsedMb == null ? null : s.gpu.memTotalMb ? `${(s.gpu.memUsedMb / 1024).toFixed(1)}/${(s.gpu.memTotalMb / 1024).toFixed(0)}` : (s.gpu.memUsedMb / 1024).toFixed(1)),
   },
   { id: "cpuUsage", group: "CPU", label: "YÜK", name: "CPU kullanımı", desc: "İşlemci toplam yükü", unit: "%", kind: "usage", digits: 0, value: (s) => n(s.cpu.usage), series: (s) => n(s.cpu.usage) },
-  { id: "cpuTemp", group: "CPU", label: "SIC", name: "CPU sıcaklığı", desc: "İşlemci sıcaklığı (sensör köprüsü gerekir)", unit: "°C", kind: "temp", digits: 0, value: (s) => n(s.cpu.tempC), series: (s) => n(s.cpu.tempC) },
+  { id: "cpuTemp", group: "CPU", label: "SIC", name: "CPU sıcaklığı", desc: "İşlemci sıcaklığı", unit: "°C", kind: "temp", digits: 0, value: (s) => n(s.cpu.tempC), series: (s) => n(s.cpu.tempC) },
   { id: "cpuPower", group: "CPU", label: "GÜÇ", name: "CPU gücü", desc: "İşlemci paket gücü (sensör köprüsü gerekir)", unit: "W", kind: "plain", digits: 0, value: (s) => n(s.cpu.powerW), series: (s) => n(s.cpu.powerW) },
   { id: "cpuFreq", group: "CPU", label: "SAAT", name: "CPU frekansı", desc: "İşlemci saat frekansı", unit: "MHz", kind: "plain", digits: 0, value: (s) => (s.cpu.freqMhz > 0 ? s.cpu.freqMhz : null) },
   {
