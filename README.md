@@ -14,7 +14,7 @@ Tauri v2 (Rust) + React / TypeScript / Tailwind ile yazıldı. Yönetici yetkisi
 - **Donanım** — sistem, işlemci topolojisi (P-Core / E-Core, çift CCD / V-Cache), ekran kartları, monitörler ve diskler.
 - **Sensörler & Fanlar** — LibreHardwareMonitor sensörleri, hazır fan profilleri (Sessiz, Dengeli, Performans, Maksimum) ve fan başına manuel hız ya da sıcaklık eğrisi.
 - **Telemetri** — ikinci monitöre sürüklenip tam ekran yapılabilen canlı izleme paneli.
-- **Aydınlatma** — klavye RGB: sabit renk, gökkuşağı, sıcaklığa göre renk.
+- **Aydınlatma** — Gigabyte / AORUS anakart ve kasa RGB'si (RGB Fusion 2, USB) ile Uniwill dizüstü klavye RGB'si: sabit renk, gökkuşağı, sıcaklığa göre renk.
 
 **Oyun**
 

@@ -21,6 +21,7 @@ namespace PcmBridge
     {
         private static Computer _computer;
         private static UniwillEc _ec;
+        private static RgbFusion2 _fusion;
         private static FpsTracker _fps;
         private static bool _elevated;
         private static int _pollCount;
@@ -123,6 +124,7 @@ namespace PcmBridge
                 _computer = null;
             }
             _ec = new UniwillEc(_elevated);
+            _fusion = new RgbFusion2();
             _fps = new FpsTracker(_elevated);
         }
 
@@ -138,6 +140,7 @@ namespace PcmBridge
             }
             catch { }
             try { _ec?.Close(); } catch { }
+            try { _fusion?.Close(); } catch { }
             try { _fps?.Dispose(); } catch { }
             try { _computer?.Close(); } catch { }
         }
@@ -162,7 +165,9 @@ namespace PcmBridge
                     int[] v = new int[4];
                     for (int i = 0; i < 4; i++)
                         if (!int.TryParse(p[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out v[i])) return Json.Error("geçersiz sayı");
-                    _ec.SetRgb(v[0], v[1], v[2], v[3], p[5] == "1");
+                    if (_ec != null && _ec.RgbSupported) _ec.SetRgb(v[0], v[1], v[2], v[3], p[5] == "1");
+                    else if (_fusion != null && _fusion.Supported) _fusion.Set(v[0], v[1], v[2], v[3], p[5] == "1");
+                    else return Json.Error("Desteklenen bir aydınlatma aygıtı bulunamadı");
                     return Json.Ok();
                 }
                 case "boost":
@@ -318,6 +323,14 @@ namespace PcmBridge
                     .Int("maxBrightness", UniwillEc.KbBrightnessMax)
                     .Int("r", _ec.KbR).Int("g", _ec.KbG).Int("b", _ec.KbB)
                     .Int("brightness", _ec.KbBrightness).Bool("rainbow", _ec.KbRainbow).EndObject();
+            }
+            else if (_fusion != null && _fusion.Supported)
+            {
+                j.BeginObject("rgb").Bool("supported", true).Str("kind", "rgb-fusion2")
+                    .Str("product", _fusion.Product)
+                    .Int("maxBrightness", RgbFusion2.BrightnessMax)
+                    .Int("r", _fusion.R).Int("g", _fusion.G).Int("b", _fusion.B)
+                    .Int("brightness", _fusion.Brightness).Bool("rainbow", _fusion.Rainbow).EndObject();
             }
             else j.Null("rgb");
             if (_ec != null && _ec.Readable) j.Bool("fanBoost", _ec.BoostOn); else j.Null("fanBoost");

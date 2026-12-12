@@ -186,8 +186,9 @@ export interface RgbConfig {
 
 export interface RgbState {
   supported: boolean;
-  /** "uniwill-1zone" = single-zone laptop keyboard driven by the EC. */
+  /** "uniwill-1zone" = single-zone laptop keyboard driven by the EC; "rgb-fusion2" = Gigabyte board / case lighting (USB). */
   kind: string;
+  product?: string | null;
   maxBrightness: number;
   r: number;
   g: number;

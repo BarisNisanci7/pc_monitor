@@ -8,14 +8,14 @@ import { Badge, Btn, Card, Empty, Input, Notice, PageHeader, Segmented, cx } fro
 const SWATCHES = ["#ff0000", "#ff6a00", "#ffd000", "#35ff00", "#00ffc8", "#00b4ff", "#0040ff", "#8a2be2", "#ff00c8", "#ffffff"];
 
 const MODES: { value: RgbMode; label: string; desc: string }[] = [
-  { value: "static", label: "Sabit renk", desc: "Klavye seçtiğiniz tek renkte yanar." },
-  { value: "rainbow", label: "Gökkuşağı", desc: "Klavyenin kendi (EC) renk döngüsü efekti." },
+  { value: "static", label: "Sabit renk", desc: "Işıklar seçtiğiniz tek renkte yanar." },
+  { value: "rainbow", label: "Gökkuşağı", desc: "Denetleyicinin kendi renk döngüsü efekti." },
   {
     value: "temperature",
     label: "Sıcaklığa göre",
     desc: "Renk, CPU ve GPU'dan sıcak olanı izler: serin → mavi, ılık → yeşil / sarı, sıcak → kırmızı.",
   },
-  { value: "off", label: "Kapalı", desc: "Klavye aydınlatması kapatılır." },
+  { value: "off", label: "Kapalı", desc: "Aydınlatma kapatılır." },
 ];
 
 const clamp255 = (n: number) => Math.min(255, Math.max(0, Math.round(n) || 0));
@@ -65,12 +65,34 @@ function KeyboardPreview({ color, level, rainbow }: { color: string; level: numb
   );
 }
 
+/** Board / case lighting: a row of LEDs, like an ARGB strip. */
+function StripPreview({ color, level, rainbow }: { color: string; level: number; rainbow: boolean }) {
+  const n = 24;
+  return (
+    <div className="rounded-lg border border-line2 bg-black/60 p-6" style={{ boxShadow: level > 0 ? `0 0 ${24 + 40 * level}px -12px ${color}` : undefined }}>
+      <div className="flex gap-2">
+        {Array.from({ length: n }).map((_, i) => {
+          const c = rainbow ? `hsl(${((i / n) * 360).toFixed(0)} 100% 55%)` : color;
+          return (
+            <div
+              key={i}
+              className="h-4 flex-1 rounded-full bg-panel2 transition-all duration-300"
+              style={level > 0 ? { background: c, boxShadow: `0 0 10px 1px ${c}`, opacity: 0.15 + 0.85 * level } : { opacity: 0.35 }}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function Lighting() {
   const [settings] = useSettings();
   const latest = useLatest();
   const { data: bridge, refresh } = usePoll<BridgeState>(() => api.bridgeStatus(), 2000);
   const rgb = bridge?.rgb ?? null;
   const supported = !!rgb?.supported;
+  const board = rgb?.kind === "rgb-fusion2";
   const maxB = Math.max(1, rgb?.maxBrightness ?? 4);
 
   const [cfg, setCfg] = useState<RgbConfig>({ mode: "static", r: 0, g: 180, b: 255, brightness: 2 });
@@ -136,10 +158,10 @@ export default function Lighting() {
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         title="Aydınlatma"
-        sub="Klavye RGB aydınlatması"
+        sub={board ? "Anakart / kasa RGB aydınlatması (Gigabyte RGB Fusion 2)" : "Klavye ve anakart RGB aydınlatması"}
         right={
           <>
-            {supported && <Badge tone="ok">{rgb?.kind ?? "RGB"}</Badge>}
+            {supported && <Badge tone="ok">{board ? rgb?.product || "RGB Fusion 2" : rgb?.kind ?? "RGB"}</Badge>}
             {!running && (
               <Btn variant="primary" disabled={bridge?.status === "starting"} onClick={() => void call(api.bridgeStart(settings?.bridgeElevated ?? true)).then(refresh)}>
                 <Play /> {bridge?.status === "starting" ? "Başlatılıyor…" : "Sensör köprüsünü başlat"}
@@ -153,26 +175,29 @@ export default function Lighting() {
         {!running ? (
           <Card>
             <Empty>
-              Aydınlatma, gömülü denetleyiciye erişen yardımcı köprü üzerinden kontrol edilir. Köprüyü (yönetici olarak) başlatın; Windows UAC onayı
-              sorulur.
+              Aydınlatma yardımcı köprü üzerinden kontrol edilir. Köprüyü (yönetici olarak) başlatın; Windows UAC onayı sorulur.
               {bridge?.message ? <div className="mt-2 text-hot">{bridge.message}</div> : null}
             </Empty>
           </Card>
         ) : !supported ? (
           <Card>
             <Empty>
-              Desteklenen bir aydınlatma aygıtı algılanmadı. Şimdilik yalnızca Uniwill / Tongfang kasalı dizüstülerin tek bölgeli RGB klavyeleri
-              destekleniyor.
+              Desteklenen bir aydınlatma aygıtı algılanmadı. Şimdilik Gigabyte / AORUS anakartların RGB Fusion 2 denetleyicisi ve Uniwill / Tongfang
+              kasalı dizüstülerin tek bölgeli RGB klavyeleri destekleniyor.
               {!bridge?.elevated ? <div className="mt-2 text-warn">Köprü yönetici olarak çalışmıyor; EC'ye erişim için yönetici izni gerekir.</div> : null}
             </Empty>
           </Card>
         ) : (
           <>
-            <Card title="Önizleme" icon={<Keyboard />}>
-              <KeyboardPreview color={previewColor} level={previewLevel} rainbow={cfg.mode === "rainbow"} />
+            <Card title="Önizleme" icon={board ? <Lightbulb /> : <Keyboard />}>
+              {board ? (
+                <StripPreview color={previewColor} level={previewLevel} rainbow={cfg.mode === "rainbow"} />
+              ) : (
+                <KeyboardPreview color={previewColor} level={previewLevel} rainbow={cfg.mode === "rainbow"} />
+              )}
             </Card>
 
-            <Card title="Klavye Aydınlatması" icon={<Lightbulb />} bodyClass="flex flex-col gap-4">
+            <Card title={board ? "Anakart / Kasa Aydınlatması" : "Klavye Aydınlatması"} icon={<Lightbulb />} bodyClass="flex flex-col gap-4">
               <div>
                 <div className="mb-1.5 flex flex-wrap items-center gap-4">
                   <span className="text-[13px] font-semibold">Mod</span>
@@ -257,8 +282,9 @@ export default function Lighting() {
             </Card>
 
             <Notice tone="accent">
-              Üreticinin Control Center uygulaması açıkken kendi renk ayarını geri yazabilir; renk kendiliğinden değişirse oradaki klavye efektini
-              kapatın.
+              {board
+                ? "Gigabyte Control Center (GCC) açıkken kendi RGB efektini sürekli geri yazar; renkler gidip geliyorsa GCC'yi kapatın ya da içindeki RGB Fusion modülünü devre dışı bırakın. RAM ışıkları bu denetleyiciye bağlı değildir."
+                : "Üreticinin Control Center uygulaması açıkken kendi renk ayarını geri yazabilir; renk kendiliğinden değişirse oradaki klavye efektini kapatın."}
             </Notice>
           </>
         )}
