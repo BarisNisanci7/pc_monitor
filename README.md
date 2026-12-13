@@ -26,7 +26,17 @@ Tauri v2 (Rust) + React / TypeScript / Tailwind ile yazıldı. Yönetici yetkisi
 
 Ayrıca: sistem tepsisinde çalışma, Windows ile başlatma, sıcaklık eşiği bildirimleri.
 
-## Gereksinimler
+## Kurulum
+
+[Releases](https://github.com/BarisNisanci7/pc_monitor/releases) sayfasından `PC Monitor_x.y.z_x64-setup.exe` dosyasını indirip çalıştırın. Yönetici izni gerekmez; uygulama kullanıcı klasörüne kurulur.
+
+- **WebView2** Windows 11'de hazırdır; eksikse kurulum onu otomatik indirir.
+- **.NET Framework 4.8** (gelişmiş sensörler, fan, FPS, RGB için) Windows 10 1903 ve sonrasında hazırdır; eksikse kurulum uyarır ve indirme sayfasını açmayı önerir.
+- **PawnIO** sürücüsü (CPU çekirdek sıcaklıkları, anakart fanları) kurulu değilse kurulum sonunda sorulur. Kabul edilirse resmi sürüm [github.com/namazso/PawnIO.Setup](https://github.com/namazso/PawnIO.Setup)'tan indirilir, SHA256 özeti doğrulanır ve kurulur (UAC onayı ister). PawnIO, PC Monitor ile birlikte dağıtılmaz; [pawnio.eu](https://pawnio.eu)'dan ayrıca da kurulabilir.
+
+Kurulum dosyası imzasız olduğu için Windows SmartScreen uyarı verebilir: **Ek bilgi → Yine de çalıştır**.
+
+## Gereksinimler (derlemek için)
 
 - Windows 10 veya 11 (x64)
 - [Node.js](https://nodejs.org) ve [pnpm](https://pnpm.io)
