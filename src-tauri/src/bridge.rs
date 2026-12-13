@@ -99,6 +99,8 @@ pub struct Poll {
     #[serde(default)]
     pub fan_boost: Option<bool>,
     #[serde(default)]
+    pub cpu_limits: Option<CpuLimits>,
+    #[serde(default)]
     pub message: Option<String>,
 }
 
@@ -115,6 +117,29 @@ pub struct BridgeState {
     pub ec_enabled: bool,
     pub rgb: Option<RgbState>,
     pub fan_boost: Option<bool>,
+    pub cpu_limits: Option<CpuLimits>,
+}
+
+/// One Precision Boost limit from the AMD SMU PM table: configured limit and live value.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct LimitPair {
+    #[serde(default)]
+    pub limit: f32,
+    #[serde(default)]
+    pub value: f32,
+}
+
+/// PPT (W), TDC / EDC (A) and thermal (°C) limits, read-only.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CpuLimits {
+    #[serde(default)]
+    pub table_version: String,
+    pub ppt: LimitPair,
+    pub tdc: LimitPair,
+    pub edc: LimitPair,
+    pub thm: LimitPair,
 }
 
 struct Conn {
@@ -204,6 +229,7 @@ impl Bridge {
             ec_enabled: g.last.ec_enabled,
             rgb: g.last.rgb.clone(),
             fan_boost: g.last.fan_boost,
+            cpu_limits: g.last.cpu_limits.clone(),
         }
     }
 

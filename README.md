@@ -12,7 +12,7 @@ Tauri v2 (Rust) + React / TypeScript / Tailwind ile yazıldı. Yönetici yetkisi
 
 - **Genel Bakış** — CPU, GPU, RAM ve VRAM için canlı göstergeler, son 90 saniyenin grafiği, çekirdek yükleri, fanlar ve en çok kaynak kullanan işlemler.
 - **Donanım** — sistem, işlemci topolojisi (P-Core / E-Core, çift CCD / V-Cache), ekran kartları, monitörler ve diskler.
-- **Sensörler & Fanlar** — LibreHardwareMonitor sensörleri, hazır fan profilleri (Sessiz, Dengeli, Performans, Maksimum) ve fan başına manuel hız ya da sıcaklık eğrisi.
+- **Sensörler & Fanlar** — LibreHardwareMonitor sensörleri, hazır fan profilleri (Sessiz, Dengeli, Performans, Maksimum) ve fan başına manuel hız ya da sıcaklık eğrisi. AMD Ryzen 9000'de Precision Boost limitleri (PPT / TDC / EDC / sıcaklık) ve anlık kullanımları, SMU güç tablosundan salt okunur.
 - **Telemetri** — ikinci monitöre sürüklenip tam ekran yapılabilen canlı izleme paneli.
 - **Aydınlatma** — Gigabyte / AORUS anakart ve kasa RGB'si (RGB Fusion 2, USB) ile Uniwill dizüstü klavye RGB'si: sabit renk, gökkuşağı, sıcaklığa göre renk.
 

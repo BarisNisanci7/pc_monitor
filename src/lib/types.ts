@@ -172,6 +172,25 @@ export interface BridgeState {
   rgb: RgbState | null;
   /** Laptop EC "full fan" boost mode: true = both fans pinned at maximum; null = unknown. */
   fanBoost: boolean | null;
+  /** AMD Precision Boost limits from the SMU PM table (needs the elevated bridge + PawnIO); null when unavailable. */
+  cpuLimits: CpuLimits | null;
+}
+
+export interface LimitPair {
+  limit: number;
+  value: number;
+}
+
+export interface CpuLimits {
+  tableVersion: string;
+  /** Package power, W. */
+  ppt: LimitPair;
+  /** Sustained current, A. */
+  tdc: LimitPair;
+  /** Peak current, A. */
+  edc: LimitPair;
+  /** Thermal limit, °C. */
+  thm: LimitPair;
 }
 
 export type RgbMode = "static" | "rainbow" | "temperature" | "off";

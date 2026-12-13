@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Fan, Play, Plus, ShieldAlert, Square, Thermometer, Trash2 } from "lucide-react";
+import { Fan, Gauge, Play, Plus, ShieldAlert, Square, Thermometer, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { call, patchSettingsLocal, reloadSettings, usePoll, useSettings } from "../lib/store";
 import { FAN_PRESETS, fmt, sensorDigits, sensorUnit, tempColor } from "../lib/format";
-import type { BridgeState, BridgeStatus, FanControl, FanCurve, FanMode, FanPreset, Sensor } from "../lib/types";
+import type { BridgeState, BridgeStatus, CpuLimits, FanControl, FanCurve, FanMode, FanPreset, LimitPair, Sensor } from "../lib/types";
 import { CurveEditor } from "../components/charts";
 import { Badge, Btn, Card, Empty, Input, Notice, PageHeader, Segmented, Select, Toggle } from "../components/ui";
 
@@ -21,6 +21,49 @@ const DEFAULT_POINTS: [number, number][] = [
   [75, 65],
   [88, 100],
 ];
+
+/** One Precision Boost limit: live value against the configured limit. */
+function LimitBar({ label, desc, unit, pair, digits = 0 }: { label: string; desc: string; unit: string; pair: LimitPair; digits?: number }) {
+  const p = pair.limit > 0 ? Math.min(100, Math.max(0, (pair.value / pair.limit) * 100)) : 0;
+  const color = p >= 95 ? "var(--color-hot)" : p >= 80 ? "var(--color-warn)" : "var(--color-accent)";
+  return (
+    <div className="min-w-56 flex-1">
+      <div className="mb-1 flex items-baseline justify-between gap-2">
+        <span className="text-[13px] font-semibold" title={desc}>
+          {label}
+        </span>
+        <span className="num text-sm">
+          <span style={{ color }}>{fmt(pair.value, digits)}</span>
+          <span className="text-faint"> / {fmt(pair.limit, 0, " " + unit)}</span>
+        </span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-panel2">
+        <div className="h-full rounded-full transition-all duration-500" style={{ width: `${p}%`, background: color }} />
+      </div>
+      <div className="mt-1 flex justify-between text-[11px] text-faint">
+        <span>{desc}</span>
+        <span className="num">%{p.toFixed(0)}</span>
+      </div>
+    </div>
+  );
+}
+
+function CpuLimitsCard({ limits }: { limits: CpuLimits }) {
+  return (
+    <Card title="İşlemci Güç Limitleri (Precision Boost)" icon={<Gauge />} bodyClass="flex flex-col gap-3">
+      <div className="flex flex-wrap gap-6">
+        <LimitBar label="PPT" unit="W" desc="Paket gücü" pair={limits.ppt} digits={1} />
+        <LimitBar label="TDC" unit="A" desc="Sürekli akım" pair={limits.tdc} digits={1} />
+        <LimitBar label="EDC" unit="A" desc="Tepe akım" pair={limits.edc} digits={1} />
+        <LimitBar label="Sıcaklık" unit="°C" desc="Isıl sınır" pair={limits.thm} digits={1} />
+      </div>
+      <div className="text-[11px] text-faint">
+        İşlemci bu limitlerden birine dayandığında boost frekansı düşer. Değerler AMD SMU güç tablosundan salt okunur (tablo {limits.tableVersion}); limitler
+        BIOS'taki PBO ayarlarından gelir.
+      </div>
+    </Card>
+  );
+}
 
 function FanCard({
   control,
@@ -314,6 +357,8 @@ export default function Sensors() {
             </div>
           </Card>
         )}
+
+        {bridge?.cpuLimits && <CpuLimitsCard limits={bridge.cpuLimits} />}
 
         <Card title="Fan Kontrolü" icon={<Fan />} bodyClass="flex flex-col gap-4">
           <div className="rounded-lg border border-accent/25 bg-accent/5 p-4">

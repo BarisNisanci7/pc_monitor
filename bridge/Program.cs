@@ -22,6 +22,7 @@ namespace PcmBridge
         private static Computer _computer;
         private static UniwillEc _ec;
         private static RgbFusion2 _fusion;
+        private static AmdPmTable _pm;
         private static FpsTracker _fps;
         private static bool _elevated;
         private static int _pollCount;
@@ -125,6 +126,7 @@ namespace PcmBridge
             }
             _ec = new UniwillEc(_elevated);
             _fusion = new RgbFusion2();
+            _pm = new AmdPmTable(_elevated);
             _fps = new FpsTracker(_elevated);
         }
 
@@ -141,6 +143,7 @@ namespace PcmBridge
             catch { }
             try { _ec?.Close(); } catch { }
             try { _fusion?.Close(); } catch { }
+            try { _pm?.Close(); } catch { }
             try { _fps?.Dispose(); } catch { }
             try { _computer?.Close(); } catch { }
         }
@@ -334,6 +337,17 @@ namespace PcmBridge
             }
             else j.Null("rgb");
             if (_ec != null && _ec.Readable) j.Bool("fanBoost", _ec.BoostOn); else j.Null("fanBoost");
+            _pm?.Update();
+            if (_pm != null && _pm.HasValues)
+            {
+                j.BeginObject("cpuLimits").Str("tableVersion", "0x" + _pm.TableVersion.ToString("X8"));
+                Limit(j, "ppt", _pm.Ppt);
+                Limit(j, "tdc", _pm.Tdc);
+                Limit(j, "edc", _pm.Edc);
+                Limit(j, "thm", _pm.Thm);
+                j.EndObject();
+            }
+            else j.Null("cpuLimits");
             j.Bool("fpsAvailable", _fps != null && _fps.Available);
             j.Str("ecBackend", _ec != null && _ec.Detected ? "uniwill" : null);
             j.Bool("ecEnabled", _ec != null && _ec.Enabled);
@@ -347,6 +361,11 @@ namespace PcmBridge
                 ?? (_elevated ? null : "Yönetici izni olmadan sınırlı sensör verisi"));
             j.EndObject();
             return j.ToString();
+        }
+
+        private static void Limit(Json j, string key, AmdPmTable.Pair p)
+        {
+            j.BeginObject(key).Num("limit", p.Limit).Num("value", p.Value).EndObject();
         }
 
         private static void EcSensor(Json j, string id, string hw, string name, string kind, float? value)
