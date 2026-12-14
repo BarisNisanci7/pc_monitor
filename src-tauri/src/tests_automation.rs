@@ -105,7 +105,7 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
     // Lighting: sent once, re-sent only when it changes.
     state.settings.lock().unwrap().fan_preset = "auto".into();
     step(50.0, 50.0, false);
-    state.settings.lock().unwrap().rgb = Some(RgbConfig { mode: "static".into(), r: 0, g: 200, b: 255, brightness: 3 });
+    state.settings.lock().unwrap().rgb = Some(RgbConfig { mode: "static".into(), r: 0, g: 200, b: 255, brightness: 3, temp_stops: None });
     assert_eq!(step(50.0, 50.0, false), ["rgb 0 200 255 3 0"]);
     assert!(step(50.0, 50.0, false).is_empty());
     state.settings.lock().unwrap().rgb.as_mut().unwrap().mode = "off".into();

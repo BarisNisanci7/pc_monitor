@@ -2,7 +2,7 @@
 //! lighting modes and temperature alerts.
 
 use crate::bridge::Poll;
-use crate::state::{AppState, RgbConfig};
+use crate::state::{AppState, RgbConfig, TempStop};
 use crate::telemetry::{apply_fan_curves, curve_target};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -33,36 +33,66 @@ pub fn preset_points(name: &str) -> Option<&'static [(f32, f32)]> {
 
 const HYSTERESIS_C: f32 = 3.0;
 
-/// Colour for a temperature: blue (cool) → green → yellow → red (hot).
-pub fn temperature_color(temp: f32) -> (u8, u8, u8) {
-    const STOPS: [(f32, [f32; 3]); 4] = [
-        (45.0, [0.0, 90.0, 255.0]),
-        (60.0, [0.0, 255.0, 110.0]),
-        (75.0, [255.0, 200.0, 0.0]),
-        (88.0, [255.0, 0.0, 0.0]),
-    ];
-    let mut c = STOPS[0].1;
-    if temp >= STOPS[3].0 {
-        c = STOPS[3].1;
-    } else if temp > STOPS[0].0 {
-        for w in STOPS.windows(2) {
-            if temp <= w[1].0 {
-                let k = (temp - w[0].0) / (w[1].0 - w[0].0);
+/// Built-in temperature ramp: blue (cool) → green → yellow → red (hot). Mirrored by DEFAULT_TEMP_STOPS in src/lib/types.ts.
+pub fn default_temp_stops() -> Vec<TempStop> {
+    let s = |temp_c: f32, r: u8, g: u8, b: u8| TempStop { temp_c, r, g, b };
+    vec![s(45.0, 0, 90, 255), s(60.0, 0, 255, 110), s(75.0, 255, 200, 0), s(88.0, 255, 0, 0)]
+}
+
+pub const TEMP_STOPS_MIN: usize = 2;
+pub const TEMP_STOPS_MAX: usize = 6;
+
+/// The single check for user stops (the UI applies the same limits): 2-6 stops, 0-120 °C,
+/// strictly rising temperatures. Every caller that stores or uses stops goes through here.
+pub fn validate_temp_stops(stops: &[TempStop]) -> Result<(), String> {
+    if stops.len() < TEMP_STOPS_MIN || stops.len() > TEMP_STOPS_MAX {
+        return Err(format!("Sıcaklık modunda {TEMP_STOPS_MIN} ile {TEMP_STOPS_MAX} arası renk durağı olmalı"));
+    }
+    if stops.iter().any(|s| !s.temp_c.is_finite() || s.temp_c < 0.0 || s.temp_c > 120.0) {
+        return Err("Durak sıcaklıkları 0 ile 120 °C arasında olmalı".into());
+    }
+    if stops.windows(2).any(|w| w[1].temp_c <= w[0].temp_c) {
+        return Err("Durak sıcaklıkları küçükten büyüğe ve birbirinden farklı olmalı".into());
+    }
+    Ok(())
+}
+
+/// Colour for a temperature along the stops, blended linearly between neighbours
+/// (the same as the CSS gradient the UI previews it with).
+pub fn temperature_color(temp: f32, stops: &[TempStop]) -> (u8, u8, u8) {
+    let rgb = |s: &TempStop| [s.r as f32, s.g as f32, s.b as f32];
+    let (first, last) = (&stops[0], &stops[stops.len() - 1]);
+    let mut c = rgb(first);
+    if temp >= last.temp_c {
+        c = rgb(last);
+    } else if temp > first.temp_c {
+        for w in stops.windows(2) {
+            if temp <= w[1].temp_c {
+                let k = (temp - w[0].temp_c) / (w[1].temp_c - w[0].temp_c);
+                let (a, b) = (rgb(&w[0]), rgb(&w[1]));
                 for i in 0..3 {
-                    c[i] = w[0].1[i] + (w[1].1[i] - w[0].1[i]) * k;
+                    c[i] = a[i] + (b[i] - a[i]) * k;
                 }
                 break;
             }
         }
     }
-    // Coarse steps so a drifting temperature does not rewrite the EC every second.
+    // Coarse steps so a drifting temperature does not rewrite the controller every second,
+    // except at a stop's own colour, which is sent exactly as chosen.
     let q = |v: f32| ((v / 17.0).round() * 17.0).clamp(0.0, 255.0) as u8;
+    if stops.iter().any(|s| rgb(s) == c) {
+        return (c[0] as u8, c[1] as u8, c[2] as u8);
+    }
     (q(c[0]), q(c[1]), q(c[2]))
 }
 
 pub fn rgb_command(cfg: &RgbConfig, temp: Option<f32>) -> String {
     let (r, g, b) = match cfg.mode.as_str() {
-        "temperature" => temp.map(temperature_color).unwrap_or((cfg.r, cfg.g, cfg.b)),
+        "temperature" => {
+            let custom = cfg.temp_stops.as_ref().filter(|s| validate_temp_stops(s).is_ok());
+            let stops = custom.cloned().unwrap_or_else(default_temp_stops);
+            temp.map(|t| temperature_color(t, &stops)).unwrap_or((cfg.r, cfg.g, cfg.b))
+        }
         _ => (cfg.r, cfg.g, cfg.b),
     };
     let brightness = if cfg.mode == "off" { 0 } else { cfg.brightness };
@@ -248,16 +278,49 @@ mod tests {
 
     #[test]
     fn temperature_colour_runs_blue_to_red() {
-        assert_eq!(temperature_color(30.0), (0, 85, 255));
-        assert_eq!(temperature_color(95.0), (255, 0, 0));
-        let (r, g, _) = temperature_color(75.0);
+        let d = default_temp_stops();
+        assert!(validate_temp_stops(&d).is_ok());
+        assert_eq!(temperature_color(30.0, &d), (0, 90, 255));
+        assert_eq!(temperature_color(95.0, &d), (255, 0, 0));
+        let (r, g, _) = temperature_color(75.0, &d);
         assert!(r == 255 && g > 150);
-        let cfg = RgbConfig { mode: "temperature".into(), r: 1, g: 2, b: 3, brightness: 4 };
+        let cfg = RgbConfig { mode: "temperature".into(), r: 1, g: 2, b: 3, brightness: 4, temp_stops: None };
         assert_eq!(rgb_command(&cfg, Some(95.0)), "rgb 255 0 0 4 0");
         assert_eq!(rgb_command(&cfg, None), "rgb 1 2 3 4 0");
         let off = RgbConfig { mode: "off".into(), ..cfg.clone() };
         assert_eq!(rgb_command(&off, None), "rgb 1 2 3 0 0");
         let rainbow = RgbConfig { mode: "rainbow".into(), ..cfg };
         assert_eq!(rgb_command(&rainbow, None), "rgb 1 2 3 4 1");
+    }
+
+    #[test]
+    fn custom_stops_pick_the_users_colours() {
+        let s = |temp_c: f32, r: u8, g: u8, b: u8| TempStop { temp_c, r, g, b };
+        // Green when cool, blue in between, red when hot.
+        let stops = vec![s(40.0, 0, 255, 0), s(60.0, 0, 0, 255), s(80.0, 255, 0, 0)];
+        let cfg = RgbConfig { mode: "temperature".into(), r: 9, g: 9, b: 9, brightness: 5, temp_stops: Some(stops.clone()) };
+        assert_eq!(rgb_command(&cfg, Some(30.0)), "rgb 0 255 0 5 0");
+        assert_eq!(rgb_command(&cfg, Some(60.0)), "rgb 0 0 255 5 0");
+        assert_eq!(rgb_command(&cfg, Some(90.0)), "rgb 255 0 0 5 0");
+        let (r, g, b) = temperature_color(50.0, &stops);
+        assert!(r == 0 && g > 100 && b > 100, "halfway green -> blue blends both");
+        // An invalid list never reaches the controller: the built-in ramp is used instead.
+        let bad = RgbConfig { temp_stops: Some(vec![s(60.0, 0, 255, 0), s(50.0, 255, 0, 0)]), ..cfg };
+        assert_eq!(rgb_command(&bad, Some(95.0)), "rgb 255 0 0 5 0");
+        assert_eq!(rgb_command(&bad, Some(30.0)), "rgb 0 90 255 5 0");
+    }
+
+    #[test]
+    fn stop_validation_limits() {
+        let s = |temp_c: f32| TempStop { temp_c, r: 0, g: 0, b: 0 };
+        assert!(validate_temp_stops(&[s(50.0)]).is_err(), "one stop is not a ramp");
+        assert!(validate_temp_stops(&[s(50.0), s(50.0)]).is_err(), "equal temperatures");
+        assert!(validate_temp_stops(&[s(60.0), s(50.0)]).is_err(), "falling temperatures");
+        assert!(validate_temp_stops(&[s(-1.0), s(50.0)]).is_err());
+        assert!(validate_temp_stops(&[s(50.0), s(121.0)]).is_err());
+        assert!(validate_temp_stops(&[s(50.0), s(f32::NAN)]).is_err());
+        let seven: Vec<_> = (0..7).map(|i| s(30.0 + i as f32 * 10.0)).collect();
+        assert!(validate_temp_stops(&seven).is_err());
+        assert!(validate_temp_stops(&seven[..6]).is_ok());
     }
 }

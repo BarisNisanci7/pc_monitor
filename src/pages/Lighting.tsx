@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Keyboard, Lightbulb, Play } from "lucide-react";
+import { Keyboard, Lightbulb, Play, Plus, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { call, patchSettingsLocal, useLatest, usePoll, useSettings } from "../lib/store";
-import type { BridgeState, RgbConfig, RgbMode } from "../lib/types";
+import { DEFAULT_TEMP_STOPS, TEMP_STOPS_MAX, TEMP_STOPS_MIN, tempStopsError } from "../lib/types";
+import type { BridgeState, RgbConfig, RgbMode, TempStop } from "../lib/types";
 import { Badge, Btn, Card, Empty, Input, Notice, PageHeader, Segmented, cx } from "../components/ui";
 
 const SWATCHES = ["#ff0000", "#ff6a00", "#ffd000", "#35ff00", "#00ffc8", "#00b4ff", "#0040ff", "#8a2be2", "#ff00c8", "#ffffff"];
@@ -13,7 +14,7 @@ const MODES: { value: RgbMode; label: string; desc: string }[] = [
   {
     value: "temperature",
     label: "Sıcaklığa göre",
-    desc: "Renk, CPU ve GPU'dan sıcak olanı izler: serin → mavi, ılık → yeşil / sarı, sıcak → kırmızı.",
+    desc: "Renk, CPU ve GPU'dan sıcak olanı izler. Hangi sıcaklıkta hangi rengin yanacağını aşağıdan seçin; aradaki sıcaklıklarda renkler karışır.",
   },
   { value: "off", label: "Kapalı", desc: "Aydınlatma kapatılır." },
 ];
@@ -27,12 +28,116 @@ function fromHex(hex: string): [number, number, number] | null {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-/** Same blue → green → yellow → red ramp the backend uses for the temperature mode (preview only). */
-function tempPreview(t: number | null): string {
-  if (t == null) return "#00b4ff";
-  const x = Math.min(1, Math.max(0, (t - 45) / 43));
-  const hue = 220 - 220 * x;
-  return `hsl(${hue.toFixed(0)} 100% 50%)`;
+/** Colour at temperature t along the stops, blended linearly like temperature_color() in the backend (preview only). */
+function tempPreview(t: number | null, stops: TempStop[]): string {
+  if (t == null || tempStopsError(stops)) return toHex(stops[0].r, stops[0].g, stops[0].b);
+  const last = stops[stops.length - 1];
+  if (t <= stops[0].tempC) return toHex(stops[0].r, stops[0].g, stops[0].b);
+  if (t >= last.tempC) return toHex(last.r, last.g, last.b);
+  const i = stops.findIndex((s) => t <= s.tempC);
+  const [a, b] = [stops[i - 1], stops[i]];
+  const k = (t - a.tempC) / (b.tempC - a.tempC);
+  return toHex(a.r + (b.r - a.r) * k, a.g + (b.g - a.g) * k, a.b + (b.b - a.b) * k);
+}
+
+/** CSS gradient with each stop placed at its temperature. */
+function stopsGradient(stops: TempStop[]): string {
+  const lo = stops[0].tempC;
+  const span = Math.max(1, stops[stops.length - 1].tempC - lo);
+  const parts = stops.map((s) => `${toHex(s.r, s.g, s.b)} ${Math.min(100, Math.max(0, ((s.tempC - lo) / span) * 100)).toFixed(1)}%`);
+  return `linear-gradient(90deg, ${parts.join(", ")})`;
+}
+
+const LABELS = ["En serin", "Serin", "Ilık", "Sıcak", "Çok sıcak", "En sıcak"];
+
+function TempStopsEditor({ stops, hotter, onChange }: { stops: TempStop[]; hotter: number; onChange: (next: TempStop[], now: boolean) => void }) {
+  const error = tempStopsError(stops);
+  const set = (i: number, patch: Partial<TempStop>, now: boolean) => onChange(stops.map((s, j) => (j === i ? { ...s, ...patch } : s)), now);
+  const add = () => {
+    // New stop halfway between the two hottest ones, in their blended colour.
+    const [a, b] = [stops[stops.length - 2], stops[stops.length - 1]];
+    const mid = Math.round((a.tempC + b.tempC) / 2);
+    const c = fromHex(tempPreview(mid, stops)) ?? [a.r, a.g, a.b];
+    const next = [...stops.slice(0, -1), { tempC: mid, r: c[0], g: c[1], b: c[2] }, b];
+    onChange(next, true);
+  };
+  const remove = (i: number) => onChange(stops.filter((_, j) => j !== i), true);
+  const label = (i: number) => (i === 0 ? LABELS[0] : i === stops.length - 1 ? LABELS[5] : LABELS[Math.min(4, i)]);
+
+  return (
+    <div>
+      <div className="mb-1.5 text-[13px] font-semibold">Sıcaklık renkleri</div>
+      <div className="mb-3 flex items-center gap-3 text-xs text-dim">
+        <div className="h-2.5 w-64 rounded-full border border-line2" style={{ background: stopsGradient(stops) }} />
+        <span className="num">
+          {stops[0].tempC}°C → {stops[stops.length - 1].tempC}°C
+        </span>
+        <span className="num" style={{ color: tempPreview(hotter < 0 ? null : hotter, stops) }}>
+          {hotter < 0 ? "sıcaklık verisi yok" : `şu an ${hotter.toFixed(0)}°C`}
+        </span>
+      </div>
+      <div className="flex flex-col gap-2">
+        {stops.map((s, i) => (
+          <div key={i} className="flex flex-wrap items-center gap-2">
+            <span className="w-20 text-xs text-dim">{label(i)}</span>
+            <input
+              type="color"
+              value={toHex(s.r, s.g, s.b)}
+              onChange={(e) => {
+                const c = fromHex(e.target.value);
+                if (c) set(i, { r: c[0], g: c[1], b: c[2] }, false);
+              }}
+              className="h-8 w-12 cursor-pointer rounded-lg border border-line2 bg-panel2 p-0.5"
+              aria-label={`${label(i)} rengi`}
+            />
+            <div className="flex flex-wrap gap-1">
+              {SWATCHES.map((h) => (
+                <button
+                  key={h}
+                  type="button"
+                  title={h}
+                  onClick={() => {
+                    const c = fromHex(h)!;
+                    set(i, { r: c[0], g: c[1], b: c[2] }, true);
+                  }}
+                  className={cx("size-5 cursor-pointer rounded-md border", toHex(s.r, s.g, s.b) === h ? "border-white" : "border-line2")}
+                  style={{ background: h }}
+                />
+              ))}
+            </div>
+            <span className="ml-2 text-xs text-dim">{i === 0 ? "ve altı" : i === stops.length - 1 ? "ve üstü" : ""}</span>
+            <Input
+              type="number"
+              min={0}
+              max={120}
+              step={1}
+              className="num w-16 text-center"
+              value={Number.isFinite(s.tempC) ? s.tempC : ""}
+              aria-label={`${label(i)} sıcaklığı`}
+              onChange={(e) => set(i, { tempC: e.target.value === "" ? NaN : Number(e.target.value) }, false)}
+            />
+            <span className="text-xs text-dim">°C</span>
+            {stops.length > TEMP_STOPS_MIN && (
+              <Btn small onClick={() => remove(i)} aria-label={`${label(i)} durağını sil`} title="Durağı sil">
+                <Trash2 />
+              </Btn>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        {stops.length < TEMP_STOPS_MAX && (
+          <Btn small onClick={add}>
+            <Plus /> Durak ekle
+          </Btn>
+        )}
+        <Btn small onClick={() => onChange(DEFAULT_TEMP_STOPS, true)}>
+          Varsayılana dön
+        </Btn>
+        {error ? <span className="text-xs text-hot">{error}; düzeltilene kadar uygulanmaz.</span> : null}
+      </div>
+    </div>
+  );
 }
 
 function KeyboardPreview({ color, level, rainbow }: { color: string; level: number; rainbow: boolean }) {
@@ -92,7 +197,9 @@ export default function Lighting() {
   const { data: bridge, refresh } = usePoll<BridgeState>(() => api.bridgeStatus(), 2000);
   const rgb = bridge?.rgb ?? null;
   const supported = !!rgb?.supported;
-  const board = rgb?.kind === "rgb-fusion2";
+  const msi = rgb?.kind === "msi-mystic-light";
+  const board = rgb?.kind === "rgb-fusion2" || msi;
+  const boardName = msi ? "MSI Mystic Light" : "Gigabyte RGB Fusion 2";
   const maxB = Math.max(1, rgb?.maxBrightness ?? 4);
 
   const [cfg, setCfg] = useState<RgbConfig>({ mode: "static", r: 0, g: 180, b: 255, brightness: 2 });
@@ -139,6 +246,8 @@ export default function Lighting() {
     setCfg(next);
     if (patch.r != null || patch.g != null || patch.b != null) setHex(toHex(next.r, next.g, next.b));
     if (timer.current) clearTimeout(timer.current);
+    // Half-typed stops (e.g. "7" on the way to "75") stay local until they are valid again.
+    if (next.tempStops && tempStopsError(next.tempStops)) return;
     if (now) void apply(next);
     else timer.current = setTimeout(() => void apply(next), 90);
   };
@@ -149,7 +258,9 @@ export default function Lighting() {
   };
 
   const hotter = Math.max(latest?.cpu.tempC ?? -1, latest?.gpu?.tempC ?? -1);
-  const previewColor = cfg.mode === "temperature" ? tempPreview(hotter < 0 ? null : hotter) : toHex(cfg.r, cfg.g, cfg.b);
+  const stops = cfg.tempStops ?? DEFAULT_TEMP_STOPS;
+  const stopsInvalid = cfg.mode === "temperature" && !!tempStopsError(stops);
+  const previewColor = cfg.mode === "temperature" ? tempPreview(hotter < 0 ? null : hotter, stops) : toHex(cfg.r, cfg.g, cfg.b);
   const previewLevel = cfg.mode === "off" ? 0 : cfg.brightness / maxB;
   const modeInfo = MODES.find((m) => m.value === cfg.mode);
   const running = bridge?.status === "running";
@@ -158,10 +269,10 @@ export default function Lighting() {
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         title="Aydınlatma"
-        sub={board ? "Anakart / kasa RGB aydınlatması (Gigabyte RGB Fusion 2)" : "Klavye ve anakart RGB aydınlatması"}
+        sub={board ? `Anakart / kasa RGB aydınlatması (${boardName})` : "Klavye ve anakart RGB aydınlatması"}
         right={
           <>
-            {supported && <Badge tone="ok">{board ? rgb?.product || "RGB Fusion 2" : rgb?.kind ?? "RGB"}</Badge>}
+            {supported && <Badge tone="ok">{board ? rgb?.product || boardName : rgb?.kind ?? "RGB"}</Badge>}
             {!running && (
               <Btn variant="primary" disabled={bridge?.status === "starting"} onClick={() => void call(api.bridgeStart(settings?.bridgeElevated ?? true)).then(refresh)}>
                 <Play /> {bridge?.status === "starting" ? "Başlatılıyor…" : "Sensör köprüsünü başlat"}
@@ -182,8 +293,8 @@ export default function Lighting() {
         ) : !supported ? (
           <Card>
             <Empty>
-              Desteklenen bir aydınlatma aygıtı algılanmadı. Şimdilik Gigabyte / AORUS anakartların RGB Fusion 2 denetleyicisi ve Uniwill / Tongfang
-              kasalı dizüstülerin tek bölgeli RGB klavyeleri destekleniyor.
+              Desteklenen bir aydınlatma aygıtı algılanmadı. Şimdilik Gigabyte / AORUS anakartların RGB Fusion 2 denetleyicisi, MSI anakartların
+              Mystic Light denetleyicisi ve Uniwill / Tongfang kasalı dizüstülerin tek bölgeli RGB klavyeleri destekleniyor.
               {!bridge?.elevated ? <div className="mt-2 text-warn">Köprü yönetici olarak çalışmıyor; EC'ye erişim için yönetici izni gerekir.</div> : null}
             </Empty>
           </Card>
@@ -204,17 +315,11 @@ export default function Lighting() {
                   <Segmented<RgbMode> value={cfg.mode} onChange={(m) => change({ mode: m }, true)} options={MODES.map((m) => ({ value: m.value, label: m.label }))} />
                 </div>
                 <div className="text-xs text-dim">{modeInfo?.desc}</div>
-                {cfg.mode === "temperature" && (
-                  <div className="mt-2 flex items-center gap-2 text-xs text-dim">
-                    <div className="h-2 w-48 rounded-full" style={{ background: "linear-gradient(90deg,#005aff,#00ff6e,#ffc800,#ff0000)" }} />
-                    <span className="num">45°C → 88°C</span>
-                    <span className="num ml-2" style={{ color: previewColor }}>
-                      {hotter < 0 ? "sıcaklık verisi yok" : `şu an ${hotter.toFixed(0)}°C`}
-                    </span>
-                  </div>
-                )}
               </div>
 
+              {cfg.mode === "temperature" ? (
+                <TempStopsEditor stops={stops} hotter={hotter} onChange={(next, now) => change({ tempStops: next }, now)} />
+              ) : (
               <div className={cx(cfg.mode !== "static" && "opacity-50")}>
                 <div className="mb-1.5 text-[13px] font-semibold">Renk</div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -253,6 +358,7 @@ export default function Lighting() {
                 </div>
                 {cfg.mode !== "static" && <div className="mt-1 text-[11px] text-faint">Bir renk seçmek modu "Sabit renk"e alır.</div>}
               </div>
+              )}
 
               <div className={cx(cfg.mode === "off" && "opacity-50")}>
                 <div className="mb-1.5 text-[13px] font-semibold">Parlaklık</div>
@@ -274,7 +380,7 @@ export default function Lighting() {
               </div>
 
               <div className="flex items-center gap-4">
-                <Btn variant="primary" disabled={busy} onClick={() => void apply(cfg, true)}>
+                <Btn variant="primary" disabled={busy || stopsInvalid} onClick={() => void apply(cfg, true)}>
                   Uygula
                 </Btn>
                 <span className="text-xs text-faint">Ayar kaydedilir ve köprü her bağlandığında yeniden uygulanır.</span>
@@ -282,7 +388,9 @@ export default function Lighting() {
             </Card>
 
             <Notice tone="accent">
-              {board
+              {msi
+                ? "MSI Center'ın Mystic Light servisi açıkken kendi efektini geri yazabilir; renkler gidip geliyorsa MSI Center'daki Mystic Light modülünü kaldırın. Ayar denetleyicinin kalıcı belleğine yazılmaz: bilgisayar kapanıp açılınca MSI Center'daki ayar döner, köprü bağlanınca bu ayar yeniden uygulanır. RAM ışıkları bu denetleyiciye bağlı değildir."
+                : board
                 ? "Gigabyte Control Center (GCC) açıkken kendi RGB efektini sürekli geri yazar; renkler gidip geliyorsa GCC'yi kapatın ya da içindeki RGB Fusion modülünü devre dışı bırakın. RAM ışıkları bu denetleyiciye bağlı değildir."
                 : "Üreticinin Control Center uygulaması açıkken kendi renk ayarını geri yazabilir; renk kendiliğinden değişirse oradaki klavye efektini kapatın."}
             </Notice>

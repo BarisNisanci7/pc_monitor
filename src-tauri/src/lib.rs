@@ -167,6 +167,9 @@ fn rgb_apply(app: AppHandle, state: S, config: RgbConfig) -> R<()> {
     if !["static", "rainbow", "temperature", "off"].contains(&config.mode.as_str()) {
         return Err("Geçersiz aydınlatma modu".into());
     }
+    if let Some(stops) = &config.temp_stops {
+        automation::validate_temp_stops(stops)?;
+    }
     // Fixed modes are sent right away so a failure reaches the UI; the loop keeps them applied.
     if config.mode != "temperature" {
         state.bridge.command(&automation::rgb_command(&config, None))?;
