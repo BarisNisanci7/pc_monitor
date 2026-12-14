@@ -3,7 +3,7 @@ use crate::bridge::Bridge;
 use crate::games::Game;
 use crate::hardware::HardwareProfile;
 use crate::optimizer::Optimizer;
-use crate::telemetry::TelemetrySample;
+use crate::telemetry::{FanSmoother, TelemetrySample};
 use crate::util::{load_json, save_json};
 use crate::winproc;
 use serde::{Deserialize, Serialize};
@@ -175,6 +175,8 @@ pub struct FanCurve {
     pub last_temp: Option<f32>,
     #[serde(skip)]
     pub last_percent: Option<f32>,
+    #[serde(skip)]
+    pub smoother: FanSmoother,
 }
 
 #[derive(Clone, Debug)]

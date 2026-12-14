@@ -93,9 +93,11 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
     // balanced: each fan follows its own component.
     state.settings.lock().unwrap().fan_preset = "balanced".into();
     assert_eq!(step(65.0, 40.0, false), ["auto ec/fan1", "auto ec/fan2", "set ec/fan1 55", "set ec/fan2 30"]);
-    // A small drop stays inside the hysteresis band; a rise reacts at once.
+    // A small drop stays inside the hysteresis band; a spike moves the fan one bounded step
+    // (the curve reads the mean of recent ticks: 65, 63, 85 -> 71 C -> 67 %, ramped 55 -> 61).
     assert!(step(63.0, 40.0, false).is_empty());
-    assert_eq!(step(85.0, 40.0, false), ["set ec/fan1 100"]);
+    assert_eq!(step(85.0, 40.0, false), ["set ec/fan1 61"]);
+    assert_eq!(step(85.0, 40.0, false), ["set ec/fan1 67"]);
 
     // A game session swaps in its own preset and hands back afterwards.
     state.settings.lock().unwrap().game_fan_preset = "max".into();

@@ -3,7 +3,7 @@
 
 use crate::bridge::Poll;
 use crate::state::{AppState, RgbConfig};
-use crate::telemetry::{apply_fan_curves, curve_target};
+use crate::telemetry::{apply_fan_curves, curve_target, FanSmoother};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -76,6 +76,8 @@ pub struct Automation {
     applied: String,
     /// control id -> (temperature acted on, percent sent)
     runtime: HashMap<String, (f32, f32)>,
+    /// control id -> temperature average and duty ramp of a preset-driven fan
+    smooth: HashMap<String, FanSmoother>,
     bridge_up: bool,
     last_rgb: Option<String>,
     over: HashMap<&'static str, u32>,
@@ -103,6 +105,7 @@ impl Automation {
                     self.bridge_up = true;
                     self.applied.clear();
                     self.runtime.clear();
+                    self.smooth.clear();
                     self.last_rgb = None;
                 }
                 let effective = if game_active && settings.game_fan_preset != "none" {
@@ -135,9 +138,11 @@ impl Automation {
                 }
             }
             self.runtime.clear();
+            self.smooth.clear();
             for c in state.fan_curves.lock().unwrap().iter_mut() {
                 c.last_temp = None;
                 c.last_percent = None;
+                c.smoother.reset();
             }
             self.applied = effective.to_string();
         }
@@ -166,9 +171,12 @@ impl Automation {
                         if self.runtime.remove(&c.id).is_some() {
                             let _ = state.bridge.command(&format!("auto {}", c.id));
                         }
+                        self.smooth.remove(&c.id);
                         continue;
                     };
                     driven.push(c.id.clone());
+                    let smoother = self.smooth.entry(c.id.clone()).or_default();
+                    let temp = smoother.temp(temp);
                     let last = self.runtime.get(&c.id).copied();
                     if let Some((last_temp, _)) = last {
                         if temp < last_temp && last_temp - temp < HYSTERESIS_C {
@@ -176,7 +184,7 @@ impl Automation {
                         }
                     }
                     let Some(target) = curve_target(points, temp) else { continue };
-                    let target = target.clamp(0.0, 100.0).round();
+                    let target = smoother.step(target.clamp(0.0, 100.0));
                     if last.map(|(_, p)| (p - target).abs() >= 1.0).unwrap_or(true) {
                         if state.bridge.command(&format!("set {} {}", c.id, target)).is_ok() {
                             self.runtime.insert(c.id.clone(), (temp, target));
@@ -233,6 +241,7 @@ impl Automation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::telemetry::{FAN_STEP_DOWN, FAN_STEP_UP};
 
     #[test]
     fn presets_are_monotonic_and_reach_full_speed() {
@@ -259,5 +268,34 @@ mod tests {
         assert_eq!(rgb_command(&off, None), "rgb 1 2 3 0 0");
         let rainbow = RgbConfig { mode: "rainbow".into(), ..cfg };
         assert_eq!(rgb_command(&rainbow, None), "rgb 1 2 3 4 1");
+    }
+
+    #[test]
+    fn fan_smoother_damps_spikes() {
+        let pts = preset_points("balanced").unwrap();
+        let mut s = FanSmoother::default();
+        // Laptop CPU under bursty load: the raw target swings 73..100 % every second.
+        let raw = [74.0, 91.0, 70.0, 89.0, 70.0, 91.0, 69.0, 90.0, 70.0, 91.0, 70.0, 89.0];
+        let mut out = Vec::new();
+        for t in raw {
+            let mean = s.temp(t);
+            out.push(s.step(curve_target(pts, mean).unwrap()));
+        }
+        assert_eq!(out[0], 73.0); // first reading goes straight to the curve
+        for w in out.windows(2) {
+            let d = w[1] - w[0];
+            assert!(d <= FAN_STEP_UP && -d <= FAN_STEP_DOWN, "jump {d} in {out:?}");
+        }
+        // Once the window fills, the duty settles instead of following each spike.
+        let tail = &out[8..];
+        let spread = tail.iter().cloned().fold(f32::MIN, f32::max) - tail.iter().cloned().fold(f32::MAX, f32::min);
+        assert!(spread <= 6.0, "{out:?}");
+
+        // A real, sustained rise still reaches full speed.
+        for _ in 0..20 {
+            let mean = s.temp(95.0);
+            s.step(curve_target(pts, mean).unwrap());
+        }
+        assert_eq!(s.step(100.0), 100.0);
     }
 }
