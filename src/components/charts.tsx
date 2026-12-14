@@ -11,6 +11,8 @@ export interface Series {
   fill?: boolean;
   width?: number;
   label?: string;
+  /** SVG dash pattern, e.g. "4 3" for a limit line. */
+  dash?: string;
 }
 
 function buildPaths(data: Num[], n: number, min: number, max: number) {
@@ -111,6 +113,7 @@ export function LineChart({
                 strokeWidth={s.width ?? 2}
                 strokeLinejoin="round"
                 strokeLinecap="round"
+                strokeDasharray={s.dash}
                 vectorEffect="non-scaling-stroke"
               />
             </g>
@@ -134,6 +137,28 @@ export function LineChart({
 }
 
 /** Tiny trend line without grid or scale (for tiles). */
+export type ThrottleReason = "thermal" | "power" | "current";
+
+export const THROTTLE: Record<ThrottleReason, { color: string; label: string }> = {
+  thermal: { color: "var(--color-hot)", label: "Sıcaklık" },
+  power: { color: "var(--color-warn)", label: "Güç limiti" },
+  current: { color: "var(--color-accent2)", label: "Akım limiti" },
+};
+
+/**
+ * One cell per sample, coloured by what held the CPU back (empty = nothing; a gap = no data).
+ * Same x-scale as a LineChart over the same window.
+ */
+export function ThrottleStrip({ reasons, className }: { reasons: (ThrottleReason | null | undefined)[]; className?: string }) {
+  return (
+    <div className={cx("flex w-full overflow-hidden rounded-sm bg-line/40", className)}>
+      {reasons.map((r, i) => (
+        <div key={i} className="h-full min-w-0 flex-1" style={{ background: r ? THROTTLE[r].color : undefined, opacity: r ? 0.85 : 0 }} />
+      ))}
+    </div>
+  );
+}
+
 export function Sparkline({ data, color, className, max }: { data: Num[]; color: string; className?: string; max?: number }) {
   return <LineChart className={className} grid={0} showScale={false} max={max} series={[{ data, color, fill: true, width: 1.5 }]} />;
 }

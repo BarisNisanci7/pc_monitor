@@ -1,7 +1,7 @@
 //! 1 Hz sampling loop: CPU / RAM / GPU / sensors / FPS, fan curves, optimizer tick, benchmark feed.
 
 use crate::benchmark::{self, BenchState};
-use crate::bridge::{Poll, Sensor};
+use crate::bridge::{CpuLimits, Poll, Sensor};
 use crate::gpu::{GpuReader, GpuSample};
 use crate::optimizer;
 use crate::state::{AppState, ProcSnap};
@@ -67,6 +67,47 @@ pub struct GameRef {
     pub pid: u32,
 }
 
+/// What held the CPU back during this sample, for the throttle timeline.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LimitSample {
+    /// Sustained package power limit (AMD PPT, Intel effective PL1), W.
+    pub power_limit_w: Option<f32>,
+    /// "thermal", "power" or "current"; None = nothing was limiting.
+    pub reason: Option<&'static str>,
+}
+
+/// Share of a limit that counts as "at the limit" (the firmware regulates just under it).
+const AT_LIMIT: f32 = 0.97;
+
+pub(crate) fn limit_sample(l: &CpuLimits) -> LimitSample {
+    let at = |p: &Option<crate::bridge::LimitPair>| p.as_ref().is_some_and(|p| p.limit > 0.0 && p.value >= p.limit * AT_LIMIT);
+    let hot = l.thm.as_ref().is_some_and(|t| t.limit > 0.0 && t.value > 0.0 && t.value >= t.limit - 1.5);
+    let reason = if l.vendor == "intel" {
+        let has = |r: &str| l.reasons.iter().any(|x| x == r);
+        if has("thermal") || has("prochot") || hot {
+            Some("thermal")
+        } else if has("pl1") || has("pl2") || l.observed_cap_w.is_some() || at(&l.pl1) {
+            // at(pl1) also covers a laptop EC limit, which the reason bits do not report.
+            Some("power")
+        } else {
+            None
+        }
+    } else if hot {
+        Some("thermal")
+    } else if at(&l.ppt) {
+        Some("power")
+    } else if at(&l.tdc) || at(&l.edc) {
+        Some("current")
+    } else {
+        None
+    };
+    let power_limit_w = if l.vendor == "intel" { l.pl1.as_ref() } else { l.ppt.as_ref() }
+        .map(|p| p.limit)
+        .filter(|w| *w > 0.0);
+    LimitSample { power_limit_w, reason }
+}
+
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct TelemetrySample {
@@ -78,6 +119,7 @@ pub struct TelemetrySample {
     pub fans: Vec<FanReading>,
     pub procs: Vec<ProcSample>,
     pub game: Option<GameRef>,
+    pub limits: Option<LimitSample>,
 }
 
 const HISTORY: usize = 300;
@@ -389,6 +431,7 @@ fn run(app: AppHandle, state: Arc<AppState>) {
                 .map(|p| ProcSample { pid: p.pid, name: p.name.clone(), cpu: p.cpu, mem_mb: p.mem_mb })
                 .collect(),
             game: game.map(|(id, name, pid)| GameRef { id, name, pid }),
+            limits: poll.as_ref().and_then(|p| p.cpu_limits.as_ref()).map(limit_sample),
         };
 
         let mut notify = |body: String| {
@@ -460,5 +503,43 @@ fn run(app: AppHandle, state: Arc<AppState>) {
         if elapsed < Duration::from_millis(1000) {
             std::thread::sleep(Duration::from_millis(1000) - elapsed);
         }
+    }
+}
+
+#[cfg(test)]
+mod limit_tests {
+    use super::*;
+    use crate::bridge::LimitPair;
+
+    fn pair(limit: f32, value: f32) -> Option<LimitPair> {
+        Some(LimitPair { limit, value })
+    }
+
+    #[test]
+    fn amd_reasons() {
+        let base = CpuLimits { vendor: "amd".into(), ppt: pair(200.0, 80.0), tdc: pair(160.0, 50.0), edc: pair(225.0, 100.0), thm: pair(95.0, 60.0), ..Default::default() };
+        assert_eq!(limit_sample(&base), LimitSample { power_limit_w: Some(200.0), reason: None });
+        let power = CpuLimits { ppt: pair(200.0, 198.0), ..base.clone() };
+        assert_eq!(limit_sample(&power).reason, Some("power"));
+        let current = CpuLimits { edc: pair(225.0, 224.0), ..base.clone() };
+        assert_eq!(limit_sample(&current).reason, Some("current"));
+        // Thermal wins over power when both hold.
+        let hot = CpuLimits { thm: pair(95.0, 94.0), ppt: pair(200.0, 199.0), ..base };
+        assert_eq!(limit_sample(&hot).reason, Some("thermal"));
+    }
+
+    #[test]
+    fn intel_reasons() {
+        let base = CpuLimits { vendor: "intel".into(), pl1: pair(45.0, 20.0), pl2: pair(95.0, 20.0), thm: pair(100.0, 60.0), ..Default::default() };
+        assert_eq!(limit_sample(&base), LimitSample { power_limit_w: Some(45.0), reason: None });
+        let bits = CpuLimits { reasons: vec!["pl2".into()], ..base.clone() };
+        assert_eq!(limit_sample(&bits).reason, Some("power"));
+        // Held at an EC limit: no reason bit, but the package sits at the effective PL1.
+        let ec = CpuLimits { pl1: pair(45.0, 44.6), ..base.clone() };
+        assert_eq!(limit_sample(&ec).reason, Some("power"));
+        let observed = CpuLimits { observed_cap_w: Some(45.0), ..base.clone() };
+        assert_eq!(limit_sample(&observed).reason, Some("power"));
+        let hot = CpuLimits { reasons: vec!["pl1".into(), "prochot".into()], ..base };
+        assert_eq!(limit_sample(&hot).reason, Some("thermal"));
     }
 }

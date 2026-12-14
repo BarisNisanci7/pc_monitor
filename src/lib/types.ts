@@ -128,6 +128,8 @@ export interface TelemetrySample {
   fans: FanReading[];
   procs: ProcSample[];
   game: { id: string; name: string; pid: number } | null;
+  /** CPU limits during this sample (needs the sensor bridge with limit support). */
+  limits: { powerLimitW: number | null; reason: "thermal" | "power" | "current" | null } | null;
 }
 
 // ---------- Sensor bridge (elevated helper: LibreHardwareMonitor + fan control + ETW FPS) ----------

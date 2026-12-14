@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Activity, Cpu, Fan, Gamepad2, Maximize2, MemoryStick, Minimize2, MonitorPlay, Thermometer, Zap } from "lucide-react";
 import { useHardware, useTelemetry } from "../lib/store";
 import { fmt, fmtMb, loadColor, pct, tail, tempColor } from "../lib/format";
-import { CoreGrid, LabeledBar, Legend, LineChart } from "./charts";
+import { CoreGrid, LabeledBar, Legend, LineChart, THROTTLE, ThrottleStrip, type ThrottleReason } from "./charts";
 import { Card, cx } from "./ui";
 
 const WINDOW = 120;
@@ -67,6 +67,16 @@ export function TelemetryPanel({ standalone }: { standalone?: boolean }) {
 
   const gpu = s?.gpu ?? null;
   const fps = s?.fps ?? null;
+  // Throttle timeline: what held the CPU back, per sample of the window.
+  const limitWin = win.map((x) => x?.limits ?? null);
+  const hasLimits = limitWin.some((l) => l != null);
+  const throttleShare = (r: ThrottleReason) => {
+    const known = limitWin.filter((l) => l != null).length;
+    return known ? Math.round((limitWin.filter((l) => l?.reason === r).length / known) * 100) : 0;
+  };
+  const throttleSummary = (Object.keys(THROTTLE) as ThrottleReason[])
+    .map((r) => ({ r, p: throttleShare(r) }))
+    .filter((x) => x.p > 0);
   const ramPct = s ? pct(s.mem.usedMb, s.mem.totalMb) : null;
   const vramPct = gpu ? pct(gpu.memUsedMb, gpu.memTotalMb) : null;
   const groups = hw?.cpu.groups ?? [];
@@ -175,15 +185,48 @@ export function TelemetryPanel({ standalone }: { standalone?: boolean }) {
         </Card>
 
         {/* power */}
-        <Card title="Güç Tüketimi" icon={<Zap />} bodyClass="flex flex-col gap-1.5" right={<Legend items={[{ color: C_CPU, label: "CPU W" }, { color: C_GPU, label: "GPU W" }]} />}>
+        <Card
+          title="Güç Tüketimi"
+          icon={<Zap />}
+          bodyClass="flex flex-col gap-1.5"
+          right={
+            <Legend
+              items={[
+                { color: C_CPU, label: "CPU W" },
+                { color: C_GPU, label: "GPU W" },
+                ...(hasLimits ? [{ color: "var(--color-dim)", label: "CPU limiti" }] : []),
+              ]}
+            />
+          }
+        >
           <LineChart
             className="min-h-8 flex-1"
             unit=" W"
             series={[
               { data: win.map((x) => x?.cpu.powerW), color: C_CPU, fill: true },
               { data: win.map((x) => x?.gpu?.powerW), color: C_GPU, fill: true },
+              { data: win.map((x) => x?.limits?.powerLimitW), color: "var(--color-dim)", width: 1, dash: "4 3" },
             ]}
           />
+          {hasLimits && (
+            <div className="flex flex-col gap-1">
+              <ThrottleStrip className="h-2" reasons={limitWin.map((l) => l?.reason)} />
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-dim">
+                <span className="text-faint">İşlemciyi sınırlayan</span>
+                {throttleSummary.length ? (
+                  throttleSummary.map(({ r, p }) => (
+                    <span key={r} className="num flex items-center gap-1">
+                      <span className="size-2 rounded-sm" style={{ background: THROTTLE[r].color }} />
+                      {THROTTLE[r].label} %{p}
+                    </span>
+                  ))
+                ) : (
+                  <span>yok</span>
+                )}
+                <span className="ml-auto text-faint">son {limitWin.length >= 60 ? `${Math.round(limitWin.length / 60)} dk` : `${limitWin.length} sn`}</span>
+              </div>
+            </div>
+          )}
         </Card>
 
         {/* fans */}
