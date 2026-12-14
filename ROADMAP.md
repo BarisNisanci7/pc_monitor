@@ -1,0 +1,96 @@
+# PC Monitor — Yol haritası
+
+Son güncelleme: 14 Aralık 2026 (sürüm 0.1.1 sonrası).
+
+Risk sınıfları:
+- **Risksiz** — yalnızca okur ya da Windows'un kendi ayarlarını değiştirir; geri alınabilir, donanıma yazmaz.
+- **Orta** — donanıma yazar ama bilinen, geri alınabilir bir ayardır (dizüstü EC, GPU fanı). Gerçek cihazda test ister.
+- **Riskli** — voltaj / güç / bellek veri yolu. Yanlışlık kararsızlık ya da donanım hasarı getirebilir. Şimdilik ertelendi.
+
+## 0. Bekleyen (kod değil)
+
+| İş | Kimde |
+|---|---|
+| `git push` (güncelleme kontrolü + Clevo + MSI birleştirmesi) | Barış |
+| v0.1.1 release'ini yayınlamak (`release-notes-0.1.1.md`) | Barış |
+| Dizüstünde fan açılış düzeltmesini denemek (uygulama yeniden başlayınca Maksimum hemen tepki veriyor mu) | Barış |
+
+## 1. Şu an uygulamada olanlar
+
+- **İzleme:** Genel bakış, donanım, LibreHardwareMonitor sensörleri, ikinci monitör için telemetri paneli.
+- **Fan:** Hazır profiller, fan başına manuel hız ve sıcaklık eğrisi (yumuşatmalı), oyun sırasında ayrı profil. Masaüstü (SuperIO), Uniwill ve Clevo dizüstü EC.
+- **İşlemci limitleri (salt okunur):** AMD PPT/TDC/EDC/sıcaklık; Intel PL1/PL2 (MSR + MMIO + Uniwill EC), sınırlama nedeni, gözlenen limit.
+- **Aydınlatma:** Gigabyte RGB Fusion 2, MSI Mystic Light, Uniwill ve Clevo klavye. Sabit, gökkuşağı, sıcaklığa göre (özel renk durakları, yumuşak geçiş), kapalı.
+- **Oyun:** Kütüphane tarama (Steam/Epic/GOG/Xbox), oyun açılınca güç planı / öncelik / çekirdek benzeşimi, işlemler, mod profilleri, benchmark (JSON/CSV), oyun içi gösterge (OSD).
+- **Sistem:** Tepside çalışma, Windows ile başlama, sıcaklık uyarıları, güncelleme bildirimi; kurulumda .NET ve PawnIO denetimi.
+
+## 2. Üretici programlarında olup bizde olmayanlar
+
+Kaynak: MSI Center / Afterburner, ASUS Armoury Crate, Gigabyte Control Center, Lenovo Vantage / Legion, HP Omen Gaming Hub, Alienware Command Center, Uniwill / Clevo Control Center, NZXT CAM, Corsair iCUE, Razer Synapse, HWiNFO, FanControl. (Bu liste bu programların genel olarak bilinen özelliklerinden derlendi; tek tek güncel sürümleri taranmadı.)
+
+| Özellik | Örnek program | Risk |
+|---|---|---|
+| Limit / kısılma geçmişi (oyun sırasında neden yavaşladı) | HWiNFO, Afterburner | Risksiz |
+| Sensörleri dosyaya kaydetme (sürekli log, CSV) | HWiNFO, Afterburner | Risksiz |
+| Pil sağlığı (tasarım / tam şarj kapasitesi, döngü), pil raporu | Lenovo Vantage, Armoury Crate | Risksiz |
+| Prizde / pilde ekran yenileme hızını otomatik değiştirme | Armoury Crate, Omen, Vantage | Risksiz |
+| Prizde / pilde güç planını otomatik değiştirme | Armoury Crate, Vantage | Risksiz |
+| Kilitlenince / boşta / gece ışıkları kapatma, zamanlama | iCUE, Armoury Crate, CAM | Risksiz |
+| Ek RGB efektleri: nefes alma, dalga, sese göre, ekran rengine göre | iCUE, Aura, Synapse | Risksiz |
+| Oyun modu ekleri: Windows tuşunu kilitleme, bildirimleri susturma | Armoury Crate, Omen, Synapse | Risksiz |
+| Oyun başına fan ve RGB profili | Armoury Crate, Omen, Synapse | Risksiz |
+| Kısılma / limit uyarısı (oyunda güç ya da sıcaklık sınırına takılınca bildirim) | Omen, Afterburner | Risksiz |
+| Disk sağlığı (SMART, ömür, sıcaklık) | Armoury Crate, GCC, CAM | Risksiz |
+| Ağ izleme: işlem başına bant genişliği, ping | Omen, Armoury Crate | Risksiz |
+| Sürücü / BIOS sürümlerini gösterme, güncelleme sayfasına bağlantı | MSI Center, GCC Live Update | Risksiz |
+| Özelleştirilebilir sensör paneli (ikinci ekran / mini ekran düzenleri) | CAM, AIDA64 SensorPanel | Risksiz |
+| Telefondan izleme (yerel ağda web paneli) | NZXT CAM mobil | Orta (güvenlik) |
+| Ekran renk modları (sRGB, oyun, okuma / mavi ışık azaltma, film) | MSI True Color, Armoury Crate | Risksiz |
+| Ağ izleme: işlem başına indirme / yükleme hızı | MSI / ASUS LAN Manager, Killer | Risksiz |
+| Uygulama başına yükleme hızı sınırı (Windows QoS) | LAN Manager, cFosSpeed | Orta (Windows ayarı) |
+| Yazılım makroları ve tuş atama (kısayola tuş dizisi bağlama) | Synapse, iCUE, Armoury Crate | Risksiz (oyunlarda hile koruması uyarısı) |
+| İngilizce arayüz | Hepsi | Risksiz |
+| Pil şarj limiti (%60 / %80'de durdurma) | Vantage, Armoury, Control Center | Orta |
+| Dizüstü güç modunu değiştirme (EC güç limitleri) | Control Center, Vantage, Armoury | Orta |
+| Klavye ışığı zaman aşımı, Fn kilidi, dokunmatik yüzey kapatma | Control Center, Vantage | Orta |
+| GPU fan eğrisi (NVIDIA NVML) | Afterburner | Orta |
+| RAM RGB (SMBus) | iCUE, Mystic Light, Fusion | Riskli |
+| PBO / Curve Optimizer yazma | Ryzen Master | Riskli |
+| GPU hız aşırtma / undervolt / güç limiti | Afterburner, Armoury Crate | Riskli |
+| Intel PL1 / PL2 yazma, undervolt | ThrottleStop, XTU | Riskli |
+
+## 3. Sıra
+
+### Aşama A — risksiz, yüksek fayda (sıradaki)
+1. ~~**Limit / kısılma geçmişi**~~ — yapıldı: güç grafiğinde limit çizgisi ve kısılma şeridi.
+2. **Sensör kaydı** — telemetriyi sürekli ya da isteğe bağlı CSV'ye yazma, kayıt klasörünü açma.
+3. **Kısılma uyarısı** — oyun sırasında güç ya da sıcaklık limitine uzun süre takılınca bildirim (sıcaklık uyarılarının yanına).
+4. **Pil kartı** — sağlık, kapasite, döngü sayısı, anlık şarj / deşarj gücü (dizüstüde).
+5. **Prize göre otomatik ayar** — prizde / pilde yenileme hızı ve güç planı.
+6. **Işık zamanlaması** — ekran kilitlenince, uykuda ya da belirli saatlerde ışıkları kapatma.
+
+### Aşama B — risksiz, orta fayda
+7. Oyun başına fan ve RGB profili.
+8. Oyun modu ekleri: Windows tuşu kilidi, bildirimleri susturma.
+9. RGB nefes alma efekti (yazılımla, yumuşak geçiş altyapısıyla).
+10. Disk sağlığı kartı (SMART).
+11. Ağ ve ping izleme (işlem başına indirme / yükleme hızı, LAN Manager benzeri).
+11a. Ekran renk modları (True Color benzeri): renk profili / gamma ile sRGB, okuma (mavi ışık azaltma), oyun modları.
+11b. Yazılım makroları ve tuş atama.
+12. Sürücü / BIOS sürüm bilgisi ve güncelleme bağlantıları.
+13. İngilizce arayüz.
+14. Özelleştirilebilir sensör paneli.
+
+### Aşama C — orta risk, gerçek cihazda test şart
+15. Pil şarj limiti (Uniwill / Clevo EC).
+16. GPU fan eğrisi (NVML).
+17. Dizüstü güç modunu değiştirme (cihazın izin verdiği aralıkta).
+18. Klavye ışığı zaman aşımı, Fn kilidi.
+19. Telefondan izleme (yalnızca yerel ağ, şifreli bağlantı).
+19a. Uygulama başına yükleme hızı sınırı (Windows QoS ilkesi; oyun oynarken arka plan yüklemelerini kısma).
+
+### Aşama D — riskli, ertelendi
+20. RAM RGB (SMBus).
+21. PBO / Curve Optimizer yazma.
+22. GPU hız aşırtma / undervolt.
+23. Intel güç limiti yazma / undervolt.
