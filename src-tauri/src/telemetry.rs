@@ -303,6 +303,8 @@ fn run(app: AppHandle, state: Arc<AppState>) {
     let mut windows: HashMap<u32, FrameWindow> = HashMap::new();
     let mut tick: u64 = 0;
     let mut automation = crate::automation::Automation::default();
+    let mut sensor_log = crate::sensorlog::SensorLog::new(&state.data_dir);
+    let mut sensor_log_failed = false;
     sys.refresh_cpu_all();
 
     loop {
@@ -448,6 +450,19 @@ fn run(app: AppHandle, state: Arc<AppState>) {
         );
 
         crate::overlay::sync(&app, &state, sample.game.is_some() || sample.fps.is_some(), tick);
+
+        if state.settings.lock().unwrap().sensor_log {
+            match sensor_log.write(&sample) {
+                Ok(()) => sensor_log_failed = false,
+                Err(e) if !sensor_log_failed => {
+                    sensor_log_failed = true;
+                    eprintln!("sensor log: {e}");
+                }
+                Err(_) => {}
+            }
+        } else {
+            sensor_log.close();
+        }
 
         *state.procs.lock().unwrap() = procs;
         {

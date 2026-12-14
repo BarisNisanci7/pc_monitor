@@ -38,6 +38,8 @@ pub struct Settings {
     pub check_updates: bool,
     /// Release the user chose to skip ("Bu sürümü atla").
     pub skipped_update: String,
+    /// Write every telemetry sample to a daily CSV under <data>/sensor-logs.
+    pub sensor_log: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -159,6 +161,7 @@ impl Default for Settings {
             overlay: OverlayConfig::default(),
             check_updates: true,
             skipped_update: String::new(),
+            sensor_log: false,
         }
     }
 }

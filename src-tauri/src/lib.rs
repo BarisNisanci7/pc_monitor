@@ -9,6 +9,7 @@ mod logs;
 mod optimizer;
 mod overlay;
 mod profiles;
+mod sensorlog;
 mod state;
 mod telemetry;
 mod update;
@@ -34,6 +35,22 @@ type S<'a> = State<'a, Arc<AppState>>;
 type R<T> = Result<T, String>;
 
 // ---------- hardware + telemetry ----------
+
+// ---------- sensor log ----------
+
+#[tauri::command]
+fn open_sensor_log_folder(state: S) -> R<()> {
+    let dir = sensorlog::dir(&state.data_dir);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    util::open_in_explorer(&dir)
+}
+
+/// Writes the in-memory history (last 5 minutes) to a CSV and returns its path.
+#[tauri::command]
+fn export_telemetry(state: S) -> R<String> {
+    let samples: Vec<_> = state.history.lock().unwrap().iter().cloned().collect();
+    sensorlog::export(&state.data_dir, &samples).map(|p| p.to_string_lossy().to_string())
+}
 
 // ---------- update check ----------
 
@@ -723,6 +740,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             check_update,
             open_release_page,
+            open_sensor_log_folder,
+            export_telemetry,
             get_hardware,
             get_history,
             open_telemetry_window,

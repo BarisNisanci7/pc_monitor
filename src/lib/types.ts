@@ -323,6 +323,8 @@ export interface Settings {
   checkUpdates: boolean;
   /** Release the user chose to skip. */
   skippedUpdate: string;
+  /** Write every telemetry sample to a daily CSV. */
+  sensorLog: boolean;
 }
 
 export interface UpdateInfo {
