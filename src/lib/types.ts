@@ -290,6 +290,17 @@ export interface Settings {
   rgb: RgbConfig | null;
   /** On-screen display shown on top of games. */
   overlay: OverlayConfig;
+  /** Ask GitHub for a newer release at start-up. */
+  checkUpdates: boolean;
+  /** Release the user chose to skip. */
+  skippedUpdate: string;
+}
+
+export interface UpdateInfo {
+  version: string;
+  current: string;
+  url: string;
+  notes: string;
 }
 
 // ---------- On-screen display (OSD) ----------

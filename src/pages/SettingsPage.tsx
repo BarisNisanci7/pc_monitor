@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Keyboard, Settings as SettingsIcon, ShieldCheck, Thermometer } from "lucide-react";
-import { useHardware, useSettings } from "../lib/store";
+import { checkForUpdate, useHardware, useSettings, useUpdate } from "../lib/store";
 import { Btn, Card, Empty, Field, Input, PageHeader, Toggle } from "../components/ui";
 
 function comboFromEvent(e: React.KeyboardEvent): string | null {
@@ -21,6 +21,7 @@ function comboFromEvent(e: React.KeyboardEvent): string | null {
 
 export default function SettingsPage() {
   const [settings, update] = useSettings();
+  const upd = useUpdate();
   const hw = useHardware();
   const [hotkey, setHotkey] = useState("");
   const [secs, setSecs] = useState("30");
@@ -79,6 +80,27 @@ export default function SettingsPage() {
             label="Windows ile başlat (tepside)"
             hint="Oturum açıldığında uygulama simge durumunda sistem tepsisinde başlar."
           />
+          <Toggle
+            checked={settings.checkUpdates ?? true}
+            onChange={(v) => update({ checkUpdates: v })}
+            label="Yeni sürümleri denetle"
+            hint="Açılışta ve 12 saatte bir GitHub'daki son sürüme bakar; yeni sürüm varsa üstte bildirir. Hiçbir şey kendiliğinden indirilmez."
+          />
+          <div className="flex items-center gap-3 text-xs text-dim">
+            <Btn small onClick={() => void checkForUpdate()} disabled={upd.checking}>
+              {upd.checking ? "Denetleniyor…" : "Şimdi denetle"}
+            </Btn>
+            <span>
+              {upd.lastResult === "upToDate" && "Güncel sürümü kullanıyorsun."}
+              {upd.lastResult === "found" && upd.info && `${upd.info.version} sürümü var.`}
+              {upd.lastResult === "error" && `Denetlenemedi: ${upd.error ?? ""}`}
+            </span>
+            {upd.lastResult === "found" && upd.info && settings.skippedUpdate === upd.info.version && (
+              <Btn small variant="ghost" onClick={() => update({ skippedUpdate: "" })}>
+                Atlamayı geri al
+              </Btn>
+            )}
+          </div>
           <Toggle
             checked={settings.autoOptimize}
             onChange={(v) => update({ autoOptimize: v })}

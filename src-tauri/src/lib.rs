@@ -10,6 +10,7 @@ mod overlay;
 mod profiles;
 mod state;
 mod telemetry;
+mod update;
 mod util;
 mod winproc;
 
@@ -32,6 +33,18 @@ type S<'a> = State<'a, Arc<AppState>>;
 type R<T> = Result<T, String>;
 
 // ---------- hardware + telemetry ----------
+
+// ---------- update check ----------
+
+#[tauri::command]
+async fn check_update() -> R<Option<update::UpdateInfo>> {
+    tauri::async_runtime::spawn_blocking(update::check).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn open_release_page(url: String) -> R<()> {
+    update::open_release_page(&url)
+}
 
 #[tauri::command]
 fn get_hardware(state: S) -> hardware::HardwareProfile {
@@ -702,6 +715,8 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            check_update,
+            open_release_page,
             get_hardware,
             get_history,
             open_telemetry_window,

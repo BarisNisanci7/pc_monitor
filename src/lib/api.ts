@@ -5,6 +5,10 @@ import type * as T from "./types";
 // Tauri converts camelCase argument keys to the snake_case Rust parameter names.
 
 export const api = {
+  // update check (GitHub releases; read-only)
+  checkUpdate: () => invoke<T.UpdateInfo | null>("check_update"),
+  openReleasePage: (url: string) => invoke<void>("open_release_page", { url }),
+
   // hardware + telemetry
   getHardware: () => invoke<T.HardwareProfile>("get_hardware"),
   getHistory: () => invoke<T.TelemetrySample[]>("get_history"),

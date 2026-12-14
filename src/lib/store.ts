@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, errText, events } from "./api";
-import type { HardwareProfile, Settings, TelemetrySample } from "./types";
+import type { HardwareProfile, Settings, TelemetrySample, UpdateInfo } from "./types";
 
 function createStore<T>(initial: T) {
   let value = initial;
@@ -221,4 +221,35 @@ export function useEvent<T>(subscribe: (cb: (v: T) => void) => Promise<() => voi
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+}
+
+// ---------- update check ----------
+
+export interface UpdateState {
+  info: UpdateInfo | null;
+  checking: boolean;
+  /** Result of the last manual check, for the settings page. */
+  lastResult: "none" | "upToDate" | "found" | "error";
+  error: string | null;
+  /** Hidden for this run ("Sonra"). */
+  dismissed: boolean;
+}
+
+const updateStore = createStore<UpdateState>({ info: null, checking: false, lastResult: "none", error: null, dismissed: false });
+export const useUpdate = () => useStore(updateStore);
+
+export async function checkForUpdate(): Promise<void> {
+  const cur = updateStore.get();
+  if (cur.checking) return;
+  updateStore.set({ ...cur, checking: true, error: null });
+  try {
+    const info = await api.checkUpdate();
+    updateStore.set({ ...updateStore.get(), info, checking: false, lastResult: info ? "found" : "upToDate" });
+  } catch (e) {
+    updateStore.set({ ...updateStore.get(), checking: false, lastResult: "error", error: errText(e) });
+  }
+}
+
+export function dismissUpdate() {
+  updateStore.set({ ...updateStore.get(), dismissed: true });
 }

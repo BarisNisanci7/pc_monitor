@@ -34,6 +34,10 @@ pub struct Settings {
     pub autostart: bool,
     pub rgb: Option<RgbConfig>,
     pub overlay: OverlayConfig,
+    /// Ask GitHub for a newer release at start-up.
+    pub check_updates: bool,
+    /// Release the user chose to skip ("Bu sürümü atla").
+    pub skipped_update: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -140,6 +144,8 @@ impl Default for Settings {
             autostart: false,
             rgb: None,
             overlay: OverlayConfig::default(),
+            check_updates: true,
+            skipped_update: String::new(),
         }
     }
 }

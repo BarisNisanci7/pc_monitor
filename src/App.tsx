@@ -4,6 +4,7 @@ import { Activity, Cpu, Fan, Gamepad2, Gauge, Layers, LayoutDashboard, Lightbulb
 import { initTelemetry, useLatest } from "./lib/store";
 import { fmt, tempColor } from "./lib/format";
 import { TelemetryPanel } from "./components/TelemetryPanel";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { OverlayWindow } from "./components/OverlayWindow";
 import { Toasts, cx } from "./components/ui";
 import { Bar } from "./components/charts";
@@ -134,6 +135,7 @@ function MainApp() {
         <SidebarStatus />
       </aside>
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <UpdateBanner />
         <div key={page} className="page-in flex min-h-0 flex-1 flex-col px-7 pb-6 pt-6">
           {page === "dashboard" && <Dashboard />}
           {page === "hardware" && <Hardware />}
