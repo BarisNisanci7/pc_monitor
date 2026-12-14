@@ -86,13 +86,22 @@ pub fn temperature_color(temp: f32, stops: &[TempStop]) -> (u8, u8, u8) {
     (q(c[0]), q(c[1]), q(c[2]))
 }
 
+/// The colour the temperature mode wants at `temp` (the user's stops, or the built-in ramp
+/// when they are missing or invalid); the fixed colour when there is no temperature.
+pub fn temperature_target(cfg: &RgbConfig, temp: Option<f32>) -> (u8, u8, u8) {
+    let custom = cfg.temp_stops.as_ref().filter(|s| validate_temp_stops(s).is_ok());
+    let stops = custom.cloned().unwrap_or_else(default_temp_stops);
+    temp.map(|t| temperature_color(t, &stops)).unwrap_or((cfg.r, cfg.g, cfg.b))
+}
+
+/// The colour a fixed-mode command leaves on the lights (None for rainbow), so a later fade starts there.
+pub fn rgb_shown(cfg: &RgbConfig) -> Option<[u8; 3]> {
+    (cfg.mode != "rainbow").then_some([cfg.r, cfg.g, cfg.b])
+}
+
 pub fn rgb_command(cfg: &RgbConfig, temp: Option<f32>) -> String {
     let (r, g, b) = match cfg.mode.as_str() {
-        "temperature" => {
-            let custom = cfg.temp_stops.as_ref().filter(|s| validate_temp_stops(s).is_ok());
-            let stops = custom.cloned().unwrap_or_else(default_temp_stops);
-            temp.map(|t| temperature_color(t, &stops)).unwrap_or((cfg.r, cfg.g, cfg.b))
-        }
+        "temperature" => temperature_target(cfg, temp),
         _ => (cfg.r, cfg.g, cfg.b),
     };
     let brightness = if cfg.mode == "off" { 0 } else { cfg.brightness };
@@ -134,6 +143,7 @@ impl Automation {
                     self.applied.clear();
                     self.runtime.clear();
                     self.last_rgb = None;
+                    state.lighting.reset();
                 }
                 let effective = if game_active && settings.game_fan_preset != "none" {
                     settings.game_fan_preset.clone()
@@ -225,16 +235,20 @@ impl Automation {
         if !poll.rgb.as_ref().map(|r| r.supported).unwrap_or(false) {
             return;
         }
-        // The temperature mode re-evaluates every few seconds; fixed modes only on change.
-        if cfg.mode == "temperature" && self.last_rgb.is_some() && self.tick % 3 != 0 {
-            return;
-        }
         let hottest = match (cpu, gpu) {
             (Some(a), Some(b)) => Some(a.max(b)),
             (a, b) => a.or(b),
         };
         let cmd = rgb_command(cfg, hottest);
-        if self.last_rgb.as_deref() != Some(cmd.as_str()) && state.bridge.command(&cmd).is_ok() {
+        if self.last_rgb.as_deref() == Some(cmd.as_str()) {
+            return;
+        }
+        if cfg.mode == "temperature" {
+            // Every tick: the fader glides to a new colour instead of jumping to it.
+            let (r, g, b) = temperature_target(cfg, hottest);
+            state.lighting.fade_to([r, g, b], cfg.brightness);
+            self.last_rgb = Some(cmd);
+        } else if state.lighting.send_now(&cmd, rgb_shown(cfg)).is_ok() {
             self.last_rgb = Some(cmd);
         }
     }

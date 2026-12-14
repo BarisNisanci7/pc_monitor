@@ -14,7 +14,7 @@ const MODES: { value: RgbMode; label: string; desc: string }[] = [
   {
     value: "temperature",
     label: "Sıcaklığa göre",
-    desc: "Renk, CPU ve GPU'dan sıcak olanı izler. Hangi sıcaklıkta hangi rengin yanacağını aşağıdan seçin; aradaki sıcaklıklarda renkler karışır.",
+    desc: "Renk, CPU ve GPU'dan sıcak olanı izler. Hangi sıcaklıkta hangi rengin yanacağını aşağıdan seçin; aradaki sıcaklıklarda renkler karışır. Renk değişirken ışık yeni renge yaklaşık 2 saniyede yumuşakça geçer.",
   },
   { value: "off", label: "Kapalı", desc: "Aydınlatma kapatılır." },
 ];

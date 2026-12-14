@@ -207,6 +207,8 @@ pub struct AppState {
     pub settings: Mutex<Settings>,
     pub history: Mutex<VecDeque<TelemetrySample>>,
     pub bridge: Bridge,
+    /// Every lighting command goes through here (fixed colours now, temperature colours faded).
+    pub lighting: crate::fade::Lighting,
     pub games: Mutex<Vec<Game>>,
     pub optimizer: Mutex<Optimizer>,
     pub fan_curves: Mutex<Vec<FanCurve>>,

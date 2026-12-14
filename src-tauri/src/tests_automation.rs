@@ -52,13 +52,15 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
     let cmd = root.join("fake.cmd");
     fs::write(&cmd, format!("@node \"{}\" \"{}\" %*\r\n", script.display(), log.display())).unwrap();
 
+    let bridge = bridge::Bridge::new();
     let state = AppState {
+        lighting: crate::fade::Lighting::new(bridge.clone()),
         hardware: hardware::detect(),
         data_dir: root.join("data"),
         bridge_exe: None,
         settings: Mutex::new(Settings::default()),
         history: Mutex::new(VecDeque::new()),
-        bridge: bridge::Bridge::new(),
+        bridge,
         games: Mutex::new(vec![]),
         optimizer: Mutex::new(Default::default()),
         fan_curves: Mutex::new(vec![]),
@@ -110,6 +112,29 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
     assert!(step(50.0, 50.0, false).is_empty());
     state.settings.lock().unwrap().rgb.as_mut().unwrap().mode = "off".into();
     assert_eq!(step(50.0, 50.0, false), ["rgb 0 200 255 0 0"]);
+
+    // Temperature mode glides from the colour on screen to the new one in many small steps.
+    let stop = |temp_c: f32, r: u8, g: u8, b: u8| crate::state::TempStop { temp_c, r, g, b };
+    state.settings.lock().unwrap().rgb = Some(RgbConfig {
+        mode: "temperature".into(),
+        r: 0,
+        g: 200,
+        b: 255,
+        brightness: 3,
+        temp_stops: Some(vec![stop(40.0, 0, 255, 0), stop(80.0, 255, 0, 0)]),
+    });
+    step(30.0, 30.0, false);
+    std::thread::sleep(Duration::from_millis(crate::fade::FADE_MS + 400));
+    let faded = step(30.0, 30.0, false);
+    assert!(faded.len() >= 10, "expected a gradual fade, got {faded:?}");
+    assert_eq!(faded.last().map(String::as_str), Some("rgb 0 255 0 3 0"));
+    assert!(faded.iter().any(|c| c.starts_with("rgb 0 2") && c != "rgb 0 255 0 3 0"), "intermediate colours: {faded:?}");
+    // A fixed colour chosen mid-fade wins: nothing from the fade arrives after it.
+    step(90.0, 90.0, false);
+    state.settings.lock().unwrap().rgb.as_mut().unwrap().mode = "static".into();
+    assert_eq!(step(90.0, 90.0, false).last().map(String::as_str), Some("rgb 0 200 255 3 0"));
+    std::thread::sleep(Duration::from_millis(400));
+    assert!(step(90.0, 90.0, false).is_empty());
 
     // Alert: five consecutive hot ticks, then quiet during the cooldown.
     for _ in 0..8 {
