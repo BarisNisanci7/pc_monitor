@@ -207,6 +207,21 @@ export interface CpuLimits {
   locked: boolean | null;
   /** Intel: what currently holds the CPU back. */
   reasons: LimitReason[];
+  /** Intel: RAPL MSR copy of the limits. */
+  msr: LimitCopy | null;
+  /** Intel: MMIO (MCHBAR) copy of the limits; the CPU enforces the lower of the two. */
+  mmio: LimitCopy | null;
+  /** Intel: package power held flat under full load below every known limit, W. */
+  observedCapW: number | null;
+  /** Intel laptops (Uniwill): CPU power limits held by the EC / OEM power mode, W. */
+  ec: { pl1: number | null; pl2: number | null; pl4: number | null } | null;
+}
+
+export interface LimitCopy {
+  pl1: number;
+  pl2: number;
+  pl1Enabled: boolean;
+  pl2Enabled: boolean;
 }
 
 export type RgbMode = "static" | "rainbow" | "temperature" | "off";

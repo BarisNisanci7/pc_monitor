@@ -237,6 +237,7 @@ namespace PcmBridge
             var controlSensors = new List<ISensor>();
             var fanSensors = new List<ISensor>();
             bool cpuTempSensors = false, cpuTempValues = false;
+            float? cpuLoad = null;
             j.BeginArray("sensors");
             foreach (IHardware h in AllHardware())
             {
@@ -248,6 +249,7 @@ namespace PcmBridge
                 }
                 foreach (ISensor s in h.Sensors)
                 {
+                    if (h.HardwareType == HardwareType.Cpu && s.SensorType == SensorType.Load && s.Name == "CPU Total") cpuLoad = s.Value;
                     if (h.HardwareType == HardwareType.Cpu && s.SensorType == SensorType.Temperature)
                     {
                         cpuTempSensors = true;
@@ -341,7 +343,12 @@ namespace PcmBridge
             else j.Null("rgb");
             if (_ec != null && _ec.Readable) j.Bool("fanBoost", _ec.BoostOn); else j.Null("fanBoost");
             _pm?.Update();
-            _intel?.Update();
+            if (_intel != null)
+            {
+                _intel.OemPl1W = _ec != null && _ec.Readable ? _ec.TdpPl1W : null;
+                _intel.OemPl2W = _ec != null && _ec.Readable ? _ec.TdpPl2W : null;
+                _intel.Update(cpuLoad);
+            }
             if (_pm != null && _pm.HasValues)
             {
                 j.BeginObject("cpuLimits").Str("vendor", "amd").Str("tableVersion", "0x" + _pm.TableVersion.ToString("X8"));
@@ -359,6 +366,12 @@ namespace PcmBridge
                 j.BeginObject("pl2").Num("limit", l.Pl2W).Num("value", _intel.PackageW).EndObject();
                 j.BeginObject("thm").Num("limit", _intel.TjMax).Num("value", _intel.TempC).EndObject();
                 j.Num("pl1WindowS", l.Pl1WindowS).Bool("pl1Enabled", l.Pl1Enabled).Bool("pl2Enabled", l.Pl2Enabled).Bool("locked", l.Locked);
+                LimitCopy(j, "msr", _intel.MsrLimits);
+                LimitCopy(j, "mmio", _intel.MmioLimits);
+                j.Num("observedCapW", _intel.ObservedCapW);
+                if (_ec != null && _ec.Readable && (_ec.TdpPl1W != null || _ec.TdpPl2W != null))
+                    j.BeginObject("ec").Num("pl1", _ec.TdpPl1W).Num("pl2", _ec.TdpPl2W).Num("pl4", _ec.TdpPl4W).EndObject();
+                else j.Null("ec");
                 j.BeginArray("reasons");
                 foreach (string r in _intel.Reasons) j.RawString(r);
                 j.EndArray();
@@ -378,6 +391,13 @@ namespace PcmBridge
                 ?? (_elevated ? null : "Yönetici izni olmadan sınırlı sensör verisi"));
             j.EndObject();
             return j.ToString();
+        }
+
+        private static void LimitCopy(Json j, string key, IntelPowerLimits.Decoded? d)
+        {
+            if (d == null) { j.Null(key); return; }
+            j.BeginObject(key).Num("pl1", d.Value.Pl1W).Num("pl2", d.Value.Pl2W).Bool("pl1Enabled", d.Value.Pl1Enabled)
+                .Bool("pl2Enabled", d.Value.Pl2Enabled).EndObject();
         }
 
         private static void Limit(Json j, string key, AmdPmTable.Pair p)

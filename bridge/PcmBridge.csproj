@@ -19,4 +19,8 @@
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="4.0.2" />
     <Reference Include="System.Management" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- PawnIO module (LGPL-2.1+, namazso/PawnIO.Modules 0.2.12, signed release build; see PawnIo/COPYING). -->
+    <EmbeddedResource Include="PawnIo\IntelMCHBAR.bin" LogicalName="PcmBridge.PawnIo.IntelMCHBAR.bin" />
+  </ItemGroup>
 </Project>

@@ -79,6 +79,7 @@ Yardımcı süreç çalışmadan da uygulama temel telemetriyle (kullanım, bell
 | `src-tauri/src/profiles.rs`, `logs.rs` | Junction/hardlink profil geçişi, config yedekleri, mod log analizi |
 | `src-tauri/src/benchmark.rs` | Süreli kayıt, FPS istatistikleri, JSON/CSV çıktısı |
 | `src-tauri/src/bridge.rs` + `bridge/` | LibreHardwareMonitor sensörleri, fan kontrolü, ETW kare süreleri |
+| `bridge/PawnIo/` | Yardımcı sürece gömülü PawnIO modülü `IntelMCHBAR.bin` (Intel MMIO güç limiti okuma). [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) 0.2.12 resmi sürümünden, değiştirilmeden; LGPL-2.1 (`bridge/PawnIo/COPYING`) |
 | `src-tauri/src/automation.rs` | Hazır fan profilleri, klavye RGB modları, sıcaklık uyarıları |
 | `src-tauri/src/overlay.rs` | Oyun içi gösterge: şeffaf, üstte duran, tıklama geçiren pencere (`#/overlay`) |
 | `src/pages/` | Arayüz sayfaları (yukarıdaki her özellik için bir dosya) |

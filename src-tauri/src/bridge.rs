@@ -162,6 +162,41 @@ pub struct CpuLimits {
     /// What currently holds the CPU back (Intel): "pl1", "pl2", "thermal", "prochot".
     #[serde(default)]
     pub reasons: Vec<String>,
+    /// Intel: the two copies of the limits (the CPU enforces the lower one).
+    #[serde(default)]
+    pub msr: Option<LimitCopy>,
+    #[serde(default)]
+    pub mmio: Option<LimitCopy>,
+    /// Intel: package power held flat under full load below every known limit (W).
+    #[serde(default)]
+    pub observed_cap_w: Option<f32>,
+    /// Intel laptops (Uniwill): CPU power limits held by the EC / OEM power mode.
+    #[serde(default)]
+    pub ec: Option<EcPowerLimits>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct EcPowerLimits {
+    #[serde(default)]
+    pub pl1: Option<f32>,
+    #[serde(default)]
+    pub pl2: Option<f32>,
+    #[serde(default)]
+    pub pl4: Option<f32>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct LimitCopy {
+    #[serde(default)]
+    pub pl1: f32,
+    #[serde(default)]
+    pub pl2: f32,
+    #[serde(default)]
+    pub pl1_enabled: bool,
+    #[serde(default)]
+    pub pl2_enabled: bool,
 }
 
 struct Conn {

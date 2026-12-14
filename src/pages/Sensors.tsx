@@ -72,6 +72,12 @@ function CpuLimitsCard({ limits }: { limits: CpuLimits }) {
           )}
           {limits.locked && <Badge tone="dim">BIOS kilitli</Badge>}
         </div>
+        {limits.observedCapW != null && (
+          <Notice tone="warn">
+            Tam yükte paket gücü <b>~{fmt(limits.observedCapW, 0)} W</b>'ta sabit kalıyor; bu, okunabilen limitlerin altında. Dizüstü gücü ayrıca (EC ya da
+            üretici yazılımı üzerinden) sınırlıyor; işlemcinin fiilen kullanabildiği güç bu.
+          </Notice>
+        )}
         <div className="flex flex-wrap gap-6">
           {limits.pl1 && (
             <LimitBar
@@ -87,9 +93,33 @@ function CpuLimitsCard({ limits }: { limits: CpuLimits }) {
           )}
           {limits.thm && <LimitBar label="Sıcaklık" unit="°C" desc="TjMax (ofset dahil)" pair={limits.thm} digits={0} />}
         </div>
+        {(limits.msr || limits.mmio || limits.ec) && (
+          <div className="num flex flex-wrap gap-x-6 gap-y-1 text-[11px] text-dim">
+            <span>
+              MSR: PL1 {limits.msr ? fmt(limits.msr.pl1, 0) : "—"} W · PL2 {limits.msr ? fmt(limits.msr.pl2, 0) : "—"} W
+            </span>
+            <span>
+              MMIO:{" "}
+              {limits.mmio ? (
+                <>
+                  PL1 {limits.mmio.pl1Enabled ? fmt(limits.mmio.pl1, 0) + " W" : "kapalı"} · PL2 {limits.mmio.pl2Enabled ? fmt(limits.mmio.pl2, 0) + " W" : "kapalı"}
+                </>
+              ) : (
+                "okunamadı"
+              )}
+            </span>
+            {limits.ec && (
+              <span>
+                EC (üretici güç modu): PL1 {fmt(limits.ec.pl1, 0)} W · PL2 {fmt(limits.ec.pl2, 0)} W
+                {limits.ec.pl4 != null ? ` · PL4 ${fmt(limits.ec.pl4, 0)} W` : ""}
+              </span>
+            )}
+          </div>
+        )}
         <div className="text-[11px] text-faint">
-          Çubuklar anlık paket gücünü limitle karşılaştırır. İşlemci yükte önce PL2'ye kadar çıkar, τ süresinin ortalaması PL1'i aşınca PL1'e iner. Değerler
-          RAPL MSR'lerinden salt okunur; bazı dizüstüler daha düşük bir limiti ayrıca uygulayabilir, bu durumda bile "şu an sınırlayan" doğru gösterir.
+          Çubuklar anlık paket gücünü etkin limitle karşılaştırır: MSR, MMIO ve (varsa) dizüstünün EC'sinde tutulan limitlerin en düşüğü.
+          Yükte önce PL2'ye kadar çıkar, τ süresinin ortalaması PL1'i aşınca PL1'e iner. Bazı dizüstüler gücü EC üzerinden ayrıca kısar; bu limit
+          okunamaz ve "şu an sınırlayan" kısmında da görünmeyebilir, ancak tam yükte güç sabit kalırsa kart bunu gözlenen limit olarak bildirir.
         </div>
       </Card>
     );

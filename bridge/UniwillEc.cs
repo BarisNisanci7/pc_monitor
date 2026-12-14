@@ -28,6 +28,9 @@ namespace PcmBridge
         private const ushort Features1 = 0x0766, KbStatus = 0x078C, KbMode = 0x0767;
         private const ushort KbRed = 0x0769, KbGreen = 0x076A, KbBlue = 0x076B;
         private const int KbChannelMax = 50;
+        // CPU power limits kept by the EC (W, one byte each): PL1, PL2, PL4 at 0x0783..0x0785, as in
+        // tuxedo-drivers tuxedo_io.c (uw_get_tdp). 0x0727 bit 7 = PL4 is stored halved.
+        private const ushort TdpBase = 0x0783, CustomProfile = 0x0727;
         public const int KbBrightnessMax = 4;
         private const int PwmMax = 200;
         /// <summary>Manual duty never goes below this: a crashed helper must not leave fans stopped.</summary>
@@ -71,6 +74,9 @@ namespace PcmBridge
         /// <summary>EC "full fan" boost (Fn fan key / OEM turbo): both fans pinned at maximum.</summary>
         public volatile bool BoostOn;
         public int KbR, KbG, KbB, KbBrightness;
+        /// <summary>CPU power limits held by the EC (OEM power mode), W; null when not readable.</summary>
+        public int? TdpPl1W, TdpPl2W, TdpPl4W;
+        private int _tdpCountdown;
         public bool KbRainbow;
 
         public UniwillEc(bool elevated)
@@ -176,6 +182,9 @@ namespace PcmBridge
                 CpuTempC = cpu;
                 Fan1Rpm = rpm;
                 WriteCapable = (Read(Caps) & 0x40) != 0;
+                // Power limits right away: the first fan-table set-up can keep the worker busy for
+                // ~20 s, and until then the Intel card would show only the (higher) MSR limits.
+                try { ReadTdp(); _tdpCountdown = 6; } catch { }
                 try
                 {
                     RgbSupported = (Read(Features1) & 0x04) != 0;
@@ -312,6 +321,7 @@ namespace PcmBridge
                 if ((mode & 0x40) != 0) Write(FanMode, (byte)(mode & ~0x40));
             }
             if (auto) Release();
+            if (layout && !_active && !_layoutReady) AdoptLayout();
             if (layout && !_active && !_layoutReady && (Read(EnableTables) & 0x04) == 0)
             {
                 // Tables are not in use by the firmware right now: prepare them so the first
@@ -347,6 +357,7 @@ namespace PcmBridge
                         Fan2Pct = ((p >> 8) & 0xFF) * 100f / PwmMax;
                     }
                     BoostOn = (Read(FanMode) & 0x40) != 0;
+                    if (--_tdpCountdown <= 0) { _tdpCountdown = 6; ReadTdp(); } // ~every 20 s
                     break;
                 }
             }
@@ -357,6 +368,18 @@ namespace PcmBridge
                 Release();
                 Message = "Sıcaklık " + FailsafeTempC + "°C üstüne çıktı: fanlar otomatiğe alındı";
             }
+        }
+
+        private void ReadTdp()
+        {
+            uint a = ReadRaw(TdpBase);              // PL1 | PL2 << 8
+            uint b = ReadRaw((ushort)(TdpBase + 2)); // PL4
+            int pl1 = (int)(a & 0xFF), pl2 = (int)((a >> 8) & 0xFF), pl4 = (int)(b & 0xFF);
+            if (pl1 == 0 && pl2 == 0) { TdpPl1W = TdpPl2W = TdpPl4W = null; return; }
+            if (pl4 > 0 && (Read(CustomProfile) & 0x80) != 0) pl4 *= 2;
+            TdpPl1W = pl1 > 0 ? pl1 : (int?)null;
+            TdpPl2W = pl2 > 0 ? pl2 : (int?)null;
+            TdpPl4W = pl4 > 0 ? pl4 : (int?)null;
         }
 
         private static float Rpm(uint raw) => ((raw & 0xFF) << 8) | ((raw >> 8) & 0xFF);
@@ -410,6 +433,22 @@ namespace PcmBridge
             return (c & 0xFFFF) == (117 | (118 << 8)) && (g & 0xFFFF) == (122 | (123 << 8));
         }
 
+        /// <summary>
+        /// The EC keeps the tables across helper restarts: if our layout is still there (checked
+        /// with 7 two-register reads instead of rewriting 96 bytes, ~20 s), take it over as is.
+        /// Zone-0 duties are unknown, so the first SetDuty writes them.
+        /// </summary>
+        private void AdoptLayout()
+        {
+            bool Pair(int off, int lo, int hi) => (ReadRaw((ushort)(CpuEnd + off)) & 0xFFFF) == (uint)(lo | (hi << 8));
+            if (Pair(0x00, 115, 117) && Pair(0x01, 117, 118) && Pair(0x10, 0, 116) && Pair(0x21, PwmMax, PwmMax)
+                && Pair(0x30, 120, 122) && Pair(0x40, 0, 121) && Pair(0x51, PwmMax, PwmMax))
+            {
+                _layoutReady = true;
+                _duty0 = _duty1 = -1;
+            }
+        }
+
         private void Activate(float? f0, float? f1)
         {
             if (_active) return;
@@ -417,6 +456,7 @@ namespace PcmBridge
             byte split = Read(SplitTables);
             bool oemLive = (enable & 0x04) != 0;
 
+            if (!_layoutReady) AdoptLayout();
             if (!_layoutReady || !LayoutIntact())
             {
                 Busy = true;
