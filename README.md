@@ -14,7 +14,7 @@ Tauri v2 (Rust) + React / TypeScript / Tailwind ile yazıldı. Yönetici yetkisi
 - **Donanım** — sistem, işlemci topolojisi (P-Core / E-Core, çift CCD / V-Cache), ekran kartları, monitörler ve diskler.
 - **Sensörler & Fanlar** — LibreHardwareMonitor sensörleri, hazır fan profilleri (Sessiz, Dengeli, Performans, Maksimum) ve fan başına manuel hız ya da sıcaklık eğrisi. İşlemci güç limitleri, salt okunur: AMD Ryzen 9000'de Precision Boost (PPT / TDC / EDC / sıcaklık, SMU güç tablosundan), Intel'de PL1 / PL2, TjMax ve frekansı o an sınırlayan neden (RAPL MSR'lerinden).
 - **Telemetri** — ikinci monitöre sürüklenip tam ekran yapılabilen canlı izleme paneli.
-- **Aydınlatma** — Gigabyte / AORUS anakart ve kasa RGB'si (RGB Fusion 2, USB) ile Uniwill dizüstü klavye RGB'si: sabit renk, gökkuşağı, sıcaklığa göre renk.
+- **Aydınlatma** — Gigabyte / AORUS anakart ve kasa RGB'si (RGB Fusion 2, USB) ile Uniwill ve Clevo dizüstü klavye RGB'si: sabit renk, gökkuşağı, sıcaklığa göre renk.
 
 **Oyun**
 
@@ -63,6 +63,7 @@ Testler (gerçek donanım + geçici klasör üzerinde): `cargo test --lib -- --t
 - FPS / %1 low (ETW: DXGI ve D3D9 present olayları),
 - anakart fan kontrolü ve CPU çekirdek sıcaklıkları (LibreHardwareMonitor 0.9.6; MSR/SuperIO erişimi için [PawnIO](https://pawnio.eu) sürücüsü kurulu olmalı),
 - Uniwill/Tongfang kasalı dizüstülerde (Monster, XMG, TUXEDO...) EC sıcaklık ve fan devri, klavye aydınlatması.
+- Clevo kasalı dizüstülerde (Monster Abra, XMG, Sager, System76...) fan hızı ve sıcaklık, fan kontrolü ve bölgeli RGB klavye. Üreticinin Control Center sürücüsündeki `InsydeDCHU.dll` kullanılır (PC Monitor ile dağıtılmaz); sürücü kurulu değilse bu bölüm devreye girmez.
 
 Yardımcı süreç çalışmadan da uygulama temel telemetriyle (kullanım, bellek, GPU) çalışır.
 
@@ -80,6 +81,7 @@ Yardımcı süreç çalışmadan da uygulama temel telemetriyle (kullanım, bell
 | `src-tauri/src/benchmark.rs` | Süreli kayıt, FPS istatistikleri, JSON/CSV çıktısı |
 | `src-tauri/src/bridge.rs` + `bridge/` | LibreHardwareMonitor sensörleri, fan kontrolü, ETW kare süreleri |
 | `bridge/PawnIo/` | Yardımcı sürece gömülü PawnIO modülü `IntelMCHBAR.bin` (Intel MMIO güç limiti okuma). [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) 0.2.12 resmi sürümünden, değiştirilmeden; LGPL-2.1 (`bridge/PawnIo/COPYING`) |
+| `bridge/ClevoDchu.cs` | Clevo DCHU arayüzü: fan bilgisi ve hızı, klavye aydınlatması (komut numaraları Linux tuxedo-drivers ile aynı) |
 | `src-tauri/src/automation.rs` | Hazır fan profilleri, klavye RGB modları, sıcaklık uyarıları |
 | `src-tauri/src/overlay.rs` | Oyun içi gösterge: şeffaf, üstte duran, tıklama geçiren pencere (`#/overlay`) |
 | `src/pages/` | Arayüz sayfaları (yukarıdaki her özellik için bir dosya) |

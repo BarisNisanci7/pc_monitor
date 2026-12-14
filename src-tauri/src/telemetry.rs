@@ -137,6 +137,50 @@ pub(crate) fn curve_target(points: &[(f32, f32)], temp: f32) -> Option<f32> {
     pts.last().map(|p| p.1)
 }
 
+/// Seconds of temperature a fan curve averages over (one sample per tick).
+pub(crate) const FAN_TEMP_WINDOW: usize = 8;
+/// Most a curve-driven fan may change per tick, in percentage points.
+pub(crate) const FAN_STEP_UP: f32 = 6.0;
+pub(crate) const FAN_STEP_DOWN: f32 = 3.0;
+
+/// Keeps a curve-driven fan from chasing every temperature spike. Laptop CPUs swing
+/// 20 °C within seconds under bursty load; steering by the raw reading makes the fan
+/// surge and drop every second. The curve reads the mean of the last few seconds and
+/// its output moves toward the target in bounded steps, faster up than down.
+#[derive(Default, Clone, Debug)]
+pub struct FanSmoother {
+    temps: VecDeque<f32>,
+    out: Option<f32>,
+}
+
+impl FanSmoother {
+    /// Records a reading and returns the mean temperature to steer by.
+    pub fn temp(&mut self, t: f32) -> f32 {
+        if self.temps.len() == FAN_TEMP_WINDOW {
+            self.temps.pop_front();
+        }
+        self.temps.push_back(t);
+        self.temps.iter().sum::<f32>() / self.temps.len() as f32
+    }
+
+    /// Next duty on the way to `target`; the first call goes straight there.
+    pub fn step(&mut self, target: f32) -> f32 {
+        let next = match self.out {
+            None => target,
+            Some(o) if target > o => (o + FAN_STEP_UP).min(target),
+            Some(o) => (o - FAN_STEP_DOWN).max(target),
+        }
+        .round();
+        self.out = Some(next);
+        next
+    }
+
+    pub fn reset(&mut self) {
+        self.temps.clear();
+        self.out = None;
+    }
+}
+
 pub(crate) fn apply_fan_curves(state: &AppState, poll: &Poll) {
     let mut curves = state.fan_curves.lock().unwrap();
     let mut curve_ids = Vec::new();
@@ -151,8 +195,10 @@ pub(crate) fn apply_fan_curves(state: &AppState, poll: &Poll) {
             if c.last_percent.take().is_some() {
                 let _ = state.bridge.command(&format!("auto {}", c.control_id));
             }
+            c.smoother.reset();
             continue;
         };
+        let temp = c.smoother.temp(temp);
         // Rising temperature reacts immediately; falling waits for the hysteresis band.
         if let Some(last) = c.last_temp {
             if temp < last && last - temp < c.hysteresis_c {
@@ -160,7 +206,7 @@ pub(crate) fn apply_fan_curves(state: &AppState, poll: &Poll) {
             }
         }
         let Some(target) = curve_target(&c.points, temp) else { continue };
-        let target = target.clamp(0.0, 100.0).round();
+        let target = c.smoother.step(target.clamp(0.0, 100.0));
         c.last_temp = Some(temp);
         if c.last_percent.map(|p| (p - target).abs() >= 1.0).unwrap_or(true)
             && state.bridge.command(&format!("set {} {}", c.control_id, target)).is_ok()

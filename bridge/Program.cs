@@ -22,6 +22,7 @@ namespace PcmBridge
         private static Computer _computer;
         private static UniwillEc _ec;
         private static RgbFusion2 _fusion;
+        private static ClevoDchu _clevo;
         private static AmdPmTable _pm;
         private static IntelPowerLimits _intel;
         private static FpsTracker _fps;
@@ -126,6 +127,7 @@ namespace PcmBridge
                 _computer = null;
             }
             _ec = new UniwillEc(_elevated);
+            if (!_ec.Detected) _clevo = new ClevoDchu();
             _fusion = new RgbFusion2();
             _pm = new AmdPmTable(_elevated);
             if (!_pm.Supported) _intel = new IntelPowerLimits(_elevated);
@@ -144,6 +146,7 @@ namespace PcmBridge
             }
             catch { }
             try { _ec?.Close(); } catch { }
+            try { _clevo?.Close(); } catch { }
             try { _fusion?.Close(); } catch { }
             try { _pm?.Close(); } catch { }
             try { _intel?.Close(); } catch { }
@@ -163,7 +166,8 @@ namespace PcmBridge
                     return null;
                 case "ec":
                     if (p.Length < 2) return Json.Error("ec on|off");
-                    _ec.SetEnabled(p[1] == "on");
+                    if (_clevo != null && _clevo.Detected) _clevo.SetEnabled(p[1] == "on");
+                    else _ec.SetEnabled(p[1] == "on");
                     return Json.Ok();
                 case "rgb":
                 {
@@ -172,6 +176,7 @@ namespace PcmBridge
                     for (int i = 0; i < 4; i++)
                         if (!int.TryParse(p[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out v[i])) return Json.Error("geçersiz sayı");
                     if (_ec != null && _ec.RgbSupported) _ec.SetRgb(v[0], v[1], v[2], v[3], p[5] == "1");
+                    else if (_clevo != null && _clevo.RgbSupported) _clevo.SetRgb(v[0], v[1], v[2], v[3], p[5] == "1");
                     else if (_fusion != null && _fusion.Supported) _fusion.Set(v[0], v[1], v[2], v[3], p[5] == "1");
                     else return Json.Error("Desteklenen bir aydınlatma aygıtı bulunamadı");
                     return Json.Ok();
@@ -198,6 +203,8 @@ namespace PcmBridge
         {
             if (id == "ec/fan1") { _ec.SetFan(0, percent); return; }
             if (id == "ec/fan2") { _ec.SetFan(1, percent); return; }
+            if (id == "clevo/fan1") { _clevo.SetFan(0, percent); return; }
+            if (id == "clevo/fan2") { _clevo.SetFan(1, percent); return; }
             if (!Controls.TryGetValue(id, out ISensor s) || s.Control == null)
                 throw new InvalidOperationException("Fan kontrolü bulunamadı: " + id);
             float v = Math.Max(s.Control.MinSoftwareValue, Math.Min(s.Control.MaxSoftwareValue, percent));
@@ -208,6 +215,7 @@ namespace PcmBridge
         private static void AutoFan(string id)
         {
             if (id == "ec/fan1" || id == "ec/fan2") { _ec.SetAuto(); return; }
+            if (id == "clevo/fan1" || id == "clevo/fan2") { _clevo.SetAuto(); return; }
             if (!Controls.TryGetValue(id, out ISensor s) || s.Control == null)
                 throw new InvalidOperationException("Fan kontrolü bulunamadı: " + id);
             s.Control.SetDefault();
@@ -278,6 +286,15 @@ namespace PcmBridge
                 EcSensor(j, "ec/pwm/fan1", ecHw, "CPU Fanı", "Control", _ec.Fan1Pct);
                 EcSensor(j, "ec/pwm/fan2", ecHw, "GPU Fanı", "Control", _ec.Fan2Pct);
             }
+            const string clevoHw = "Dizüstü EC (Clevo)";
+            if (_clevo != null && _clevo.Readable)
+            {
+                _clevo.Update();
+                EcSensor(j, "clevo/temp/cpu", clevoHw, "CPU", "Temperature", _clevo.CpuTempC);
+                EcSensor(j, "clevo/temp/gpu", clevoHw, "GPU", "Temperature", _clevo.GpuTempC);
+                EcSensor(j, "clevo/pwm/fan1", clevoHw, "CPU Fanı", "Control", _clevo.Fan1Pct);
+                EcSensor(j, "clevo/pwm/fan2", clevoHw, "GPU Fanı", "Control", _clevo.Fan2Pct);
+            }
             j.EndArray();
 
             j.BeginArray("controls");
@@ -309,6 +326,17 @@ namespace PcmBridge
                     .Str("mode", _ec.Fan2Manual ? "manual" : "auto").Str("backend", "uniwill")
                     .Str("fanSensorId", "ec/rpm/fan2").EndObject();
             }
+            if (_clevo != null && _clevo.Readable && _clevo.Enabled)
+            {
+                j.BeginObject().Str("id", "clevo/fan1").Str("hardware", clevoHw).Str("name", "CPU Fanı")
+                    .Num("percent", _clevo.Fan1Pct).Num("rpm", null)
+                    .Str("mode", _clevo.Fan1Manual ? "manual" : "auto").Str("backend", "clevo")
+                    .Str("fanSensorId", "clevo/pwm/fan1").EndObject();
+                j.BeginObject().Str("id", "clevo/fan2").Str("hardware", clevoHw).Str("name", "GPU Fanı")
+                    .Num("percent", _clevo.Fan2Pct).Num("rpm", null)
+                    .Str("mode", _clevo.Fan2Manual ? "manual" : "auto").Str("backend", "clevo")
+                    .Str("fanSensorId", "clevo/pwm/fan2").EndObject();
+            }
             j.EndArray();
 
             j.BeginArray("fps");
@@ -331,6 +359,13 @@ namespace PcmBridge
                     .Int("maxBrightness", UniwillEc.KbBrightnessMax)
                     .Int("r", _ec.KbR).Int("g", _ec.KbG).Int("b", _ec.KbB)
                     .Int("brightness", _ec.KbBrightness).Bool("rainbow", _ec.KbRainbow).EndObject();
+            }
+            else if (_clevo != null && _clevo.RgbSupported)
+            {
+                j.BeginObject("rgb").Bool("supported", true).Str("kind", "clevo-3zone")
+                    .Int("maxBrightness", ClevoDchu.KbBrightnessMax)
+                    .Int("r", _clevo.KbR).Int("g", _clevo.KbG).Int("b", _clevo.KbB)
+                    .Int("brightness", _clevo.KbBrightness).Bool("rainbow", _clevo.KbRainbow).EndObject();
             }
             else if (_fusion != null && _fusion.Supported)
             {
@@ -379,15 +414,15 @@ namespace PcmBridge
             }
             else j.Null("cpuLimits");
             j.Bool("fpsAvailable", _fps != null && _fps.Available);
-            j.Str("ecBackend", _ec != null && _ec.Detected ? "uniwill" : null);
-            j.Bool("ecEnabled", _ec != null && _ec.Enabled);
+            j.Str("ecBackend", _ec != null && _ec.Detected ? "uniwill" : _clevo != null && _clevo.Detected ? "clevo" : null);
+            j.Bool("ecEnabled", (_ec != null && _ec.Enabled) || (_clevo != null && _clevo.Enabled));
             j.Bool("elevated", _elevated);
-            bool ecReads = _ec != null && _ec.Readable;
+            bool ecReads = (_ec != null && _ec.Readable) || (_clevo != null && _clevo.Readable);
             string driverHint = _elevated && cpuTempSensors && !cpuTempValues && !ecReads
                 ? "CPU çekirdek sıcaklıkları ve anakart fanları için PawnIO sürücüsü gerekli (pawnio.eu)"
                 : null;
             string busy = _ec != null && _ec.Busy ? "Fan tablosu hazırlanıyor (ilk seferde yaklaşık 20 sn sürer)…" : null;
-            j.Str("message", _lhmError ?? busy ?? _ec?.Message ?? driverHint
+            j.Str("message", _lhmError ?? busy ?? _ec?.Message ?? _clevo?.Message ?? driverHint
                 ?? (_elevated ? null : "Yönetici izni olmadan sınırlı sensör verisi"));
             j.EndObject();
             return j.ToString();

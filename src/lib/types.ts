@@ -154,7 +154,7 @@ export interface FanControl {
   percent: number | null;
   rpm: number | null;
   mode: FanMode;
-  /** "lhm" = motherboard/GPU control via LibreHardwareMonitor, "uniwill" = laptop EC. */
+  /** "lhm" = motherboard/GPU control via LibreHardwareMonitor, "uniwill" / "clevo" = laptop EC. */
   backend: string;
 }
 
@@ -236,7 +236,7 @@ export interface RgbConfig {
 
 export interface RgbState {
   supported: boolean;
-  /** "uniwill-1zone" = single-zone laptop keyboard driven by the EC; "rgb-fusion2" = Gigabyte board / case lighting (USB). */
+  /** "uniwill-1zone" = single-zone laptop keyboard driven by the EC; "clevo-3zone" = Clevo keyboard via the OEM DCHU interface (all zones one colour); "rgb-fusion2" = Gigabyte board / case lighting (USB). */
   kind: string;
   product?: string | null;
   maxBrightness: number;
