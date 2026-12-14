@@ -130,16 +130,38 @@ pub struct LimitPair {
     pub value: f32,
 }
 
-/// PPT (W), TDC / EDC (A) and thermal (°C) limits, read-only.
+/// CPU power limits, read-only. AMD: PPT (W), TDC / EDC (A) from the SMU PM table.
+/// Intel: PL1 / PL2 (W, value = package power) from RAPL MSRs. Both: thermal limit (°C).
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct CpuLimits {
     #[serde(default)]
-    pub table_version: String,
-    pub ppt: LimitPair,
-    pub tdc: LimitPair,
-    pub edc: LimitPair,
-    pub thm: LimitPair,
+    pub vendor: String,
+    #[serde(default)]
+    pub table_version: Option<String>,
+    #[serde(default)]
+    pub ppt: Option<LimitPair>,
+    #[serde(default)]
+    pub tdc: Option<LimitPair>,
+    #[serde(default)]
+    pub edc: Option<LimitPair>,
+    #[serde(default)]
+    pub thm: Option<LimitPair>,
+    #[serde(default)]
+    pub pl1: Option<LimitPair>,
+    #[serde(default)]
+    pub pl2: Option<LimitPair>,
+    #[serde(default)]
+    pub pl1_window_s: Option<f32>,
+    #[serde(default)]
+    pub pl1_enabled: Option<bool>,
+    #[serde(default)]
+    pub pl2_enabled: Option<bool>,
+    #[serde(default)]
+    pub locked: Option<bool>,
+    /// What currently holds the CPU back (Intel): "pl1", "pl2", "thermal", "prochot".
+    #[serde(default)]
+    pub reasons: Vec<String>,
 }
 
 struct Conn {

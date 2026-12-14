@@ -181,16 +181,32 @@ export interface LimitPair {
   value: number;
 }
 
+export type LimitReason = "pl1" | "pl2" | "thermal" | "prochot";
+
 export interface CpuLimits {
-  tableVersion: string;
-  /** Package power, W. */
-  ppt: LimitPair;
-  /** Sustained current, A. */
-  tdc: LimitPair;
-  /** Peak current, A. */
-  edc: LimitPair;
+  vendor: "amd" | "intel";
+  /** AMD SMU PM table version. */
+  tableVersion: string | null;
+  /** AMD: package power, W. */
+  ppt: LimitPair | null;
+  /** AMD: sustained current, A. */
+  tdc: LimitPair | null;
+  /** AMD: peak current, A. */
+  edc: LimitPair | null;
   /** Thermal limit, °C. */
-  thm: LimitPair;
+  thm: LimitPair | null;
+  /** Intel: long-term power limit; value = package power, W. */
+  pl1: LimitPair | null;
+  /** Intel: short-term (boost) power limit; value = package power, W. */
+  pl2: LimitPair | null;
+  /** Intel: PL1 averaging window (tau), s. */
+  pl1WindowS: number | null;
+  pl1Enabled: boolean | null;
+  pl2Enabled: boolean | null;
+  /** Intel: limits locked by the BIOS until reboot. */
+  locked: boolean | null;
+  /** Intel: what currently holds the CPU back. */
+  reasons: LimitReason[];
 }
 
 export type RgbMode = "static" | "rainbow" | "temperature" | "off";

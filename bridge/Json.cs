@@ -49,6 +49,14 @@ namespace PcmBridge
             return this;
         }
 
+        public Json RawString(string value)
+        {
+            Sep();
+            Quote(value);
+            _needComma = true;
+            return this;
+        }
+
         public Json RawNumber(float value)
         {
             Sep();

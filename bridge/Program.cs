@@ -23,6 +23,7 @@ namespace PcmBridge
         private static UniwillEc _ec;
         private static RgbFusion2 _fusion;
         private static AmdPmTable _pm;
+        private static IntelPowerLimits _intel;
         private static FpsTracker _fps;
         private static bool _elevated;
         private static int _pollCount;
@@ -127,6 +128,7 @@ namespace PcmBridge
             _ec = new UniwillEc(_elevated);
             _fusion = new RgbFusion2();
             _pm = new AmdPmTable(_elevated);
+            if (!_pm.Supported) _intel = new IntelPowerLimits(_elevated);
             _fps = new FpsTracker(_elevated);
         }
 
@@ -144,6 +146,7 @@ namespace PcmBridge
             try { _ec?.Close(); } catch { }
             try { _fusion?.Close(); } catch { }
             try { _pm?.Close(); } catch { }
+            try { _intel?.Close(); } catch { }
             try { _fps?.Dispose(); } catch { }
             try { _computer?.Close(); } catch { }
         }
@@ -338,13 +341,27 @@ namespace PcmBridge
             else j.Null("rgb");
             if (_ec != null && _ec.Readable) j.Bool("fanBoost", _ec.BoostOn); else j.Null("fanBoost");
             _pm?.Update();
+            _intel?.Update();
             if (_pm != null && _pm.HasValues)
             {
-                j.BeginObject("cpuLimits").Str("tableVersion", "0x" + _pm.TableVersion.ToString("X8"));
+                j.BeginObject("cpuLimits").Str("vendor", "amd").Str("tableVersion", "0x" + _pm.TableVersion.ToString("X8"));
                 Limit(j, "ppt", _pm.Ppt);
                 Limit(j, "tdc", _pm.Tdc);
                 Limit(j, "edc", _pm.Edc);
                 Limit(j, "thm", _pm.Thm);
+                j.EndObject();
+            }
+            else if (_intel != null && _intel.HasValues)
+            {
+                var l = _intel.Limits;
+                j.BeginObject("cpuLimits").Str("vendor", "intel");
+                j.BeginObject("pl1").Num("limit", l.Pl1W).Num("value", _intel.PackageW).EndObject();
+                j.BeginObject("pl2").Num("limit", l.Pl2W).Num("value", _intel.PackageW).EndObject();
+                j.BeginObject("thm").Num("limit", _intel.TjMax).Num("value", _intel.TempC).EndObject();
+                j.Num("pl1WindowS", l.Pl1WindowS).Bool("pl1Enabled", l.Pl1Enabled).Bool("pl2Enabled", l.Pl2Enabled).Bool("locked", l.Locked);
+                j.BeginArray("reasons");
+                foreach (string r in _intel.Reasons) j.RawString(r);
+                j.EndArray();
                 j.EndObject();
             }
             else j.Null("cpuLimits");

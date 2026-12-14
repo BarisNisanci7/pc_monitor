@@ -3,7 +3,7 @@ import { Fan, Gauge, Play, Plus, ShieldAlert, Square, Thermometer, Trash2 } from
 import { api } from "../lib/api";
 import { call, patchSettingsLocal, reloadSettings, usePoll, useSettings } from "../lib/store";
 import { FAN_PRESETS, fmt, sensorDigits, sensorUnit, tempColor } from "../lib/format";
-import type { BridgeState, BridgeStatus, CpuLimits, FanControl, FanCurve, FanMode, FanPreset, LimitPair, Sensor } from "../lib/types";
+import type { BridgeState, BridgeStatus, CpuLimits, FanControl, FanCurve, FanMode, FanPreset, LimitPair, LimitReason, Sensor } from "../lib/types";
 import { CurveEditor } from "../components/charts";
 import { Badge, Btn, Card, Empty, Input, Notice, PageHeader, Segmented, Select, Toggle } from "../components/ui";
 
@@ -48,14 +48,59 @@ function LimitBar({ label, desc, unit, pair, digits = 0 }: { label: string; desc
   );
 }
 
+const REASON_LABEL: Record<LimitReason, string> = {
+  pl1: "PL1 (uzun süreli güç)",
+  pl2: "PL2 (kısa süreli güç)",
+  thermal: "Sıcaklık",
+  prochot: "PROCHOT (harici ısıl sinyal)",
+};
+
 function CpuLimitsCard({ limits }: { limits: CpuLimits }) {
+  if (limits.vendor === "intel") {
+    return (
+      <Card title="İşlemci Güç Limitleri (Intel)" icon={<Gauge />} bodyClass="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+          <span className="text-dim">Şu an sınırlayan:</span>
+          {limits.reasons.length ? (
+            limits.reasons.map((r) => (
+              <Badge key={r} tone={r === "thermal" || r === "prochot" ? "hot" : "warn"}>
+                {REASON_LABEL[r] ?? r}
+              </Badge>
+            ))
+          ) : (
+            <Badge tone="ok">Yok</Badge>
+          )}
+          {limits.locked && <Badge tone="dim">BIOS kilitli</Badge>}
+        </div>
+        <div className="flex flex-wrap gap-6">
+          {limits.pl1 && (
+            <LimitBar
+              label="PL1"
+              unit="W"
+              desc={`Uzun süreli güç${limits.pl1WindowS ? ` · τ ${fmt(limits.pl1WindowS, 0)} sn` : ""}${limits.pl1Enabled === false ? " · kapalı" : ""}`}
+              pair={limits.pl1}
+              digits={1}
+            />
+          )}
+          {limits.pl2 && (
+            <LimitBar label="PL2" unit="W" desc={`Kısa süreli (boost) güç${limits.pl2Enabled === false ? " · kapalı" : ""}`} pair={limits.pl2} digits={1} />
+          )}
+          {limits.thm && <LimitBar label="Sıcaklık" unit="°C" desc="TjMax (ofset dahil)" pair={limits.thm} digits={0} />}
+        </div>
+        <div className="text-[11px] text-faint">
+          Çubuklar anlık paket gücünü limitle karşılaştırır. İşlemci yükte önce PL2'ye kadar çıkar, τ süresinin ortalaması PL1'i aşınca PL1'e iner. Değerler
+          RAPL MSR'lerinden salt okunur; bazı dizüstüler daha düşük bir limiti ayrıca uygulayabilir, bu durumda bile "şu an sınırlayan" doğru gösterir.
+        </div>
+      </Card>
+    );
+  }
   return (
     <Card title="İşlemci Güç Limitleri (Precision Boost)" icon={<Gauge />} bodyClass="flex flex-col gap-3">
       <div className="flex flex-wrap gap-6">
-        <LimitBar label="PPT" unit="W" desc="Paket gücü" pair={limits.ppt} digits={1} />
-        <LimitBar label="TDC" unit="A" desc="Sürekli akım" pair={limits.tdc} digits={1} />
-        <LimitBar label="EDC" unit="A" desc="Tepe akım" pair={limits.edc} digits={1} />
-        <LimitBar label="Sıcaklık" unit="°C" desc="Isıl sınır" pair={limits.thm} digits={1} />
+        {limits.ppt && <LimitBar label="PPT" unit="W" desc="Paket gücü" pair={limits.ppt} digits={1} />}
+        {limits.tdc && <LimitBar label="TDC" unit="A" desc="Sürekli akım" pair={limits.tdc} digits={1} />}
+        {limits.edc && <LimitBar label="EDC" unit="A" desc="Tepe akım" pair={limits.edc} digits={1} />}
+        {limits.thm && <LimitBar label="Sıcaklık" unit="°C" desc="Isıl sınır" pair={limits.thm} digits={1} />}
       </div>
       <div className="text-[11px] text-faint">
         İşlemci bu limitlerden birine dayandığında boost frekansı düşer. Değerler AMD SMU güç tablosundan salt okunur (tablo {limits.tableVersion}); limitler
