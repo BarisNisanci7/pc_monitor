@@ -182,8 +182,8 @@ export default function Lighting() {
         ) : !supported ? (
           <Card>
             <Empty>
-              Desteklenen bir aydınlatma aygıtı algılanmadı. Şimdilik Gigabyte / AORUS anakartların RGB Fusion 2 denetleyicisi ve Uniwill / Tongfang
-              kasalı dizüstülerin tek bölgeli RGB klavyeleri destekleniyor.
+              Desteklenen bir aydınlatma aygıtı algılanmadı. Şimdilik Gigabyte / AORUS anakartların RGB Fusion 2 denetleyicisi, Uniwill / Tongfang
+              kasalı dizüstülerin tek bölgeli RGB klavyeleri ve Clevo kasalı dizüstülerin bölgeli RGB klavyeleri destekleniyor.
               {!bridge?.elevated ? <div className="mt-2 text-warn">Köprü yönetici olarak çalışmıyor; EC'ye erişim için yönetici izni gerekir.</div> : null}
             </Empty>
           </Card>

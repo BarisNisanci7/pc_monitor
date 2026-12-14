@@ -207,7 +207,7 @@ function FanCard({
         <Fan className="size-3.5 text-accent" />
         <span className="truncate text-[13px] font-medium">{control.name}</span>
         <span className="truncate text-[11px] text-faint">{control.hardware}</span>
-        <Badge tone={control.backend === "uniwill" ? "warn" : "dim"}>{control.backend}</Badge>
+        <Badge tone={control.backend === "uniwill" || control.backend === "clevo" ? "warn" : "dim"}>{control.backend}</Badge>
         <span className="num ml-auto text-[13px]">
           {fmt(control.rpm, 0, " RPM")} · <span className="text-accent">{fmt(control.percent, 0, "%")}</span>
         </span>
@@ -463,7 +463,7 @@ export default function Sensors() {
                   ? bridge.ecEnabled
                     ? "EC fan kontrolü açık ama fanlar listelenmedi; yukarıdaki köprü mesajına bakın."
                     : "Bu dizüstünde fanlar EC üzerinden yönetiliyor: yukarıdaki deneysel \"EC fan kontrolünü etkinleştir\" seçeneğini açın."
-                  : "Masaüstü anakartlarda SuperIO desteği ve PawnIO sürücüsü gerekir; dizüstülerde yalnızca Uniwill/Tongfang EC desteklenir."}
+                  : "Masaüstü anakartlarda SuperIO desteği ve PawnIO sürücüsü gerekir; dizüstülerde Uniwill/Tongfang ve Clevo kasaları desteklenir (Clevo için üreticinin Control Center sürücüsü kurulu olmalı)."}
             </Notice>
           )}
 
