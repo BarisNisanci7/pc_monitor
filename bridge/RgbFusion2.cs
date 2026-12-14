@@ -154,7 +154,8 @@ namespace PcmBridge
 
         // ---- Win32 HID enumeration ----
 
-        private static IEnumerable<string> HidPaths()
+        /// <summary>Device paths of every present HID interface (shared with <see cref="MysticLight"/>).</summary>
+        internal static IEnumerable<string> HidPaths()
         {
             HidD_GetHidGuid(out Guid guid);
             IntPtr set = SetupDiGetClassDevs(ref guid, IntPtr.Zero, IntPtr.Zero, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);

@@ -14,7 +14,7 @@ Tauri v2 (Rust) + React / TypeScript / Tailwind ile yazıldı. Yönetici yetkisi
 - **Donanım** — sistem, işlemci topolojisi (P-Core / E-Core, çift CCD / V-Cache), ekran kartları, monitörler ve diskler.
 - **Sensörler & Fanlar** — LibreHardwareMonitor sensörleri, hazır fan profilleri (Sessiz, Dengeli, Performans, Maksimum) ve fan başına manuel hız ya da sıcaklık eğrisi. İşlemci güç limitleri, salt okunur: AMD Ryzen 9000'de Precision Boost (PPT / TDC / EDC / sıcaklık, SMU güç tablosundan), Intel'de PL1 / PL2, TjMax ve frekansı o an sınırlayan neden (RAPL MSR'lerinden).
 - **Telemetri** — ikinci monitöre sürüklenip tam ekran yapılabilen canlı izleme paneli.
-- **Aydınlatma** — Gigabyte / AORUS anakart ve kasa RGB'si (RGB Fusion 2, USB) ile Uniwill ve Clevo dizüstü klavye RGB'si: sabit renk, gökkuşağı, sıcaklığa göre renk.
+- **Aydınlatma** — Gigabyte / AORUS anakart ve kasa RGB'si (RGB Fusion 2, USB), MSI anakart ve kasa RGB'si (Mystic Light, USB) ile Uniwill ve Clevo dizüstü klavye RGB'si: sabit renk, gökkuşağı, sıcaklığa göre renk.
 
 **Oyun**
 

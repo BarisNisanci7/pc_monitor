@@ -50,7 +50,7 @@ pub struct RgbState {
     pub supported: bool,
     #[serde(default)]
     pub kind: String,
-    /// Controller name reported by the device (RGB Fusion 2), if any.
+    /// Controller name reported by the device (RGB Fusion 2, Mystic Light), if any.
     #[serde(default)]
     pub product: Option<String>,
     #[serde(default)]

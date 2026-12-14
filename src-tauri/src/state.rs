@@ -116,6 +116,19 @@ pub struct RgbConfig {
     pub g: u8,
     pub b: u8,
     pub brightness: u8,
+    /// Colour stops of the temperature mode, in rising temperature; None = the built-in ramp.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temp_stops: Option<Vec<TempStop>>,
+}
+
+/// One point of the temperature colour ramp: at `temp_c` the lights show (r, g, b).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TempStop {
+    pub temp_c: f32,
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
 }
 
 impl Default for Settings {
@@ -202,6 +215,8 @@ pub struct AppState {
     pub settings: Mutex<Settings>,
     pub history: Mutex<VecDeque<TelemetrySample>>,
     pub bridge: Bridge,
+    /// Every lighting command goes through here (fixed colours now, temperature colours faded).
+    pub lighting: crate::fade::Lighting,
     pub games: Mutex<Vec<Game>>,
     pub optimizer: Mutex<Optimizer>,
     pub fan_curves: Mutex<Vec<FanCurve>>,

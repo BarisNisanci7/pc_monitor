@@ -232,11 +232,38 @@ export interface RgbConfig {
   g: number;
   b: number;
   brightness: number; // 0..maxBrightness
+  /** Temperature mode colour stops, rising; null/absent = DEFAULT_TEMP_STOPS. */
+  tempStops?: TempStop[] | null;
+}
+
+export interface TempStop {
+  tempC: number;
+  r: number;
+  g: number;
+  b: number;
+}
+
+/** Same as default_temp_stops() in src-tauri/src/automation.rs. */
+export const DEFAULT_TEMP_STOPS: TempStop[] = [
+  { tempC: 45, r: 0, g: 90, b: 255 },
+  { tempC: 60, r: 0, g: 255, b: 110 },
+  { tempC: 75, r: 255, g: 200, b: 0 },
+  { tempC: 88, r: 255, g: 0, b: 0 },
+];
+export const TEMP_STOPS_MIN = 2;
+export const TEMP_STOPS_MAX = 6;
+
+/** Same rules as validate_temp_stops() on the Rust side; returns the problem or null. */
+export function tempStopsError(stops: TempStop[]): string | null {
+  if (stops.length < TEMP_STOPS_MIN || stops.length > TEMP_STOPS_MAX) return `${TEMP_STOPS_MIN} ile ${TEMP_STOPS_MAX} arası renk durağı olmalı`;
+  if (stops.some((s) => !Number.isFinite(s.tempC) || s.tempC < 0 || s.tempC > 120)) return "Sıcaklıklar 0 ile 120 °C arasında olmalı";
+  if (stops.some((s, i) => i > 0 && s.tempC <= stops[i - 1].tempC)) return "Sıcaklıklar küçükten büyüğe ve birbirinden farklı olmalı";
+  return null;
 }
 
 export interface RgbState {
   supported: boolean;
-  /** "uniwill-1zone" = single-zone laptop keyboard driven by the EC; "clevo-3zone" = Clevo keyboard via the OEM DCHU interface (all zones one colour); "rgb-fusion2" = Gigabyte board / case lighting (USB). */
+  /** "uniwill-1zone" = single-zone laptop keyboard driven by the EC; "clevo-3zone" = Clevo keyboard via the OEM DCHU interface (all zones one colour); "rgb-fusion2" = Gigabyte board / case lighting (USB); "msi-mystic-light" = MSI board / case lighting (USB). */
   kind: string;
   product?: string | null;
   maxBrightness: number;

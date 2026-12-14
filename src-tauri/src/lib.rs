@@ -1,6 +1,7 @@
 mod automation;
 mod benchmark;
 mod bridge;
+mod fade;
 mod games;
 mod gpu;
 mod hardware;
@@ -180,9 +181,12 @@ fn rgb_apply(app: AppHandle, state: S, config: RgbConfig) -> R<()> {
     if !["static", "rainbow", "temperature", "off"].contains(&config.mode.as_str()) {
         return Err("Geçersiz aydınlatma modu".into());
     }
+    if let Some(stops) = &config.temp_stops {
+        automation::validate_temp_stops(stops)?;
+    }
     // Fixed modes are sent right away so a failure reaches the UI; the loop keeps them applied.
     if config.mode != "temperature" {
-        state.bridge.command(&automation::rgb_command(&config, None))?;
+        state.lighting.send_now(&automation::rgb_command(&config, None), automation::rgb_shown(&config))?;
     } else if !state.bridge.is_running() {
         return Err("Sensör köprüsü çalışmıyor".into());
     }
@@ -668,7 +672,9 @@ pub fn run() {
             let settings_path = data_dir.join("settings.json");
             let settings: Settings = util::load_json(&settings_path).unwrap_or_else(|| Settings::for_hardware(&hw));
 
+            let bridge = bridge::Bridge::new();
             let state = Arc::new(AppState {
+                lighting: fade::Lighting::new(bridge.clone()),
                 bridge_exe: find_bridge_exe(&handle),
                 games: Mutex::new(games::scan_all(&data_dir)),
                 fan_curves: Mutex::new(AppState::load_curves(&data_dir)),
@@ -676,7 +682,7 @@ pub fn run() {
                 data_dir,
                 settings: Mutex::new(settings.clone()),
                 history: Mutex::new(VecDeque::new()),
-                bridge: bridge::Bridge::new(),
+                bridge,
                 optimizer: Mutex::new(optimizer::Optimizer::default()),
                 benchmark: Mutex::new(None),
                 procs: Mutex::new(Vec::new()),

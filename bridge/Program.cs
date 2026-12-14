@@ -23,6 +23,7 @@ namespace PcmBridge
         private static UniwillEc _ec;
         private static RgbFusion2 _fusion;
         private static ClevoDchu _clevo;
+        private static MysticLight _msi;
         private static AmdPmTable _pm;
         private static IntelPowerLimits _intel;
         private static FpsTracker _fps;
@@ -129,6 +130,7 @@ namespace PcmBridge
             _ec = new UniwillEc(_elevated);
             if (!_ec.Detected) _clevo = new ClevoDchu();
             _fusion = new RgbFusion2();
+            if (!_fusion.Supported) _msi = new MysticLight();
             _pm = new AmdPmTable(_elevated);
             if (!_pm.Supported) _intel = new IntelPowerLimits(_elevated);
             _fps = new FpsTracker(_elevated);
@@ -148,6 +150,7 @@ namespace PcmBridge
             try { _ec?.Close(); } catch { }
             try { _clevo?.Close(); } catch { }
             try { _fusion?.Close(); } catch { }
+            try { _msi?.Close(); } catch { }
             try { _pm?.Close(); } catch { }
             try { _intel?.Close(); } catch { }
             try { _fps?.Dispose(); } catch { }
@@ -178,7 +181,8 @@ namespace PcmBridge
                     if (_ec != null && _ec.RgbSupported) _ec.SetRgb(v[0], v[1], v[2], v[3], p[5] == "1");
                     else if (_clevo != null && _clevo.RgbSupported) _clevo.SetRgb(v[0], v[1], v[2], v[3], p[5] == "1");
                     else if (_fusion != null && _fusion.Supported) _fusion.Set(v[0], v[1], v[2], v[3], p[5] == "1");
-                    else return Json.Error("Desteklenen bir aydınlatma aygıtı bulunamadı");
+                    else if (_msi != null && _msi.Supported) _msi.Set(v[0], v[1], v[2], v[3], p[5] == "1");
+                    else return Json.Error(_msi?.Message ?? "Desteklenen bir aydınlatma aygıtı bulunamadı");
                     return Json.Ok();
                 }
                 case "boost":
@@ -374,6 +378,14 @@ namespace PcmBridge
                     .Int("maxBrightness", RgbFusion2.BrightnessMax)
                     .Int("r", _fusion.R).Int("g", _fusion.G).Int("b", _fusion.B)
                     .Int("brightness", _fusion.Brightness).Bool("rainbow", _fusion.Rainbow).EndObject();
+            }
+            else if (_msi != null && _msi.Supported)
+            {
+                j.BeginObject("rgb").Bool("supported", true).Str("kind", "msi-mystic-light")
+                    .Str("product", _msi.Product)
+                    .Int("maxBrightness", MysticLight.BrightnessMax)
+                    .Int("r", _msi.R).Int("g", _msi.G).Int("b", _msi.B)
+                    .Int("brightness", _msi.Brightness).Bool("rainbow", _msi.Rainbow).EndObject();
             }
             else j.Null("rgb");
             if (_ec != null && _ec.Readable) j.Bool("fanBoost", _ec.BoostOn); else j.Null("fanBoost");
