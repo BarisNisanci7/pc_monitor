@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { Cpu, ListTree, RefreshCw } from "lucide-react";
+import { Cpu, Gamepad2, ListTree, RefreshCw } from "lucide-react";
 import { api } from "../lib/api";
-import { call, useHardware, usePoll } from "../lib/store";
+import { call, toast, useHardware, usePoll } from "../lib/store";
 import { PRIORITIES, fmtMb, maskCount, maskToHex, parseMask } from "../lib/format";
 import type { PriorityClass, ProcessInfo } from "../lib/types";
 import { Badge, Btn, Card, Empty, Input, Modal, PageHeader, Select, Toggle } from "../components/ui";
@@ -129,6 +129,7 @@ export default function Processes() {
                 <th className="px-2 text-right font-medium">Bellek</th>
                 <th className="px-2 text-left font-medium">Öncelik</th>
                 <th className="px-4 text-left font-medium">Benzeşim</th>
+                <th className="pr-4 text-right font-medium">Oyun</th>
               </tr>
             </thead>
             <tbody>
@@ -163,6 +164,20 @@ export default function Processes() {
                       </Btn>
                     ) : (
                       <span className="text-faint">—</span>
+                    )}
+                  </td>
+                  <td className="pr-4 text-right">
+                    {p.exe && (
+                      <Btn
+                        small
+                        variant="ghost"
+                        title="Oyun listesine ekle: çalıştığında oyun modu, oyun fan profili ve kısılma uyarısı devreye girer"
+                        onClick={() =>
+                          void call(api.addManualGame(p.exe!, null)).then((g) => g && toast(`${g.name} oyunlara eklendi`, "ok"))
+                        }
+                      >
+                        <Gamepad2 />
+                      </Btn>
                     )}
                   </td>
                 </tr>
