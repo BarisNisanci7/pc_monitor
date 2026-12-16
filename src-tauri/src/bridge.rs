@@ -367,7 +367,10 @@ impl Bridge {
             match listener.accept() {
                 Ok((stream, _)) => {
                     stream.set_nonblocking(false).ok();
-                    stream.set_read_timeout(Some(Duration::from_secs(8))).ok();
+                    // The helper says hello after opening the hardware, which may take a while
+                    // under load; commands after that get a short timeout.
+                    let left = deadline.saturating_duration_since(Instant::now()).max(Duration::from_secs(20));
+                    stream.set_read_timeout(Some(left)).ok();
                     stream.set_write_timeout(Some(Duration::from_secs(3))).ok();
                     stream.set_nodelay(true).ok();
                     let mut reader = BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);
@@ -375,6 +378,7 @@ impl Bridge {
                     if reader.read_line(&mut line).is_err() {
                         continue;
                     }
+                    stream.set_read_timeout(Some(Duration::from_secs(8))).ok();
                     let parts: Vec<&str> = line.split_whitespace().collect();
                     if parts.len() >= 3 && parts[0] == "hello" && parts[1] == token {
                         return Ok((Conn { reader, writer: stream }, parts[2] == "1", child));

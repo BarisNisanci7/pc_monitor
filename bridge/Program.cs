@@ -59,10 +59,12 @@ namespace PcmBridge
                     var stream = client.GetStream();
                     var reader = new StreamReader(stream, new UTF8Encoding(false));
                     var writer = new StreamWriter(stream, new UTF8Encoding(false)) { NewLine = "\n", AutoFlush = true };
-                    writer.WriteLine("hello " + token + " " + (_elevated ? "1" : "0"));
-
                     WatchParent(parent, client);
+                    // Hello only once the hardware is open: Init can take many seconds on a busy
+                    // laptop (sensor library, EC, PawnIO modules, HID scans, ETW), and the app gives
+                    // each command a short timeout but waits much longer for the hello.
                     Init();
+                    writer.WriteLine("hello " + token + " " + (_elevated ? "1" : "0"));
 
                     string line;
                     while ((line = reader.ReadLine()) != null)
