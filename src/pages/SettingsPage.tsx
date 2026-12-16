@@ -130,13 +130,19 @@ export default function SettingsPage() {
           />
         </Card>
 
-        <Card title="Sıcaklık Uyarıları" icon={<Thermometer />} className="col-span-12 lg:col-span-6">
+        <Card title="Uyarılar" icon={<Thermometer />} className="col-span-12 lg:col-span-6">
           <Field label="CPU sıcaklık uyarısı (°C, 0 = kapalı)" hint="Sıcaklık bu değerin üstünde kalırsa Windows bildirimi gösterilir. CPU sıcaklığı için sensör köprüsü gerekir.">
             <Input type="number" min={0} max={110} className="num w-24 text-right" value={cpuAlert} onChange={(e) => setCpuAlert(e.target.value)} onBlur={() => commitAlert("tempAlertCpuC", cpuAlert, setCpuAlert)} onKeyDown={(e) => e.key === "Enter" && commitAlert("tempAlertCpuC", cpuAlert, setCpuAlert)} />
           </Field>
           <Field label="GPU sıcaklık uyarısı (°C, 0 = kapalı)" hint="40–110 arası bir eşik girin.">
             <Input type="number" min={0} max={110} className="num w-24 text-right" value={gpuAlert} onChange={(e) => setGpuAlert(e.target.value)} onBlur={() => commitAlert("tempAlertGpuC", gpuAlert, setGpuAlert)} onKeyDown={(e) => e.key === "Enter" && commitAlert("tempAlertGpuC", gpuAlert, setGpuAlert)} />
           </Field>
+          <Toggle
+            checked={settings.throttleAlert ?? true}
+            onChange={(v) => update({ throttleAlert: v })}
+            label="Oyunda işlemci kısılınca bildir"
+            hint="Oyun sırasında işlemci 1 dakikanın en az 40 saniyesinde güç, akım ya da sıcaklık limitine takılırsa her oyun oturumunda bir kez bildirim gösterir. Sensör köprüsü gerekir."
+          />
         </Card>
 
         <Card title="Benchmark" icon={<Keyboard />} className="col-span-12 lg:col-span-6">

@@ -80,7 +80,7 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
     // One automation tick with the given temperatures; returns the commands the helper received.
     let mut step = |cpu: f32, gpu: f32, game: bool| -> Vec<String> {
         let poll = state.bridge.poll().expect("poll");
-        let mut notify = |b: String| toasts.push(b);
+        let mut notify = |_title: &str, b: String| toasts.push(b);
         auto.tick(&mut notify, &state, Some(&poll), Some(cpu), Some(gpu), game);
         std::thread::sleep(Duration::from_millis(80));
         let all = fs::read_to_string(&log).unwrap_or_default();

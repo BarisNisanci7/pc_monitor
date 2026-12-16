@@ -4,7 +4,7 @@
 use crate::bridge::Poll;
 use crate::state::{AppState, RgbConfig, TempStop};
 use crate::telemetry::{apply_fan_curves, curve_target, FanSmoother};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 pub const PRESETS: &[(&str, &str)] = &[
@@ -121,13 +121,67 @@ pub struct Automation {
     last_rgb: Option<String>,
     over: HashMap<&'static str, u32>,
     alerted: HashMap<&'static str, Instant>,
+    throttle: ThrottleWatch,
     tick: u64,
+}
+
+pub const ALERT_TITLE_TEMP: &str = "PC Monitor — yüksek sıcaklık";
+pub const ALERT_TITLE_THROTTLE: &str = "PC Monitor — işlemci kısılıyor";
+
+/// Seconds of a game session looked at, and how many of them must be throttled.
+pub const THROTTLE_WINDOW: usize = 60;
+pub const THROTTLE_MIN: usize = 40;
+
+/// Watches a game session for sustained throttling and speaks up once per reason per session.
+#[derive(Default)]
+pub struct ThrottleWatch {
+    window: VecDeque<Option<&'static str>>,
+    alerted: HashSet<&'static str>,
+}
+
+impl ThrottleWatch {
+    /// One sample a second. `None` from `in_game` ends the session (and forgets it).
+    pub fn feed(&mut self, in_game: bool, reason: Option<&'static str>, limit_w: Option<f32>) -> Option<String> {
+        if !in_game {
+            self.window.clear();
+            self.alerted.clear();
+            return None;
+        }
+        self.window.push_back(reason);
+        while self.window.len() > THROTTLE_WINDOW {
+            self.window.pop_front();
+        }
+        if self.window.len() < THROTTLE_WINDOW {
+            return None;
+        }
+        for r in ["thermal", "power", "current"] {
+            let n = self.window.iter().filter(|x| **x == Some(r)).count();
+            if n < THROTTLE_MIN || self.alerted.contains(r) {
+                continue;
+            }
+            self.alerted.insert(r);
+            let share = n * 100 / THROTTLE_WINDOW;
+            return Some(match r {
+                "thermal" => format!(
+                    "Oyun sırasında işlemci son 1 dakikanın %{share}'inde sıcaklık sınırındaydı; hızı düşüyor. Fanları ve hava akışını kontrol edin."
+                ),
+                "power" => {
+                    let w = limit_w.map(|w| format!(" ({w:.0} W)")).unwrap_or_default();
+                    format!(
+                        "Oyun sırasında işlemci son 1 dakikanın %{share}'inde güç limitindeydi{w}. Dizüstündeyseniz üreticinin güç modunu kontrol edin."
+                    )
+                }
+                _ => format!("Oyun sırasında işlemci son 1 dakikanın %{share}'inde akım limitindeydi (TDC / EDC)."),
+            });
+        }
+        None
+    }
 }
 
 impl Automation {
     pub fn tick(
         &mut self,
-        notify: &mut dyn FnMut(String),
+        notify: &mut dyn FnMut(&str, String),
         state: &AppState,
         poll: Option<&Poll>,
         cpu_temp: Option<f32>,
@@ -161,6 +215,13 @@ impl Automation {
 
         self.alert(notify, "cpu", "İşlemci", cpu_temp, settings.temp_alert_cpu_c);
         self.alert(notify, "gpu", "Ekran kartı", gpu_temp, settings.temp_alert_gpu_c);
+
+        let limits = poll.and_then(|p| p.cpu_limits.as_ref()).map(crate::telemetry::limit_sample);
+        let watching = game_active && settings.throttle_alert;
+        let reason = limits.as_ref().and_then(|l| l.reason);
+        if let Some(body) = self.throttle.feed(watching, reason, limits.and_then(|l| l.power_limit_w)) {
+            notify(ALERT_TITLE_THROTTLE, body);
+        }
     }
 
     fn fans(&mut self, state: &AppState, poll: &Poll, effective: &str, cpu: Option<f32>, gpu: Option<f32>) {
@@ -261,7 +322,7 @@ impl Automation {
         }
     }
 
-    fn alert(&mut self, notify: &mut dyn FnMut(String), key: &'static str, label: &str, temp: Option<f32>, limit: f32) {
+    fn alert(&mut self, notify: &mut dyn FnMut(&str, String), key: &'static str, label: &str, temp: Option<f32>, limit: f32) {
         let hot = limit > 0.0 && temp.map(|t| t >= limit).unwrap_or(false);
         let count = self.over.entry(key).or_insert(0);
         if !hot {
@@ -278,7 +339,7 @@ impl Automation {
             return;
         }
         self.alerted.insert(key, Instant::now());
-        notify(format!("{label} {:.0}°C (sınır {limit:.0}°C)", temp.unwrap_or(0.0)));
+        notify(ALERT_TITLE_TEMP, format!("{label} {:.0}°C (sınır {limit:.0}°C)", temp.unwrap_or(0.0)));
     }
 }
 
@@ -286,6 +347,38 @@ impl Automation {
 mod tests {
     use super::*;
     use crate::telemetry::{FAN_STEP_DOWN, FAN_STEP_UP};
+
+    #[test]
+    fn throttle_alert_once_per_session() {
+        let mut w = ThrottleWatch::default();
+        // A minute at the power limit with a few free seconds: one alert.
+        let mut said = Vec::new();
+        for i in 0..THROTTLE_WINDOW {
+            let r = if i % 4 == 0 { None } else { Some("power") };
+            said.extend(w.feed(true, r, Some(45.0)));
+        }
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].contains("güç limitinde") && said[0].contains("45 W"), "{}", said[0]);
+        // Still throttled: no repeat in the same session.
+        for _ in 0..200 {
+            assert!(w.feed(true, Some("power"), Some(45.0)).is_none());
+        }
+        // A new session may alert again.
+        assert!(w.feed(false, None, None).is_none());
+        let n = (0..THROTTLE_WINDOW).filter_map(|_| w.feed(true, Some("power"), None)).count();
+        assert_eq!(n, 1);
+        // Brief or scattered throttling stays quiet.
+        let mut w = ThrottleWatch::default();
+        for i in 0..300 {
+            let r = if i % 2 == 0 { Some("thermal") } else { None };
+            assert!(w.feed(true, r, None).is_none());
+        }
+        // Nothing outside a game.
+        let mut w = ThrottleWatch::default();
+        for _ in 0..300 {
+            assert!(w.feed(false, Some("thermal"), None).is_none());
+        }
+    }
 
     #[test]
     fn presets_are_monotonic_and_reach_full_speed() {

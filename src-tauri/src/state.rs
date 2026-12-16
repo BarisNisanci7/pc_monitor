@@ -40,6 +40,8 @@ pub struct Settings {
     pub skipped_update: String,
     /// Write every telemetry sample to a daily CSV under <data>/sensor-logs.
     pub sensor_log: bool,
+    /// Notify once per game session when the CPU stays throttled (power, current or heat).
+    pub throttle_alert: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -162,6 +164,7 @@ impl Default for Settings {
             check_updates: true,
             skipped_update: String::new(),
             sensor_log: false,
+            throttle_alert: true,
         }
     }
 }

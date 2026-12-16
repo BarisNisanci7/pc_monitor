@@ -325,6 +325,8 @@ export interface Settings {
   skippedUpdate: string;
   /** Write every telemetry sample to a daily CSV. */
   sensorLog: boolean;
+  /** Notify once per game session when the CPU stays throttled. */
+  throttleAlert: boolean;
 }
 
 export interface UpdateInfo {

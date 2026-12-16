@@ -64,7 +64,7 @@ Kaynak: MSI Center / Afterburner, ASUS Armoury Crate, Gigabyte Control Center, L
 ### Aşama A — risksiz, yüksek fayda (sıradaki)
 1. ~~**Limit / kısılma geçmişi**~~ — yapıldı: güç grafiğinde limit çizgisi ve kısılma şeridi.
 2. ~~**Sensör kaydı**~~ — yapıldı: günlük CSV (14 gün), son 5 dakikayı kaydetme, kayıt klasörü.
-3. **Kısılma uyarısı** — oyun sırasında güç ya da sıcaklık limitine uzun süre takılınca bildirim (sıcaklık uyarılarının yanına).
+3. ~~**Kısılma uyarısı**~~ — yapıldı: oyun oturumu başına bir bildirim (güç, akım, sıcaklık).
 4. **Pil kartı** — sağlık, kapasite, döngü sayısı, anlık şarj / deşarj gücü (dizüstüde).
 5. **Prize göre otomatik ayar** — prizde / pilde yenileme hızı ve güç planı.
 6. **Işık zamanlaması** — ekran kilitlenince, uykuda ya da belirli saatlerde ışıkları kapatma.

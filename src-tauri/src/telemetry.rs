@@ -436,9 +436,9 @@ fn run(app: AppHandle, state: Arc<AppState>) {
             limits: poll.as_ref().and_then(|p| p.cpu_limits.as_ref()).map(limit_sample),
         };
 
-        let mut notify = |body: String| {
+        let mut notify = |title: &str, body: String| {
             use tauri_plugin_notification::NotificationExt;
-            let _ = app.notification().builder().title("PC Monitor — yüksek sıcaklık").body(body).show();
+            let _ = app.notification().builder().title(title).body(body).show();
         };
         automation.tick(
             &mut notify,
