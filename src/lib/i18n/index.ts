@@ -7,6 +7,7 @@ import backend from "./backend";
 import components from "./components";
 import gamePages from "./gamePages";
 import monitorPages from "./monitorPages";
+import network from "./network";
 import systemPages from "./systemPages";
 
 export const EN: Record<string, string> = {
@@ -14,6 +15,7 @@ export const EN: Record<string, string> = {
   ...app,
   ...components,
   ...monitorPages,
+  ...network,
   ...gamePages,
   ...systemPages,
 };

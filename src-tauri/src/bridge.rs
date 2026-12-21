@@ -79,9 +79,70 @@ pub struct FpsEntry {
     pub frames: Vec<f32>,
 }
 
+/// One process's network traffic from the bridge's ETW listener.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct NetApp {
+    pub pid: u32,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub rx_bps: f64,
+    #[serde(default)]
+    pub tx_bps: f64,
+    #[serde(default)]
+    pub rx_total: u64,
+    #[serde(default)]
+    pub tx_total: u64,
+    #[serde(default)]
+    pub connections: u32,
+    /// Busiest remote address lately (an internet one when there is any).
+    #[serde(default)]
+    pub remote: Option<String>,
+    #[serde(default)]
+    pub remote_port: u16,
+    /// "tcp" | "udp"
+    #[serde(default)]
+    pub proto: Option<String>,
+}
+
+/// Where the bridge is with the per-app network rules (QoS / firewall).
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct NetRulesStatus {
+    #[serde(default)]
+    pub busy: bool,
+    #[serde(default)]
+    pub applied: u32,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// Per-app traffic plus rule status, as the Network page shows them.
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct NetView {
+    pub running: bool,
+    pub elevated: bool,
+    pub available: bool,
+    pub error: Option<String>,
+    pub apps: Vec<NetApp>,
+    pub rules: Option<NetRulesStatus>,
+}
+
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Poll {
+    #[serde(default)]
+    pub net_apps: Vec<NetApp>,
+    #[serde(default)]
+    pub net_available: bool,
+    #[serde(default)]
+    pub net_error: Option<String>,
+    #[serde(default)]
+    pub net_rules: Option<NetRulesStatus>,
     #[serde(default)]
     pub sensors: Vec<Sensor>,
     #[serde(default)]
@@ -212,11 +273,29 @@ struct Inner {
     last: Poll,
     child: Option<std::process::Child>,
     generation: u64,
+    /// Network rule lines the current connection last accepted (None = nothing sent yet).
+    rules_sent: Option<String>,
+    /// Why the bridge refused the last rule set, if it did.
+    rules_error: Option<String>,
 }
 
 #[derive(Clone)]
 pub struct Bridge {
     inner: Arc<Mutex<Inner>>,
+}
+
+/// Standard base64 with padding (bridge commands are space-separated words).
+pub fn b64(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for c in data.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+    }
+    out
 }
 
 fn random_token() -> String {
@@ -265,6 +344,8 @@ impl Bridge {
                 last: Poll::default(),
                 child: None,
                 generation: 0,
+                rules_sent: None,
+                rules_error: None,
             })),
         }
     }
@@ -318,6 +399,7 @@ impl Bridge {
             match result {
                 Ok((conn, is_elevated, child)) => {
                     g.conn = Some(conn);
+                    g.rules_sent = None;
                     g.child = child;
                     g.elevated = is_elevated;
                     g.status = "running".into();
@@ -413,6 +495,7 @@ impl Bridge {
             Ok(line) => Ok(line),
             Err(e) => {
                 g.conn = None;
+                g.rules_sent = None;
                 g.child = None;
                 g.status = "error".into();
                 g.message = Some(format!("Sensör köprüsü bağlantısı koptu: {e}"));
@@ -452,6 +535,50 @@ impl Bridge {
         }
     }
 
+    /// Per-app traffic and rule status from the last poll.
+    pub fn net(&self) -> NetView {
+        let g = self.inner.lock().unwrap();
+        NetView {
+            running: g.conn.is_some(),
+            elevated: g.elevated,
+            available: g.last.net_available,
+            error: g.last.net_error.clone(),
+            apps: g.last.net_apps.clone(),
+            rules: match (&g.rules_error, g.last.net_rules.clone()) {
+                (Some(e), r) => Some(NetRulesStatus { error: Some(e.clone()), ..r.unwrap_or_default() }),
+                (None, r) => r,
+            },
+        }
+    }
+
+    /// Hands the wanted network rules to an elevated bridge when they differ from what this
+    /// connection already has. Returns Some(result) only when something was sent.
+    pub fn sync_net_rules(&self, lines: &str) -> Option<Result<(), String>> {
+        let mut g = self.inner.lock().unwrap();
+        if g.conn.is_none() || !g.elevated || g.rules_sent.as_deref() == Some(lines) {
+            return None;
+        }
+        let cmd = if lines.is_empty() {
+            "netrules".to_string()
+        } else {
+            format!("netrules {}", b64(lines.as_bytes()))
+        };
+        let result = Self::roundtrip(&mut g, &cmd).and_then(|line| {
+            let v: serde_json::Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
+            if v.get("ok").and_then(|b| b.as_bool()).unwrap_or(false) {
+                Ok(())
+            } else {
+                Err(v.get("error").and_then(|s| s.as_str()).unwrap_or("Bilinmeyen hata").to_string())
+            }
+        });
+        // A refused set is not retried every second; it goes again once the rules change.
+        if g.conn.is_some() {
+            g.rules_sent = Some(lines.to_string());
+        }
+        g.rules_error = result.as_ref().err().cloned();
+        Some(result)
+    }
+
     /// Marks controls driven by an app-side curve so the UI shows mode "curve".
     pub fn mark_curve_modes(&self, ids: &[String]) {
         let mut g = self.inner.lock().unwrap();
@@ -469,6 +596,7 @@ impl Bridge {
             // The helper hands every fan back to automatic control before exiting.
             let _ = Self::roundtrip(&mut g, "quit");
         }
+        g.rules_sent = None;
         g.conn = None;
         if let Some(mut child) = g.child.take() {
             let _ = child.wait();

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Activity, Cpu, Fan, Gamepad2, Gauge, Layers, LayoutDashboard, Lightbulb, ListTree, MonitorPlay, Settings as SettingsIcon, Timer } from "lucide-react";
+import { Activity, Cpu, Fan, Gamepad2, Gauge, Layers, LayoutDashboard, Lightbulb, ListTree, MonitorPlay, Network as NetworkIcon, Settings as SettingsIcon, Timer } from "lucide-react";
 import { initTelemetry, useLatest, useSettings } from "./lib/store";
 import { getLang, setLang, t } from "./lib/i18n";
 import { fmt, tempColor } from "./lib/format";
@@ -17,17 +17,19 @@ import Processes from "./pages/Processes";
 import Profiles from "./pages/Profiles";
 import Telemetry from "./pages/Telemetry";
 import Lighting from "./pages/Lighting";
+import Network from "./pages/Network";
 import Benchmark from "./pages/Benchmark";
 import OsdPage from "./pages/OsdPage";
 import SettingsPage from "./pages/SettingsPage";
 
-type PageId = "dashboard" | "hardware" | "sensors" | "games" | "processes" | "profiles" | "telemetry" | "lighting" | "benchmark" | "osd" | "settings";
+type PageId = "dashboard" | "hardware" | "sensors" | "network" | "games" | "processes" | "profiles" | "telemetry" | "lighting" | "benchmark" | "osd" | "settings";
 
 const NAV: { id: PageId; label: string; icon: ReactNode; group: string }[] = [
   { id: "dashboard", label: t("Genel Bakış"), icon: <LayoutDashboard />, group: t("İzleme") },
   { id: "hardware", label: t("Donanım"), icon: <Cpu />, group: t("İzleme") },
   { id: "sensors", label: t("Sensörler & Fanlar"), icon: <Fan />, group: t("İzleme") },
   { id: "telemetry", label: t("Telemetri"), icon: <Activity />, group: t("İzleme") },
+  { id: "network", label: t("Ağ"), icon: <NetworkIcon />, group: t("İzleme") },
   { id: "lighting", label: t("Aydınlatma"), icon: <Lightbulb />, group: t("İzleme") },
   { id: "games", label: t("Oyunlar"), icon: <Gamepad2 />, group: t("Oyun") },
   { id: "processes", label: t("İşlemler"), icon: <ListTree />, group: t("Oyun") },
@@ -139,6 +141,7 @@ function MainApp() {
         <UpdateBanner />
         <div key={page} className="page-in flex min-h-0 flex-1 flex-col px-7 pb-6 pt-6">
           {page === "dashboard" && <Dashboard />}
+          {page === "network" && <Network />}
           {page === "hardware" && <Hardware />}
           {page === "sensors" && <Sensors />}
           {page === "telemetry" && <Telemetry />}

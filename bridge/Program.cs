@@ -27,6 +27,8 @@ namespace PcmBridge
         private static AmdPmTable _pm;
         private static IntelPowerLimits _intel;
         private static FpsTracker _fps;
+        private static NetTracker _net;
+        private static NetRules _rules;
         private static bool _elevated;
         private static int _pollCount;
         private static string _lhmError;
@@ -136,6 +138,8 @@ namespace PcmBridge
             _pm = new AmdPmTable(_elevated);
             if (!_pm.Supported) _intel = new IntelPowerLimits(_elevated);
             _fps = new FpsTracker(_elevated);
+            _net = new NetTracker(_elevated);
+            _rules = new NetRules(_elevated);
         }
 
         private static void Cleanup()
@@ -156,6 +160,8 @@ namespace PcmBridge
             try { _pm?.Close(); } catch { }
             try { _intel?.Close(); } catch { }
             try { _fps?.Dispose(); } catch { }
+            try { _net?.Dispose(); } catch { }
+            try { _rules?.RemoveAll(); } catch { }
             try { _computer?.Close(); } catch { }
         }
 
@@ -185,6 +191,13 @@ namespace PcmBridge
                     else if (_fusion != null && _fusion.Supported) _fusion.Set(v[0], v[1], v[2], v[3], p[5] == "1");
                     else if (_msi != null && _msi.Supported) _msi.Set(v[0], v[1], v[2], v[3], p[5] == "1");
                     else return Json.Error(_msi?.Message ?? "Desteklenen bir aydınlatma aygıtı bulunamadı");
+                    return Json.Ok();
+                }
+                case "netrules":
+                {
+                    // Optional base64 (UTF-8) of "q\texe\tbps" / "b\tpath" lines; none = remove all.
+                    string text = p.Length > 1 ? Encoding.UTF8.GetString(Convert.FromBase64String(p[1])) : "";
+                    _rules.Apply(NetRules.Parse(text));
                     return Json.Ok();
                 }
                 case "boost":
@@ -427,6 +440,23 @@ namespace PcmBridge
                 j.EndObject();
             }
             else j.Null("cpuLimits");
+            j.BeginArray("netApps");
+            if (_net != null)
+            {
+                foreach (NetTracker.Entry e in _net.Poll())
+                {
+                    j.BeginObject().Int("pid", e.Pid).Str("name", e.Name).Str("path", e.Path)
+                        .Num("rxBps", e.RxBps).Num("txBps", e.TxBps).Int("rxTotal", e.RxTotal).Int("txTotal", e.TxTotal)
+                        .Int("connections", e.Connections).Str("remote", e.Remote).Int("remotePort", e.RemotePort).Str("proto", e.Proto)
+                        .EndObject();
+                }
+            }
+            j.EndArray();
+            j.Bool("netAvailable", _net != null && _net.Available);
+            j.Str("netError", _net?.Error);
+            if (_rules != null)
+                j.BeginObject("netRules").Bool("busy", _rules.Busy).Int("applied", _rules.Applied).Str("error", _rules.Error).EndObject();
+            else j.Null("netRules");
             j.Bool("fpsAvailable", _fps != null && _fps.Available);
             j.Str("ecBackend", _ec != null && _ec.Detected ? "uniwill" : _clevo != null && _clevo.Detected ? "clevo" : null);
             j.Bool("ecEnabled", (_ec != null && _ec.Enabled) || (_clevo != null && _clevo.Enabled));

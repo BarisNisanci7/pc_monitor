@@ -358,6 +358,8 @@ export interface Settings {
   throttleAlert: boolean;
   /** Host the network card pings; empty = no ping. */
   pingHost: string;
+  /** Per-app upload limits and internet blocks. */
+  netRules: NetRule[];
   /** Screen colour mode through the gamma ramp. */
   displayColorMode: DisplayColorMode;
   /** Key remaps and macros. */
@@ -672,6 +674,77 @@ export interface NetSnapshot {
   pingHost: string;
   pingMs: number | null;
   pingError: string | null;
+  wifi: WifiInfo | null;
+  /** The running game's server, when the bridge sees its traffic. */
+  game: GameNet | null;
+}
+
+export interface WifiInfo {
+  adapter: string;
+  /** Null when Windows withholds it (location access off). */
+  ssid: string | null;
+  /** 0–100 */
+  signal: number | null;
+  rssiDbm: number | null;
+  channel: number | null;
+  band: string | null;
+  standard: string | null;
+  rxMbps: number | null;
+  txMbps: number | null;
+  locationBlocked: boolean;
+}
+
+export interface GameNet {
+  game: string;
+  process: string;
+  remote: string;
+  port: number;
+  proto: string;
+  rxBps: number;
+  txBps: number;
+  /** Many game servers do not answer ping. */
+  pingMs: number | null;
+}
+
+export interface NetApp {
+  pid: number;
+  name: string;
+  path: string | null;
+  rxBps: number;
+  txBps: number;
+  rxTotal: number;
+  txTotal: number;
+  connections: number;
+  remote: string | null;
+  remotePort: number;
+  proto: "tcp" | "udp" | null;
+}
+
+export interface NetRulesStatus {
+  busy: boolean;
+  applied: number;
+  error: string | null;
+}
+
+export interface NetView {
+  running: boolean;
+  elevated: boolean;
+  available: boolean;
+  error: string | null;
+  apps: NetApp[];
+  rules: NetRulesStatus | null;
+}
+
+export interface NetRule {
+  /** Executable file name ("steam.exe"). */
+  app: string;
+  /** Full path, needed to block the internet. */
+  path: string;
+  /** Upload limit in kbit/s. */
+  uploadKbps: number | null;
+  blocked: boolean;
+  /** Only while a game session runs. */
+  inGameOnly: boolean;
 }
 
 // ---------- Screen colour mode ----------

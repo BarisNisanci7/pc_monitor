@@ -24,6 +24,7 @@ export const api = {
   getBatteries: () => invoke<T.BatteryInfo[]>("get_batteries"),
   getDiskHealth: () => invoke<T.DiskHealth[]>("get_disk_health"),
   getNetwork: () => invoke<T.NetSnapshot>("get_network"),
+  getNetApps: () => invoke<T.NetView>("get_net_apps"),
   getColorMode: () => invoke<T.ColorModeStatus>("get_color_mode"),
   getFirmware: () => invoke<T.FirmwareInfo>("get_firmware"),
   openVendorPage: (url: string) => invoke<void>("open_vendor_page", { url }),

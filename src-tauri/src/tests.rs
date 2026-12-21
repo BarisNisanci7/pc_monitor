@@ -505,7 +505,7 @@ fn nvme_health_parse_and_judge() {
 fn network_reads_this_machine() {
     let first = crate::net::adapters();
     std::thread::sleep(std::time::Duration::from_millis(1100));
-    let snap = crate::net::snapshot("127.0.0.1");
+    let snap = crate::net::snapshot("127.0.0.1", None);
     println!("{}", serde_json::to_string_pretty(&snap).unwrap());
     assert!(!first.is_empty(), "at least one physical adapter");
     assert!(snap.adapters.iter().filter(|a| a.connected).all(|a| a.rx_bps.is_some()), "rates on the second reading");
@@ -620,4 +620,63 @@ fn panel_layout_defaults_and_checks() {
     let mut bad = d;
     bad.columns = 0;
     assert!(bad.validate().is_err());
+}
+
+#[test]
+fn net_rules_validate_and_lines() {
+    use crate::netrules::{lines, validate, NetRule};
+    let q = NetRule { app: "steam.exe".into(), upload_kbps: Some(2000), ..Default::default() };
+    let b = NetRule { app: "Discord.exe".into(), path: "C:\\Users\\x\\AppData\\Local\\Discord\\Discord.exe".into(), blocked: true, in_game_only: true, ..Default::default() };
+    assert!(validate(&[q.clone(), b.clone()]).is_ok());
+    // Only the always-on rule outside a game; both inside one, in a stable order.
+    assert_eq!(lines(&[q.clone(), b.clone()], false), "q\tsteam.exe\t2000000");
+    assert_eq!(lines(&[b.clone(), q.clone()], true), "b\tC:\\Users\\x\\AppData\\Local\\Discord\\Discord.exe\nq\tsteam.exe\t2000000");
+    assert_eq!(lines(&[], true), "");
+    // Refused: duplicates, bad names, our own / Windows processes, limits out of range, blocking without a path.
+    assert!(validate(&[q.clone(), NetRule { app: "STEAM.EXE".into(), ..Default::default() }]).is_err());
+    assert!(validate(&[NetRule { app: "a;b.exe".into(), ..Default::default() }]).is_err());
+    assert!(validate(&[NetRule { app: "steam".into(), ..Default::default() }]).is_err());
+    assert!(validate(&[NetRule { app: "svchost.exe".into(), upload_kbps: Some(100), ..Default::default() }]).is_err());
+    assert!(validate(&[NetRule { app: "pc-monitor.exe".into(), blocked: true, ..Default::default() }]).is_err());
+    assert!(validate(&[NetRule { upload_kbps: Some(10), ..q.clone() }]).is_err());
+    assert!(validate(&[NetRule { blocked: true, ..q.clone() }]).is_err());
+    assert!(validate(&[NetRule { path: "C:\\Windows\\System32\\x.exe".into(), app: "x.exe".into(), ..b.clone() }]).is_err());
+    assert!(validate(&[NetRule { path: "C:\\other\\name.exe".into(), ..b }]).is_err());
+}
+
+#[test]
+fn base64_matches_reference() {
+    use crate::bridge::b64;
+    assert_eq!(b64(b""), "");
+    assert_eq!(b64(b"f"), "Zg==");
+    assert_eq!(b64(b"fo"), "Zm8=");
+    assert_eq!(b64(b"foo"), "Zm9v");
+    assert_eq!(b64(b"foobar"), "Zm9vYmFy");
+    assert_eq!(b64("q\tşç.exe\t8000".as_bytes()), "cQnFn8OnLmV4ZQk4MDAw");
+}
+
+#[test]
+fn wifi_names_and_bands() {
+    use crate::net::{wifi_band, wifi_standard};
+    assert_eq!(wifi_standard(10), Some("Wi-Fi 6 (802.11ax)"));
+    assert_eq!(wifi_standard(99), None);
+    assert_eq!(wifi_band(Some(2_437_000), Some(6)), Some("2.4 GHz"));
+    assert_eq!(wifi_band(Some(5_180_000), Some(36)), Some("5 GHz"));
+    assert_eq!(wifi_band(Some(5_975_000), Some(5)), Some("6 GHz"));
+    assert_eq!(wifi_band(None, Some(11)), Some("2.4 GHz"));
+    assert_eq!(wifi_band(None, Some(149)), Some("5 GHz"));
+    assert_eq!(wifi_band(Some(0), None), None);
+}
+
+#[test]
+fn wifi_reads_this_machine() {
+    // This laptop is on Wi-Fi (Intel AX201); print what Windows hands out.
+    let w = crate::net::wifi();
+    println!("{w:#?}");
+    if let Some(w) = w {
+        assert!(!w.adapter.is_empty());
+        if !w.location_blocked {
+            assert!(w.signal.is_some());
+        }
+    }
 }

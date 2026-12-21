@@ -377,6 +377,14 @@ fn run(app: AppHandle, state: Arc<AppState>) {
         let poll = state.bridge.poll();
         let sensors: &[Sensor] = poll.as_ref().map(|p| p.sensors.as_slice()).unwrap_or(&[]);
 
+        // Per-app network rules: some only while a game runs; the bridge gets a new set when it changes.
+        if poll.is_some() {
+            let rules = state.settings.lock().unwrap().net_rules.clone();
+            if let Some(e) = crate::netrules::sync(&state.bridge, &state.data_dir, &rules, game.is_some()) {
+                eprintln!("net rules: {e}");
+            }
+        }
+
         let mut gpu_sample = gpu.sample();
         if let Some(g) = gpu_sample.as_mut() {
             fill_gpu_from_sensors(g, sensors);

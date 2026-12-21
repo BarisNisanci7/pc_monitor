@@ -14,6 +14,7 @@ mod keyhook;
 mod lightsched;
 mod logs;
 mod net;
+mod netrules;
 mod optimizer;
 mod overlay;
 mod powersource;
@@ -114,7 +115,24 @@ fn get_color_mode() -> colorramp::ColorModeStatus {
 #[tauri::command]
 async fn get_network(state: S<'_>) -> R<net::NetSnapshot> {
     let host = state.settings.lock().unwrap().ping_host.clone();
-    tauri::async_runtime::spawn_blocking(move || net::snapshot(&host)).await.map_err(|e| e.to_string())
+    let game = running_game(&state).map(|(name, pids)| (name, pids, state.bridge.net().apps));
+    tauri::async_runtime::spawn_blocking(move || net::snapshot(&host, game)).await.map_err(|e| e.to_string())
+}
+
+/// The game session's name and process ids, if one is running.
+fn running_game(state: &AppState) -> Option<(String, Vec<u32>)> {
+    let opt = state.optimizer.lock().unwrap();
+    let (id, name, _) = opt.active_game()?;
+    let pids = opt.view(true).session.filter(|s| s.game_id == id).map(|s| s.pids).unwrap_or_default();
+    Some((name, pids))
+}
+
+/// Per-app traffic from the bridge, busiest first.
+#[tauri::command]
+fn get_net_apps(state: S) -> bridge::NetView {
+    let mut v = state.bridge.net();
+    v.apps.sort_by(|a, b| (b.rx_bps + b.tx_bps).partial_cmp(&(a.rx_bps + a.tx_bps)).unwrap_or(std::cmp::Ordering::Equal).then(b.rx_total.cmp(&a.rx_total)));
+    v
 }
 
 /// Generates Windows' own battery report (powercfg) and opens it in the default browser.
@@ -342,6 +360,7 @@ fn save_settings(app: AppHandle, state: S, settings: Settings) -> R<()> {
     }
     keyhook::validate(&settings.keys)?;
     settings.panel_layout.validate()?;
+    netrules::validate(&settings.net_rules)?;
     if !i18n::valid(&settings.language) {
         return Err("Geçersiz dil".into());
     }
@@ -846,6 +865,7 @@ pub fn run() {
             get_batteries,
             get_disk_health,
             get_network,
+            get_net_apps,
             get_firmware,
             open_vendor_page,
             get_color_mode,

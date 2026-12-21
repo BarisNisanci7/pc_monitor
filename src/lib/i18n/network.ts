@@ -1,0 +1,68 @@
+// Network page (Wi-Fi, game server, per-app traffic, network rules) and its backend messages.
+const en: Record<string, string> = {
+  "Kablosuz bağlantı": "Wireless connection",
+  "Kablosuz ağa bağlı değil": "Not connected to Wi-Fi",
+  "Sinyal": "Signal",
+  "Bant / kanal": "Band / channel",
+  "kanal {n}": "channel {n}",
+  "Ağ adı": "Network name",
+  "Alma {rx} / gönderme {tx} Mbit/s": "Receive {rx} / transmit {tx} Mbit/s",
+  "Windows ağ adını ve Wi-Fi standardını yalnızca konum izni açıkken verir (Ayarlar › Gizlilik › Konum › Masaüstü uygulamalarının konumunuza erişmesine izin ver). Sinyal, bant ve kanal izin olmadan da görünür.":
+    "Windows only gives out the network name and Wi-Fi standard when location access is on (Settings › Privacy › Location › Let desktop apps access your location). Signal, band and channel show without it.",
+  "Oyun sunucusu": "Game server",
+  "Trafik": "Traffic",
+  "Bu sunucu ping isteklerine yanıt vermiyor; birçok oyun sunucusu bunu kapatır.": "This server does not answer ping; many game servers turn it off.",
+  "Oyunun bağlandığı sunucu, sensör köprüsü yönetici olarak çalışırken bir oyun oturumu sırasında burada görünür.":
+    "The server the game connects to shows up here during a game session while the sensor bridge runs as administrator.",
+  "Şu an çalışan bir oyun yok.": "No game is running right now.",
+  "Ağ kuralı — {name}": "Network rule — {name}",
+  "Yükleme hızını sınırla": "Limit upload speed",
+  "Windows QoS ilkesiyle bu uygulamanın gönderdiği veri sınırlanır. İndirme hızı Windows araçlarıyla sınırlanamaz.":
+    "A Windows QoS policy limits the data this app sends. Download speed cannot be limited with Windows' own tools.",
+  "İnternet erişimini kes": "Block internet access",
+  "Windows Güvenlik Duvarı'na bu uygulamanın giden bağlantılarını engelleyen bir kural eklenir.": "A Windows Firewall rule is added that blocks this app's outgoing connections.",
+  "Bu uygulamanın dosya yolu bilinmiyor; önce çalışırken trafik listesinden seçin.": "This app's file path is unknown; pick it from the traffic list while it runs.",
+  "Yalnızca oyun oynarken": "Only while gaming",
+  "Kural oyun modu oturumu başlayınca uygulanır, oyun kapanınca kaldırılır.": "The rule is applied when a game mode session starts and removed when the game closes.",
+  "Kuralı kaldır": "Remove rule",
+  "İnternet kapalı": "Internet blocked",
+  "oyunda": "in game",
+  "Bağlantı, uygulama başına trafik ve ağ kuralları": "Connection, per-app traffic and network rules",
+  "Uygulamalar": "Apps",
+  "Uygulama başına trafik, sensör köprüsü yönetici olarak çalışırken görünür. Köprüyü başlatın; Windows UAC onayı sorulur.":
+    "Per-app traffic shows while the sensor bridge runs as administrator. Start the bridge; Windows will ask for UAC approval.",
+  "Ağ izleme başlatılamadı.": "Network monitoring could not start.",
+  "Eşleşen uygulama yok": "No matching app",
+  "Henüz ağ trafiği görülmedi…": "No network traffic seen yet…",
+  "Uzak adres": "Remote address",
+  "Kural ekle": "Add rule",
+  "Daha az göster": "Show less",
+  "Tümünü göster ({n})": "Show all ({n})",
+  "Ağ kuralları": "Network rules",
+  "Uygulanıyor…": "Applying…",
+  "Henüz kural yok. Uygulamalar listesinde bir satırın üzerine gelip “Kural ekle”ye tıklayın.": "No rules yet. Hover over a row in the Apps list and click “Add rule”.",
+  "Kurallar, sensör köprüsü yönetici olarak çalışırken uygulanır. Köprü kapanınca kurallar Windows'tan kaldırılır.":
+    "Rules are applied while the sensor bridge runs as administrator. When the bridge stops, the rules are removed from Windows.",
+  "Kurallar Windows'un kendi araçlarıyla uygulanır (QoS ilkesi ve Güvenlik Duvarı kuralı, “PC Monitor” adıyla). Uygulama ya da köprü kapanınca hepsi kaldırılır; beklenmedik bir kapanmada bir sonraki açılışta temizlenir. Listedeki yükleme hızı uygulamanın göndermeye çalıştığı miktardır; sınır ağ kartında uygulanır.":
+    "Rules use Windows' own tools (a QoS policy and a Firewall rule, named “PC Monitor”). They are all removed when the app or the bridge closes; after an unexpected shutdown they are cleaned up on the next start. The upload speed in the list is what the app tries to send; the limit is applied at the network adapter.",
+
+  // backend (bridge and Rust)
+  "Uygulama başına ağ trafiği yönetici izni gerektirir": "Per-app network traffic needs administrator rights",
+  "Ağ izleme oturumu açılamadı: {error}": "Could not open the network monitoring session: {error}",
+  "Geçersiz uygulama adı: {name}": "Invalid app name: {name}",
+  "Geçersiz hız sınırı": "Invalid speed limit",
+  "Uygulama dosyası bulunamadı: {path}": "App file not found: {path}",
+  "Windows bileşenlerinin interneti kesilemez": "Windows components cannot have their internet blocked",
+  "Köprünün interneti kesilemez": "The bridge cannot have its internet blocked",
+  "Geçersiz kural satırı": "Invalid rule line",
+  "Ağ kuralları uygulanamadı: {error}": "Network rules could not be applied: {error}",
+  "Ağ kuralları için köprünün yönetici olarak çalışması gerekir": "Network rules need the bridge to run as administrator",
+  "PowerShell yanıt vermedi": "PowerShell did not respond",
+  "En fazla {n} ağ kuralı olabilir": "There can be at most {n} network rules",
+  "{app} için ağ kuralı konamaz": "A network rule cannot be set for {app}",
+  "{app} için zaten bir kural var": "{app} already has a rule",
+  "Yükleme sınırı {min} ile {max} kbit/s arasında olmalı": "The upload limit must be between {min} and {max} kbit/s",
+  "{app}: interneti kesmek için uygulamanın tam yolu gerekir": "{app}: blocking the internet needs the app's full path",
+  "Geçersiz dosya yolu": "Invalid file path",
+};
+export default en;

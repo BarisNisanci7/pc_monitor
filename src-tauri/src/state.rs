@@ -44,6 +44,8 @@ pub struct Settings {
     pub throttle_alert: bool,
     /// Host the network card pings (empty = no ping).
     pub ping_host: String,
+    /// Per-app upload limits and internet blocks.
+    pub net_rules: Vec<crate::netrules::NetRule>,
     /// Screen colour mode through the gamma ramp: standard | reading | warm | night.
     pub display_color_mode: String,
     /// Key remaps and macros.
@@ -223,6 +225,7 @@ impl Default for Settings {
             sensor_log: false,
             throttle_alert: true,
             ping_host: "1.1.1.1".into(),
+            net_rules: Vec::new(),
             display_color_mode: "standard".into(),
             keys: Default::default(),
             panel_layout: Default::default(),

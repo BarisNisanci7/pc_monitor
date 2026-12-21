@@ -1,0 +1,338 @@
+import { useMemo, useState } from "react";
+import { Ban, Gamepad2, Gauge, Play, Search, Trash2, Wifi } from "lucide-react";
+import { api } from "../lib/api";
+import { call, usePoll, useSettings } from "../lib/store";
+import { DASH } from "../lib/format";
+import { t, tb } from "../lib/i18n";
+import type { BridgeState, NetApp, NetRule, NetSnapshot, NetView } from "../lib/types";
+import { NetworkCard, fmtRate } from "../components/NetworkCard";
+import { Badge, Btn, Card, Empty, Field, Input, Modal, Notice, PageHeader, Stat, Toggle, cx } from "../components/ui";
+
+const fmtBytes = (b: number) => (b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : (b / 1e3).toFixed(0) + " KB");
+const fmtKbps = (k: number) => (k >= 1000 ? `${+(k / 1000).toFixed(1)} Mbit/s` : `${k} kbit/s`);
+const PROTECTED = ["pc-monitor.exe", "pcmbridge.exe", "svchost.exe", "lsass.exe", "services.exe", "wininit.exe", "csrss.exe"];
+const ruleable = (name: string) => name.toLowerCase().endsWith(".exe") && !PROTECTED.includes(name.toLowerCase());
+const PRESETS = [512, 1000, 2000, 5000, 10000, 20000];
+
+function signalColor(pct: number | null): string {
+  if (pct == null) return "var(--color-faint)";
+  if (pct < 40) return "var(--color-hot)";
+  if (pct < 65) return "var(--color-warn)";
+  return "var(--color-ok)";
+}
+
+function WifiCard({ snap }: { snap: NetSnapshot | null }) {
+  const w = snap?.wifi;
+  return (
+    <Card title={t("Kablosuz bağlantı")} icon={<Wifi />} bodyClass="flex flex-col gap-3">
+      {!w ? (
+        <Empty>{snap ? t("Kablosuz ağa bağlı değil") : t("Okunuyor…")}</Empty>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <Stat label={t("Sinyal")} value={w.signal ?? DASH} unit={w.signal != null ? "%" : undefined} color={signalColor(w.signal)} />
+            <Stat label="RSSI" value={w.rssiDbm ?? DASH} unit={w.rssiDbm != null ? "dBm" : undefined} />
+            <Stat label={t("Bant / kanal")} value={w.band ?? DASH} unit={w.channel != null ? t("kanal {n}", { n: w.channel }) : undefined} />
+            <Stat label={t("Ağ adı")} value={w.ssid ?? DASH} />
+          </div>
+          <div className="num flex flex-wrap gap-x-4 gap-y-1 text-xs text-dim">
+            <span className="truncate">{w.adapter}</span>
+            {w.standard && <span>{w.standard}</span>}
+            {w.rxMbps != null && <span>{t("Alma {rx} / gönderme {tx} Mbit/s", { rx: Math.round(w.rxMbps), tx: Math.round(w.txMbps ?? 0) })}</span>}
+          </div>
+          {w.locationBlocked && (
+            <p className="text-[11px] leading-snug text-faint">
+              {t("Windows ağ adını ve Wi-Fi standardını yalnızca konum izni açıkken verir (Ayarlar › Gizlilik › Konum › Masaüstü uygulamalarının konumunuza erişmesine izin ver). Sinyal, bant ve kanal izin olmadan da görünür.")}
+            </p>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+function GameServerCard({ snap, view }: { snap: NetSnapshot | null; view: NetView | null }) {
+  const g = snap?.game;
+  return (
+    <Card title={t("Oyun sunucusu")} icon={<Gamepad2 />} bodyClass="flex flex-col gap-3">
+      {g ? (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <Stat label={t("Ping")} value={g.pingMs ?? DASH} unit={g.pingMs != null ? "ms" : undefined} color={g.pingMs == null ? undefined : g.pingMs >= 100 ? "var(--color-hot)" : g.pingMs >= 50 ? "var(--color-warn)" : "var(--color-ok)"} />
+            <Stat label={t("Trafik")} value={`↓${fmtRate(g.rxBps)}`} unit={`↑${fmtRate(g.txBps)}`} />
+          </div>
+          <div className="num text-xs text-dim">
+            {g.game} · {g.process} · {g.proto.toUpperCase()} {g.remote}:{g.port}
+          </div>
+          {g.pingMs == null && <p className="text-[11px] leading-snug text-faint">{t("Bu sunucu ping isteklerine yanıt vermiyor; birçok oyun sunucusu bunu kapatır.")}</p>}
+        </>
+      ) : (
+        <Empty>
+          {!view?.running || !view.available
+            ? t("Oyunun bağlandığı sunucu, sensör köprüsü yönetici olarak çalışırken bir oyun oturumu sırasında burada görünür.")
+            : t("Şu an çalışan bir oyun yok.")}
+        </Empty>
+      )}
+    </Card>
+  );
+}
+
+function RuleModal({ app, path, rule, onClose }: { app: string; path: string; rule: NetRule | undefined; onClose: () => void }) {
+  const [settings, update] = useSettings();
+  const [limit, setLimit] = useState(rule?.uploadKbps != null);
+  const [kbps, setKbps] = useState(rule?.uploadKbps ?? 2000);
+  const [blocked, setBlocked] = useState(rule?.blocked ?? false);
+  const [inGame, setInGame] = useState(rule?.inGameOnly ?? false);
+  const fullPath = rule?.path || path;
+  if (!settings) return null;
+
+  const others = settings.netRules.filter((r) => r.app.toLowerCase() !== app.toLowerCase());
+  const save = () => {
+    const next: NetRule = { app, path: fullPath, uploadKbps: limit ? Math.round(kbps) : null, blocked: blocked && !!fullPath, inGameOnly: inGame };
+    update({ netRules: next.uploadKbps == null && !next.blocked ? others : [...others, next] });
+    onClose();
+  };
+
+  return (
+    <Modal title={t("Ağ kuralı — {name}", { name: app })} onClose={onClose}>
+      <Toggle
+        checked={limit}
+        onChange={setLimit}
+        label={t("Yükleme hızını sınırla")}
+        hint={t("Windows QoS ilkesiyle bu uygulamanın gönderdiği veri sınırlanır. İndirme hızı Windows araçlarıyla sınırlanamaz.")}
+      />
+      {limit && (
+        <div className="mb-2 ml-12 flex flex-wrap items-center gap-2">
+          {PRESETS.map((p) => (
+            <Btn key={p} small variant={kbps === p ? "primary" : "default"} onClick={() => setKbps(p)}>
+              {fmtKbps(p)}
+            </Btn>
+          ))}
+          <Input
+            type="number"
+            className="h-7 w-24 text-xs"
+            min={64}
+            max={1000000}
+            value={kbps}
+            onChange={(e) => setKbps(Math.max(64, Math.min(1000000, Number(e.target.value) || 64)))}
+          />
+          <span className="text-xs text-faint">kbit/s</span>
+        </div>
+      )}
+      <Toggle
+        checked={blocked && !!fullPath}
+        onChange={setBlocked}
+        disabled={!fullPath}
+        label={t("İnternet erişimini kes")}
+        hint={fullPath ? t("Windows Güvenlik Duvarı'na bu uygulamanın giden bağlantılarını engelleyen bir kural eklenir.") : t("Bu uygulamanın dosya yolu bilinmiyor; önce çalışırken trafik listesinden seçin.")}
+      />
+      <Toggle checked={inGame} onChange={setInGame} label={t("Yalnızca oyun oynarken")} hint={t("Kural oyun modu oturumu başlayınca uygulanır, oyun kapanınca kaldırılır.")} />
+      {fullPath && <div className="mt-1 truncate text-[11px] text-faint" title={fullPath}>{fullPath}</div>}
+      <div className="mt-4 flex justify-end gap-2">
+        {rule && (
+          <Btn
+            variant="danger"
+            className="mr-auto"
+            onClick={() => {
+              update({ netRules: others });
+              onClose();
+            }}
+          >
+            <Trash2 /> {t("Kuralı kaldır")}
+          </Btn>
+        )}
+        <Btn variant="ghost" onClick={onClose}>
+          {t("Vazgeç")}
+        </Btn>
+        <Btn variant="primary" onClick={save}>
+          {t("Kaydet")}
+        </Btn>
+      </div>
+    </Modal>
+  );
+}
+
+function RuleBadges({ rule }: { rule: NetRule | undefined }) {
+  if (!rule) return null;
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      {rule.uploadKbps != null && <Badge tone="warn">↑ {fmtKbps(rule.uploadKbps)}</Badge>}
+      {rule.blocked && <Badge tone="hot">{t("İnternet kapalı")}</Badge>}
+      {rule.inGameOnly && <Badge>{t("oyunda")}</Badge>}
+    </span>
+  );
+}
+
+export default function Network() {
+  const [settings] = useSettings();
+  const { data: bridge, refresh } = usePoll<BridgeState>(() => api.bridgeStatus(), 3000);
+  const snap = usePoll<NetSnapshot>(() => api.getNetwork(), 2000);
+  const view = usePoll<NetView>(() => api.getNetApps(), 1000);
+  const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState<{ app: string; path: string } | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const rules = settings?.netRules ?? [];
+  const ruleFor = (name: string) => rules.find((r) => r.app.toLowerCase() === name.toLowerCase());
+
+  // One row per program: a browser's many processes add up.
+  const apps = useMemo(() => {
+    const by = new Map<string, NetApp & { pids: number }>();
+    for (const a of view.data?.apps ?? []) {
+      const k = a.name.toLowerCase();
+      const cur = by.get(k);
+      if (!cur) by.set(k, { ...a, pids: 1 });
+      else {
+        const busier = a.rxBps + a.txBps > cur.rxBps + cur.txBps;
+        by.set(k, {
+          ...cur,
+          path: cur.path ?? a.path,
+          rxBps: cur.rxBps + a.rxBps,
+          txBps: cur.txBps + a.txBps,
+          rxTotal: cur.rxTotal + a.rxTotal,
+          txTotal: cur.txTotal + a.txTotal,
+          connections: cur.connections + a.connections,
+          remote: busier ? a.remote : cur.remote,
+          remotePort: busier ? a.remotePort : cur.remotePort,
+          proto: busier ? a.proto : cur.proto,
+          pids: cur.pids + 1,
+        });
+      }
+    }
+    const q = query.trim().toLowerCase();
+    return [...by.values()].filter((a) => !q || a.name.toLowerCase().includes(q) || (a.remote ?? "").includes(q));
+  }, [view.data, query]);
+  const shown = showAll ? apps : apps.slice(0, 15);
+  const running = bridge?.status === "running";
+  const status = view.data?.rules;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <PageHeader
+        title={t("Ağ")}
+        sub={t("Bağlantı, uygulama başına trafik ve ağ kuralları")}
+        right={
+          !running && (
+            <Btn variant="primary" disabled={bridge?.status === "starting"} onClick={() => void call(api.bridgeStart(settings?.bridgeElevated ?? true)).then(refresh)}>
+              <Play /> {bridge?.status === "starting" ? t("Başlatılıyor…") : t("Sensör köprüsünü başlat")}
+            </Btn>
+          )
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto pr-1 [&>*]:shrink-0">
+        <div className="grid grid-cols-12 gap-4">
+          <NetworkCard className="col-span-12 xl:col-span-7" />
+          <div className="col-span-12 flex flex-col gap-4 xl:col-span-5">
+            <WifiCard snap={snap.data} />
+            <GameServerCard snap={snap.data} view={view.data} />
+          </div>
+        </div>
+
+        <Card
+          title={t("Uygulamalar")}
+          icon={<Gauge />}
+          bodyClass="flex flex-col p-0"
+          right={
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
+              <Input className="h-7 w-48 pl-7 text-xs" placeholder={t("Ara…")} value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+          }
+        >
+          {!view.data?.running ? (
+            <Empty>{t("Uygulama başına trafik, sensör köprüsü yönetici olarak çalışırken görünür. Köprüyü başlatın; Windows UAC onayı sorulur.")}</Empty>
+          ) : !view.data.available ? (
+            <Empty>{view.data.error ? tb(view.data.error) : t("Ağ izleme başlatılamadı.")}</Empty>
+          ) : !apps.length ? (
+            <Empty>{query ? t("Eşleşen uygulama yok") : t("Henüz ağ trafiği görülmedi…")}</Empty>
+          ) : (
+            <>
+              <table className="w-full table-fixed text-[13px]">
+                <thead>
+                  <tr className="border-b border-line text-left text-[11px] text-faint">
+                    <th className="px-4 py-2 font-medium">{t("Uygulama")}</th>
+                    <th className="w-[13%] px-2 py-2 text-right font-medium">{t("İndirme")}</th>
+                    <th className="w-[13%] px-2 py-2 text-right font-medium">{t("Yükleme")}</th>
+                    <th className="hidden w-[17%] px-2 py-2 text-right font-medium lg:table-cell">{t("Toplam")}</th>
+                    <th className="hidden w-[20%] px-2 py-2 font-medium md:table-cell">{t("Uzak adres")}</th>
+                    <th className="w-28 px-4 py-2" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((a) => {
+                    const rule = ruleFor(a.name);
+                    return (
+                      <tr key={a.name} className="group border-b border-line/50 last:border-0 hover:bg-panel2/50">
+                        <td className="px-4 py-1.5">
+                          <div className="flex items-center gap-2">
+                            <span className="min-w-0 truncate font-medium" title={a.path ?? a.name}>
+                              {a.name}
+                            </span>
+                            {a.pids > 1 && <span className="shrink-0 text-[11px] text-faint">×{a.pids}</span>}
+                            <RuleBadges rule={rule} />
+                          </div>
+                        </td>
+                        <td className={cx("num px-2 py-1.5 text-right", a.rxBps > 0 ? "text-accent" : "text-faint")}>{fmtRate(a.rxBps)}</td>
+                        <td className="num px-2 py-1.5 text-right" style={{ color: a.txBps > 0 ? "var(--color-violet)" : "var(--color-faint)" }}>
+                          {fmtRate(a.txBps)}
+                        </td>
+                        <td className="num hidden px-2 py-1.5 text-right text-dim lg:table-cell">
+                          ↓{fmtBytes(a.rxTotal)} ↑{fmtBytes(a.txTotal)}
+                        </td>
+                        <td className="num hidden truncate px-2 py-1.5 text-xs text-dim md:table-cell">
+                          {a.remote ? `${a.proto?.toUpperCase() ?? ""} ${a.remote}:${a.remotePort}` : DASH}
+                        </td>
+                        <td className="px-4 py-1.5 text-right">
+                          {ruleable(a.name) && (
+                            <Btn small variant={rule ? "default" : "ghost"} className={rule ? undefined : "opacity-0 group-hover:opacity-100"} onClick={() => setEditing({ app: a.name, path: a.path ?? "" })}>
+                              {rule ? t("Düzenle") : t("Kural ekle")}
+                            </Btn>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {apps.length > 15 && (
+                <button className="cursor-pointer border-t border-line/60 py-2 text-xs text-dim hover:text-text" onClick={() => setShowAll(!showAll)}>
+                  {showAll ? t("Daha az göster") : t("Tümünü göster ({n})", { n: apps.length })}
+                </button>
+              )}
+            </>
+          )}
+        </Card>
+
+        <Card
+          title={t("Ağ kuralları")}
+          icon={<Ban />}
+          bodyClass="flex flex-col gap-3"
+          right={status?.busy ? <Badge tone="warn">{t("Uygulanıyor…")}</Badge> : rules.length > 0 && view.data?.running && view.data.elevated ? <Badge tone="ok">{t("Etkin")}</Badge> : null}
+        >
+          {rules.length === 0 ? (
+            <Empty>{t("Henüz kural yok. Uygulamalar listesinde bir satırın üzerine gelip “Kural ekle”ye tıklayın.")}</Empty>
+          ) : (
+            <div className="flex flex-col divide-y divide-line/60">
+              {rules.map((r) => (
+                <div key={r.app} className="flex flex-wrap items-center gap-2 py-2 text-[13px]">
+                  <span className="font-medium">{r.app}</span>
+                  <RuleBadges rule={r} />
+                  <Btn small className="ml-auto" onClick={() => setEditing({ app: r.app, path: r.path })}>
+                    {t("Düzenle")}
+                  </Btn>
+                </div>
+              ))}
+            </div>
+          )}
+          {status?.error && <Notice tone="hot">{tb(status.error)}</Notice>}
+          {rules.length > 0 && (!view.data?.running || !view.data.elevated) && (
+            <Notice>{t("Kurallar, sensör köprüsü yönetici olarak çalışırken uygulanır. Köprü kapanınca kurallar Windows'tan kaldırılır.")}</Notice>
+          )}
+          <p className="text-[11px] leading-snug text-faint">
+            {t("Kurallar Windows'un kendi araçlarıyla uygulanır (QoS ilkesi ve Güvenlik Duvarı kuralı, “PC Monitor” adıyla). Uygulama ya da köprü kapanınca hepsi kaldırılır; beklenmedik bir kapanmada bir sonraki açılışta temizlenir. Listedeki yükleme hızı uygulamanın göndermeye çalıştığı miktardır; sınır ağ kartında uygulanır.")}
+          </p>
+        </Card>
+      </div>
+      {editing && <RuleModal app={editing.app} path={editing.path} rule={ruleFor(editing.app)} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}
