@@ -827,3 +827,10 @@ export interface PanelLayout {
   columns: number;
   widgets: PanelWidget[];
 }
+
+/** A state file that could not be read at startup (moved aside, restored from its backup if possible). */
+export interface LoadProblem {
+  file: string;
+  restored: boolean;
+  savedAs: string | null;
+}

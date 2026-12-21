@@ -166,6 +166,13 @@ const en: Record<string, string> = {
   "Disk Sağlığı": "Disk Health",
   "Fiziksel disk bulunamadı": "No physical disks found",
   "“Kalan ömür”, üreticinin öngördüğü toplam yazma miktarına göre hesaplanır; sıfıra inince disk hemen bozulmaz ama yedek almak iyi olur.": "“Remaining life” is calculated from the total write endurance the manufacturer specifies. The drive won't fail the moment it hits zero, but it's a good time to back up.",
+  // unreadable settings file at startup
+  "Fan eğrileri": "Fan curves",
+  "Elle eklenen oyunlar": "Manually added games",
+  "{what}: dosya bozulmuş.": "{what}: the file was damaged.",
+  "Son yedek geri yüklendi.": "The last backup was restored.",
+  "Sağlam yedek yok, varsayılanlarla açıldı.": "There was no good backup, so the defaults are in use.",
+  "Bozuk dosya saklandı: {path}": "The damaged file was kept: {path}",
 };
 
 export default en;

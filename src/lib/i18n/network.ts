@@ -20,7 +20,7 @@ const en: Record<string, string> = {
   "Windows QoS ilkesiyle bu uygulamanın gönderdiği veri sınırlanır. İndirme hızı Windows araçlarıyla sınırlanamaz.":
     "A Windows QoS policy limits the data this app sends. Download speed cannot be limited with Windows' own tools.",
   "İnternet erişimini kes": "Block internet access",
-  "Windows Güvenlik Duvarı'na bu uygulamanın giden bağlantılarını engelleyen bir kural eklenir.": "A Windows Firewall rule is added that blocks this app's outgoing connections.",
+  "Bu uygulamanın giden bağlantıları Windows'un ağ filtresiyle engellenir. Filtre geçicidir, köprü kapanınca kalkar.": "Windows' network filter blocks this app's outgoing connections. The filter is temporary and goes when the bridge stops.",
   "Bu uygulamanın dosya yolu bilinmiyor; önce çalışırken trafik listesinden seçin.": "This app's file path is unknown; pick it from the traffic list while it runs.",
   "Yalnızca oyun oynarken": "Only while gaming",
   "Kural oyun modu oturumu başlayınca uygulanır, oyun kapanınca kaldırılır.": "The rule is applied when a game mode session starts and removed when the game closes.",
@@ -43,8 +43,8 @@ const en: Record<string, string> = {
   "Henüz kural yok. Uygulamalar listesinde bir satırın üzerine gelip “Kural ekle”ye tıklayın.": "No rules yet. Hover over a row in the Apps list and click “Add rule”.",
   "Kurallar, sensör köprüsü yönetici olarak çalışırken uygulanır. Köprü kapanınca kurallar Windows'tan kaldırılır.":
     "Rules are applied while the sensor bridge runs as administrator. When the bridge stops, the rules are removed from Windows.",
-  "Kurallar Windows'un kendi araçlarıyla uygulanır (QoS ilkesi ve Güvenlik Duvarı kuralı, “PC Monitor” adıyla). Uygulama ya da köprü kapanınca hepsi kaldırılır; beklenmedik bir kapanmada bir sonraki açılışta temizlenir. Listedeki yükleme hızı uygulamanın göndermeye çalıştığı miktardır; sınır ağ kartında uygulanır.":
-    "Rules use Windows' own tools (a QoS policy and a Firewall rule, named “PC Monitor”). They are all removed when the app or the bridge closes; after an unexpected shutdown they are cleaned up on the next start. The upload speed in the list is what the app tries to send; the limit is applied at the network adapter.",
+  "Kurallar geçicidir ve Windows'un kendi araçlarıyla uygulanır; uygulama ya da köprü kapanınca kaldırılır. Köprü beklenmedik şekilde kapanırsa internet kesme o anda kalkar; yükleme sınırı ise köprü yeniden açılınca ya da bilgisayar yeniden başlayınca kalkar. Listedeki yükleme hızı uygulamanın göndermeye çalıştığı miktardır; sınır ağ kartında uygulanır.":
+    "Rules are temporary and use Windows' own tools; they are removed when the app or the bridge closes. If the bridge stops unexpectedly, blocked apps get their internet back at once; an upload limit goes when the bridge starts again or the PC restarts. The upload speed in the list is what the app tries to send; the limit is applied at the network adapter.",
 
   // backend (bridge and Rust)
   "Uygulama başına ağ trafiği yönetici izni gerektirir": "Per-app network traffic needs administrator rights",
@@ -55,6 +55,7 @@ const en: Record<string, string> = {
   "Windows bileşenlerinin interneti kesilemez": "Windows components cannot have their internet blocked",
   "Köprünün interneti kesilemez": "The bridge cannot have its internet blocked",
   "Geçersiz kural satırı": "Invalid rule line",
+  "İnternet kesilemedi: {error}": "Internet access could not be blocked: {error}",
   "Ağ kuralları uygulanamadı: {error}": "Network rules could not be applied: {error}",
   "Ağ kuralları için köprünün yönetici olarak çalışması gerekir": "Network rules need the bridge to run as administrator",
   "PowerShell yanıt vermedi": "PowerShell did not respond",

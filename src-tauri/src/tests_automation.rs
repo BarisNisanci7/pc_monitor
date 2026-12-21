@@ -67,6 +67,7 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
         benchmark: Mutex::new(None),
         procs: Mutex::new(vec![]),
         overlay_size: Mutex::new((320.0, 200.0)),
+        load_problems: Default::default(),
     };
     state.bridge.start(Some(cmd), false, false).unwrap();
     let deadline = Instant::now() + Duration::from_secs(30);

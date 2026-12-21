@@ -124,7 +124,7 @@ function RuleModal({ app, path, rule, onClose }: { app: string; path: string; ru
         onChange={setBlocked}
         disabled={!fullPath}
         label={t("İnternet erişimini kes")}
-        hint={fullPath ? t("Windows Güvenlik Duvarı'na bu uygulamanın giden bağlantılarını engelleyen bir kural eklenir.") : t("Bu uygulamanın dosya yolu bilinmiyor; önce çalışırken trafik listesinden seçin.")}
+        hint={fullPath ? t("Bu uygulamanın giden bağlantıları Windows'un ağ filtresiyle engellenir. Filtre geçicidir, köprü kapanınca kalkar.") : t("Bu uygulamanın dosya yolu bilinmiyor; önce çalışırken trafik listesinden seçin.")}
       />
       <Toggle checked={inGame} onChange={setInGame} label={t("Yalnızca oyun oynarken")} hint={t("Kural oyun modu oturumu başlayınca uygulanır, oyun kapanınca kaldırılır.")} />
       {fullPath && <div className="mt-1 truncate text-[11px] text-faint" title={fullPath}>{fullPath}</div>}
@@ -328,7 +328,7 @@ export default function Network() {
             <Notice>{t("Kurallar, sensör köprüsü yönetici olarak çalışırken uygulanır. Köprü kapanınca kurallar Windows'tan kaldırılır.")}</Notice>
           )}
           <p className="text-[11px] leading-snug text-faint">
-            {t("Kurallar Windows'un kendi araçlarıyla uygulanır (QoS ilkesi ve Güvenlik Duvarı kuralı, “PC Monitor” adıyla). Uygulama ya da köprü kapanınca hepsi kaldırılır; beklenmedik bir kapanmada bir sonraki açılışta temizlenir. Listedeki yükleme hızı uygulamanın göndermeye çalıştığı miktardır; sınır ağ kartında uygulanır.")}
+            {t("Kurallar geçicidir ve Windows'un kendi araçlarıyla uygulanır; uygulama ya da köprü kapanınca kaldırılır. Köprü beklenmedik şekilde kapanırsa internet kesme o anda kalkar; yükleme sınırı ise köprü yeniden açılınca ya da bilgisayar yeniden başlayınca kalkar. Listedeki yükleme hızı uygulamanın göndermeye çalıştığı miktardır; sınır ağ kartında uygulanır.")}
           </p>
         </Card>
       </div>

@@ -24,7 +24,7 @@ Risk sınıfları:
 - **Oyun:** Kütüphane tarama (Steam/Epic/GOG/Xbox), oyun açılınca güç planı / öncelik / çekirdek benzeşimi, işlemler, mod profilleri, benchmark (JSON/CSV), oyun içi gösterge (OSD).
 - **Pil (dizüstü):** Şarj, sağlık, kapasite, döngü sayısı, anlık şarj / deşarj gücü, kalan süre, Windows pil raporu. Prize takılınca / çekilince güç planı ve ekran yenileme hızı değişimi.
 - **Disk / sürücüler:** NVMe sağlığı, BIOS ve sürücü sürümleri.
-- **Ağ:** Bağdaştırıcı hızları ve ping, Wi-Fi sinyali / bant / kanal, uygulama başına indirme / yükleme (köprüyle), oyun sunucusu pingi, uygulama başına yükleme sınırı ve internet kesme (Windows QoS / Güvenlik Duvarı).
+- **Ağ:** Bağdaştırıcı hızları ve ping, Wi-Fi sinyali / bant / kanal, uygulama başına indirme / yükleme (köprüyle), oyun sunucusu pingi, uygulama başına yükleme sınırı ve internet kesme (Windows QoS / ağ filtresi; ikisi de geçici).
 - **Ekran:** Renk modları (okuma / sıcak / gece).
 - **Klavye:** Makrolar, tuş atama, oyunda Windows tuşu kilidi.
 - **Sistem:** Tepside çalışma, Windows ile başlama, sıcaklık uyarıları, güncelleme bildirimi; kurulumda .NET ve PawnIO denetimi.
@@ -92,7 +92,7 @@ Kaynak: MSI Center / Afterburner, ASUS Armoury Crate, Gigabyte Control Center, L
 17. Dizüstü güç modunu değiştirme (cihazın izin verdiği aralıkta).
 18. Klavye ışığı zaman aşımı, Fn kilidi.
 19. Telefondan izleme (yalnızca yerel ağ, şifreli bağlantı).
-19a. ~~Uygulama başına yükleme hızı sınırı~~ — yapıldı: Ağ sayfasında uygulama başına yükleme sınırı (QoS ilkesi) ve internet kesme (Güvenlik Duvarı kuralı), istenirse yalnızca oyunda; köprü kapanınca kaldırılır. İndirme hızı Windows araçlarıyla sınırlanamaz (sürücü gerekir).
+19a. ~~Uygulama başına yükleme hızı sınırı~~ — yapıldı: Ağ sayfasında uygulama başına yükleme sınırı (QoS ilkesi) ve internet kesme (WFP ağ filtresi), istenirse yalnızca oyunda; köprü kapanınca kaldırılır. Köprü çökerse filtreyi Windows siler, sınır en geç yeniden başlatmada kalkar. İndirme hızı Windows araçlarıyla sınırlanamaz (sürücü gerekir).
 
 ### Aşama D — riskli, ertelendi
 20. RAM RGB (SMBus).

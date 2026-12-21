@@ -9,11 +9,11 @@ using System.Threading;
 namespace PcmBridge
 {
     /// <summary>
-    /// Per-app network rules made with Windows' own tools: an upload limit is a QoS policy
-    /// (New-NetQosPolicy -ThrottleRateActionBitsPerSecond, outbound only) and "no internet" is an
-    /// outbound firewall rule. Every object carries the "PC Monitor" name / group so it can be
-    /// found again; each apply removes all of them first and adds the wanted set, and the bridge
-    /// removes them all when it exits (leftovers from a crash go on the next apply).
+    /// Per-app network rules made with Windows' own tools. Both kinds are temporary by design:
+    ///  - upload limit: a QoS policy in the ActiveStore (outbound only), which a restart clears;
+    ///  - no internet: NetBlock's filters, which Windows deletes when this process ends.
+    /// The bridge also removes everything when it exits. A limit left by a killed bridge goes on the
+    /// next apply (the app's journal asks for it) or at the next restart of the PC.
     /// PowerShell takes a second or two, so applying runs on its own thread.
     /// </summary>
     internal sealed class NetRules
@@ -34,6 +34,8 @@ namespace PcmBridge
         private readonly bool _elevated;
         private List<Rule> _pending;
         private bool _running;
+        private NetBlock _block; // only touched by the worker, and by RemoveAll at exit
+        private bool _exiting;
 
         public bool Busy { get { lock (_lock) return _running || _pending != null; } }
         public int Applied { get; private set; }
@@ -78,22 +80,20 @@ namespace PcmBridge
 
         private static string Q(string s) => "'" + s.Replace("'", "''") + "'";
 
-        /// <summary>The PowerShell that removes ours and adds the given rules (pure; unit-checked by hand).</summary>
+        /// <summary>The PowerShell that removes ours and adds the given upload limits (pure; unit-checked by hand).</summary>
         public static string Script(List<Rule> rules)
         {
             var sb = new StringBuilder();
             sb.AppendLine("[Console]::OutputEncoding = [Text.Encoding]::UTF8; $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'");
+            // The stored policies and firewall rules were made by the first version of this feature.
             sb.AppendLine("try { Get-NetQosPolicy -ErrorAction SilentlyContinue | Where-Object { $_.Name -like " + Q(QosPrefix + "*") + " } | Remove-NetQosPolicy -Confirm:$false } catch { Write-Output ('ERR ' + $_.Exception.Message) }");
+            sb.AppendLine("try { Get-NetQosPolicy -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Where-Object { $_.Name -like " + Q(QosPrefix + "*") + " } | Remove-NetQosPolicy -PolicyStore ActiveStore -Confirm:$false } catch { Write-Output ('ERR ' + $_.Exception.Message) }");
             sb.AppendLine("try { Get-NetFirewallRule -Group " + Q(FirewallGroup) + " -ErrorAction SilentlyContinue | Remove-NetFirewallRule } catch { Write-Output ('ERR ' + $_.Exception.Message) }");
             foreach (Rule r in rules)
             {
-                if (r.Kind == "q")
-                    sb.AppendLine("try { New-NetQosPolicy -Name " + Q(QosPrefix + r.App) + " -AppPathNameMatchCondition " + Q(r.App)
-                        + " -ThrottleRateActionBitsPerSecond " + r.Bps + " -Confirm:$false | Out-Null; Write-Output 'OK' } catch { Write-Output ('ERR ' + " + Q(r.App + ": ") + " + $_.Exception.Message) }");
-                else
-                    sb.AppendLine("try { New-NetFirewallRule -DisplayName " + Q(FirewallGroup + ": " + System.IO.Path.GetFileName(r.Path)) + " -Group " + Q(FirewallGroup)
-                        + " -Direction Outbound -Action Block -Profile Any -Program " + Q(r.Path) + " | Out-Null; Write-Output 'OK' } catch { Write-Output ('ERR ' + "
-                        + Q(System.IO.Path.GetFileName(r.Path) + ": ") + " + $_.Exception.Message) }");
+                if (r.Kind != "q") continue;
+                sb.AppendLine("try { New-NetQosPolicy -Name " + Q(QosPrefix + r.App) + " -PolicyStore ActiveStore -AppPathNameMatchCondition " + Q(r.App)
+                    + " -ThrottleRateActionBitsPerSecond " + r.Bps + " -Confirm:$false | Out-Null; Write-Output 'OK' } catch { Write-Output ('ERR ' + " + Q(r.App + ": ") + " + $_.Exception.Message) }");
             }
             return sb.ToString();
         }
@@ -134,30 +134,65 @@ namespace PcmBridge
         private void Run(List<Rule> rules, int timeoutMs)
         {
             Touched = true;
+            int ok = 0;
+            var errors = new List<string>();
+            try
+            {
+                ok += SetBlocked(rules);
+            }
+            catch (Exception ex)
+            {
+                errors.Add("İnternet kesilemedi: " + ex.Message);
+            }
             try
             {
                 string output = PowerShell(Script(rules), timeoutMs);
-                int ok = 0;
-                var errors = new List<string>();
                 foreach (string line in output.Split('\n'))
                 {
                     string l = line.Trim();
                     if (l == "OK") ok++;
                     else if (l.StartsWith("ERR ")) errors.Add(l.Substring(4));
                 }
-                Applied = ok;
-                Error = errors.Count > 0 ? string.Join("; ", errors) : null;
             }
             catch (Exception ex)
             {
-                Error = "Ağ kuralları uygulanamadı: " + ex.Message;
+                errors.Add("Ağ kuralları uygulanamadı: " + ex.Message);
             }
+            Applied = ok;
+            Error = errors.Count > 0 ? string.Join("; ", errors) : null;
+        }
+
+        /// <summary>Swaps the block filters: the new session opens before the old one closes.</summary>
+        private int SetBlocked(List<Rule> rules)
+        {
+            var paths = new List<string>();
+            foreach (Rule r in rules) if (r.Kind == "b") paths.Add(r.Path);
+            NetBlock next = paths.Count > 0 ? new NetBlock(paths) : null;
+            NetBlock old;
+            lock (_lock)
+            {
+                if (_exiting)
+                {
+                    next?.Dispose();
+                    return 0;
+                }
+                old = _block;
+                _block = next;
+            }
+            old?.Dispose();
+            return paths.Count;
         }
 
         /// <summary>Removes every rule we made; waits (bridge exit).</summary>
         public void RemoveAll()
         {
             if (!_elevated || !Touched) return;
+            lock (_lock)
+            {
+                _exiting = true;
+                _block?.Dispose();
+                _block = null;
+            }
             try { PowerShell(Script(new List<Rule>()), 15000); } catch { }
         }
 

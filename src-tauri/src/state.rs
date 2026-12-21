@@ -4,7 +4,7 @@ use crate::games::Game;
 use crate::hardware::HardwareProfile;
 use crate::optimizer::Optimizer;
 use crate::telemetry::{FanSmoother, TelemetrySample};
-use crate::util::{load_json, save_json};
+use crate::util::{load_json, save_json_backed, LoadProblem};
 use crate::winproc;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -300,6 +300,8 @@ pub struct AppState {
     pub procs: Mutex<Vec<ProcSnap>>,
     /// Content size last reported by the OSD page (CSS px).
     pub overlay_size: Mutex<(f64, f64)>,
+    /// State files that were unreadable at startup, until the user closes the banner.
+    pub load_problems: Mutex<Vec<LoadProblem>>,
 }
 
 impl AppState {
@@ -307,10 +309,10 @@ impl AppState {
         self.data_dir.join("settings.json")
     }
     pub fn save_settings(&self) -> Result<(), String> {
-        save_json(&self.settings_path(), &*self.settings.lock().unwrap())
+        save_json_backed(&self.settings_path(), &*self.settings.lock().unwrap())
     }
     pub fn save_curves(&self) -> Result<(), String> {
-        save_json(&self.data_dir.join("fan_curves.json"), &*self.fan_curves.lock().unwrap())
+        save_json_backed(&self.data_dir.join("fan_curves.json"), &*self.fan_curves.lock().unwrap())
     }
     pub fn load_curves(data_dir: &std::path::Path) -> Vec<FanCurve> {
         load_json(&data_dir.join("fan_curves.json")).unwrap_or_default()

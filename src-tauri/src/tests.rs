@@ -680,3 +680,42 @@ fn wifi_reads_this_machine() {
         }
     }
 }
+
+#[test]
+fn unreadable_state_file_falls_back_to_backup() {
+    use crate::util::{load_json, repair_json, save_json_backed};
+    let dir = temp("repair");
+    let path = dir.join("settings.json");
+    type V = Vec<u32>;
+
+    // Missing: a fresh start, nothing to report.
+    assert_eq!(repair_json::<V>(&path), None);
+
+    // A good file from before backups existed gets one.
+    fs::write(&path, "[1,2]").unwrap();
+    assert_eq!(repair_json::<V>(&path), None);
+    assert_eq!(load_json::<V>(&dir.join("settings.bak.json")), Some(vec![1, 2]));
+
+    // Cut short, empty and zero-filled (what a power cut leaves): the last saved state returns.
+    save_json_backed(&path, &vec![1u32, 2, 3]).unwrap();
+    for bad in [&b"[1,2"[..], b"", &[0u8; 64]] {
+        fs::write(&path, bad).unwrap();
+        let p = repair_json::<V>(&path).expect("reported");
+        assert!(p.restored);
+        assert_eq!(p.file, "settings.json");
+        assert_eq!(fs::read(p.saved_as.unwrap()).unwrap(), bad);
+        assert_eq!(load_json::<V>(&path), Some(vec![1, 2, 3]));
+        assert_eq!(repair_json::<V>(&path), None);
+        std::thread::sleep(Duration::from_millis(3));
+    }
+
+    // Both copies bad: reported once, the file is kept, and the next start is a fresh one.
+    fs::write(&path, "x").unwrap();
+    fs::write(dir.join("settings.bak.json"), "y").unwrap();
+    let p = repair_json::<V>(&path).expect("reported");
+    assert!(!p.restored);
+    assert_eq!(fs::read(p.saved_as.unwrap()).unwrap(), b"x");
+    assert!(!path.exists());
+    assert_eq!(repair_json::<V>(&path), None);
+    let _ = fs::remove_dir_all(&dir);
+}

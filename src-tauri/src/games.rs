@@ -1,6 +1,6 @@
 //! Installed-game discovery: Steam, Epic, GOG, Xbox/Game Pass and manual executables.
 
-use crate::util::{load_json, safe_name, save_json};
+use crate::util::{load_json, safe_name, save_json_backed};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -214,7 +214,7 @@ fn scan_xbox(out: &mut Vec<Game>) {
     }
 }
 
-fn manual_path(data_dir: &Path) -> PathBuf {
+pub fn manual_path(data_dir: &Path) -> PathBuf {
     data_dir.join("manual_games.json")
 }
 
@@ -224,7 +224,7 @@ pub fn load_manual(data_dir: &Path) -> Vec<Game> {
 
 pub fn save_manual(data_dir: &Path, games: &[Game]) -> Result<(), String> {
     let manual: Vec<&Game> = games.iter().filter(|g| g.source == "manual").collect();
-    save_json(&manual_path(data_dir), &manual)
+    save_json_backed(&manual_path(data_dir), &manual)
 }
 
 pub fn make_manual(exe_path: &str, name: Option<String>) -> Result<Game, String> {

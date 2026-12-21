@@ -66,6 +66,16 @@ fn export_telemetry(state: S) -> R<String> {
 // ---------- update check ----------
 
 #[tauri::command]
+fn get_load_problems(state: S) -> Vec<util::LoadProblem> {
+    state.load_problems.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn dismiss_load_problems(state: S) {
+    state.load_problems.lock().unwrap().clear();
+}
+
+#[tauri::command]
 async fn check_update() -> R<Option<update::UpdateInfo>> {
     tauri::async_runtime::spawn_blocking(update::check).await.map_err(|e| e.to_string())?
 }
@@ -803,6 +813,14 @@ pub fn run() {
                 }
             }
             let settings_path = data_dir.join("settings.json");
+            let load_problems: Vec<util::LoadProblem> = [
+                util::repair_json::<Settings>(&settings_path),
+                util::repair_json::<Vec<state::FanCurve>>(&data_dir.join("fan_curves.json")),
+                util::repair_json::<Vec<games::Game>>(&games::manual_path(&data_dir)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
             let settings: Settings = util::load_json(&settings_path).unwrap_or_else(|| Settings::for_hardware(&hw));
             keyhook::configure(&settings.keys);
             i18n::set(&settings.language);
@@ -822,6 +840,7 @@ pub fn run() {
                 benchmark: Mutex::new(None),
                 procs: Mutex::new(Vec::new()),
                 overlay_size: Mutex::new((320.0, 200.0)),
+                load_problems: Mutex::new(load_problems),
             });
             let _ = state.save_settings();
             app.manage(state.clone());
@@ -857,6 +876,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             check_update,
+            get_load_problems,
+            dismiss_load_problems,
             open_release_page,
             open_sensor_log_folder,
             export_telemetry,

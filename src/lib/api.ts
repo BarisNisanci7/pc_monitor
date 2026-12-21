@@ -12,6 +12,8 @@ export const api = {
   exportTelemetry: () => invoke<string>("export_telemetry"),
 
   // update check (GitHub releases; read-only)
+  getLoadProblems: () => invoke<T.LoadProblem[]>("get_load_problems"),
+  dismissLoadProblems: () => invoke<void>("dismiss_load_problems"),
   checkUpdate: () => invoke<T.UpdateInfo | null>("check_update"),
   openReleasePage: (url: string) => invoke<void>("open_release_page", { url }),
 

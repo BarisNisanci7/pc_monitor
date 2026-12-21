@@ -1,6 +1,7 @@
 use serde::{de::DeserializeOwned, Serialize};
 use std::fs;
-use std::path::Path;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub fn now_ms() -> u64 {
@@ -22,8 +23,59 @@ pub fn save_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     }
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     let tmp = path.with_extension("tmp");
-    fs::write(&tmp, text).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    // Flushed before the rename: otherwise a power cut can leave the new name on an empty file.
+    fs::File::create(&tmp)
+        .and_then(|mut f| f.write_all(text.as_bytes()).and_then(|_| f.sync_all()))
+        .map_err(|e| format!("{}: {e}", tmp.display()))?;
     fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn backup_path(path: &Path) -> PathBuf {
+    path.with_extension("bak.json")
+}
+
+/// save_json plus a second copy ("x.bak.json") that repair_json can fall back to.
+pub fn save_json_backed<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
+    save_json(path, value)?;
+    if let Err(e) = save_json(&backup_path(path), value) {
+        eprintln!("yedek yazılamadı: {e}");
+    }
+    Ok(())
+}
+
+/// A state file that could not be read at startup, for the banner in the main window.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadProblem {
+    /// Plain file name, e.g. "settings.json".
+    pub file: String,
+    /// True when the backup copy was good and is in use again.
+    pub restored: bool,
+    /// Where the unreadable file was moved to.
+    pub saved_as: Option<String>,
+}
+
+/// Run once at startup, before the file is loaded. An unreadable file is moved aside (never
+/// overwritten) and its backup put in its place. A missing file is a fresh start, not a problem.
+pub fn repair_json<T: DeserializeOwned>(path: &Path) -> Option<LoadProblem> {
+    if !path.exists() {
+        return None;
+    }
+    let backup = backup_path(path);
+    if load_json::<T>(path).is_some() {
+        if !backup.exists() {
+            let _ = fs::copy(path, &backup);
+        }
+        return None;
+    }
+    let aside = path.with_extension(format!("corrupt-{}.json", now_ms()));
+    let moved = fs::rename(path, &aside).is_ok();
+    let restored = moved && load_json::<T>(&backup).is_some() && fs::copy(&backup, path).is_ok();
+    Some(LoadProblem {
+        file: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+        restored,
+        saved_as: moved.then(|| aside.display().to_string()),
+    })
 }
 
 /// Makes an arbitrary string safe to use as a single path component.
