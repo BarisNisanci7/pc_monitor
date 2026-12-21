@@ -79,6 +79,24 @@ pub struct FpsEntry {
     pub frames: Vec<f32>,
 }
 
+/// One remote endpoint of a process that had traffic within the last minute.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct NetConn {
+    pub addr: String,
+    /// The name it was looked up by, when Windows' DNS client saw the lookup.
+    pub host: Option<String>,
+    pub port: u16,
+    /// "tcp" | "udp"
+    pub proto: String,
+    /// False for an address on the local network.
+    pub public: bool,
+    pub rx_bps: f64,
+    pub tx_bps: f64,
+    pub rx_total: u64,
+    pub tx_total: u64,
+}
+
 /// One process's network traffic from the bridge's ETW listener.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -102,10 +120,17 @@ pub struct NetApp {
     #[serde(default)]
     pub remote: Option<String>,
     #[serde(default)]
+    pub remote_host: Option<String>,
+    #[serde(default)]
     pub remote_port: u16,
     /// "tcp" | "udp"
     #[serde(default)]
     pub proto: Option<String>,
+    /// The endpoints with the most data; `conns_total` also counts those left out.
+    #[serde(default)]
+    pub conns: Vec<NetConn>,
+    #[serde(default)]
+    pub conns_total: u32,
 }
 
 /// Where the bridge is with the per-app network rules (QoS / firewall).

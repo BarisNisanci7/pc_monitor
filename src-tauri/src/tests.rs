@@ -719,3 +719,21 @@ fn unreadable_state_file_falls_back_to_backup() {
     assert_eq!(repair_json::<V>(&path), None);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn bridge_connections_parse_with_and_without_the_list() {
+    use crate::bridge::Poll;
+    let p: Poll = serde_json::from_str(
+        r#"{"netApps":[{"pid":7,"name":"a.exe","connsTotal":61,"conns":[
+            {"addr":"2001:db8::1","host":"cdn.example","port":443,"proto":"udp","public":true,"rxBps":12.5,"txBps":0,"rxTotal":5000000000,"txTotal":3}]}]}"#,
+    )
+    .unwrap();
+    let a = &p.net_apps[0];
+    assert_eq!((a.conns_total, a.conns.len()), (61, 1));
+    assert_eq!(a.conns[0].host.as_deref(), Some("cdn.example"));
+    assert_eq!((a.conns[0].port, a.conns[0].rx_total, a.conns[0].public), (443, 5_000_000_000, true));
+
+    // A bridge from before the list existed.
+    let p: Poll = serde_json::from_str(r#"{"netApps":[{"pid":7,"name":"a.exe"}]}"#).unwrap();
+    assert!(p.net_apps[0].conns.is_empty());
+}

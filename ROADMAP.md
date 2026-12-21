@@ -66,7 +66,7 @@ Kaynak: MSI Center / Afterburner, ASUS Armoury Crate, Gigabyte Control Center, L
 
 ## 3. Sıra
 
-### Aşama A — risksiz, yüksek fayda (sıradaki)
+### Aşama A — risksiz, yüksek fayda
 1. ~~**Limit / kısılma geçmişi**~~ — yapıldı: güç grafiğinde limit çizgisi ve kısılma şeridi.
 2. ~~**Sensör kaydı**~~ — yapıldı: günlük CSV (14 gün), son 5 dakikayı kaydetme, kayıt klasörü.
 3. ~~**Kısılma uyarısı**~~ — yapıldı: oyun oturumu başına bir bildirim (güç, akım, sıcaklık).
@@ -80,11 +80,26 @@ Kaynak: MSI Center / Afterburner, ASUS Armoury Crate, Gigabyte Control Center, L
 9. ~~RGB nefes alma efekti~~ — yapıldı: "Nefes" modu, yumuşak geçiş altyapısıyla.
 10. ~~Disk sağlığı kartı~~ — yapıldı: NVMe sağlık günlüğü yönetici izni olmadan (kalan ömür, sıcaklık, yazılan veri, hatalar). SATA SMART için köprü gerekir.
 11. ~~Ağ ve ping izleme~~ — yapıldı: Ağ sayfası; bağdaştırıcı hızları, ping, dalgalanma, kayıp, Wi-Fi ayrıntıları, uygulama başına trafik (köprüde ETW), oyun sunucusunun adresi ve pingi.
+11c. ~~Canlı bağlantı listesi~~ — yapıldı: Ağ sayfasında son bir dakikada veri aktaran bağlantılar (uygulama, uzak adres, port, TCP/UDP, hız, toplam) ve Windows DNS olaylarından alan adları. Sırada: ilk kez internete çıkan uygulama bildirimi, pktmon ile paket kaydı.
 11a. ~~Ekran renk modları~~ — yapıldı: gamma rampasıyla standart / okuma / sıcak / gece; Windows çok güçlü tonu sınırlayınca en güçlü kabul edileni uygular, çıkışta geri alır.
 11b. ~~Yazılım makroları ve tuş atama~~ — yapıldı: Ayarlar > Makrolar ve Tuşlar; tuş yeniden atama / kapatma, kısayola tuş + metin + bekleme dizisi; hile koruması uyarısı.
 12. ~~Sürücü / BIOS sürüm bilgisi~~ — yapıldı: Donanım sayfasında BIOS tarihi, sürücü sürüm / tarih, üretici sayfası bağlantıları.
 13. ~~İngilizce arayüz~~ — yapıldı: Ayarlar > Dil / Language; tepsi menüsü ve bildirimler dahil.
 14. ~~Özelleştirilebilir sensör paneli~~ — yapıldı: Telemetri > Düzeni düzenle; bileşen seçme, sıralama, boyut, sütun sayısı, hazır düzenler (ağ ve saat bileşenleri eklendi).
+
+### Sağlamlık ve yayın (sıradaki, Aşama C'den önce)
+S1. ~~Geçici ağ kuralları ve ayar yedeği~~ — yapıldı: köprü çökse de internet kesme kalkar; bozuk ayar dosyası yedekten geri gelir ve üstte uyarı çıkar.
+S2. Hata kaydı: arka plan hatalarını günlük dosyasına yazma, klasörü açma düğmesi; arayüz çökerse boş ekran yerine hata ekranı.
+S3. Gerçek kullanım testleri (henüz denenmedi):
+    - Ağ kuralları kurulu uygulamada uçtan uca (kes, geri aç, yükleme sınırı) ve "yalnızca oyun oynarken" seçeneği.
+    - Oyun sunucusunun adresi ve pingi, çevrimiçi bir oyunla.
+    - Windows tuşu kilidi, tuş atama ve makrolar, gerçek klavyeyle.
+    - Oyunda bildirim susturma; oyun başına fan / RGB; nefes efekti; ışık zamanlaması.
+S4. README'yi güncelleme: Ağ sayfası, makrolar, disk sağlığı, pil, güç kaynağı otomasyonu, İngilizce arayüz.
+S5. Lisans dosyası seçip ekleme (karar Barış ve Birkan'da).
+S6. 0.2.0 sürümü: numara, sürüm notları, GitHub release (eski sürümlere güncelleme bildirimi ancak o zaman gider).
+S7. GitHub Actions: her push'ta derleme, Rust testleri ve tip denetimi.
+S8. Kurulum penceresindeki uyarıların İngilizcesi. Kod imzalama sertifikası ücretli, acil değil.
 
 ### Aşama C — orta risk, gerçek cihazda test şart
 15. Pil şarj limiti (Uniwill / Clevo EC).

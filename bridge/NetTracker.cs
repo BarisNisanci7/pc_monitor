@@ -20,13 +20,16 @@ namespace PcmBridge
     {
         private static readonly Guid KernelNetwork = new Guid("7DD42A49-5329-4832-8DFD-43D979153A88");
         private static readonly Guid KernelProcess = new Guid("22FB2CD6-0E7B-422B-A0C7-2FAD1FD0E716");
+        private readonly DnsNames _dns = new DnsNames();
         private const int MaxStarted = 4096;
         private readonly Dictionary<int, string> _started = new Dictionary<int, string>();
         private Dictionary<string, string> _devices;
         private const string SessionName = "PcmBridgeNet";
         // TCP send / receive, UDP send / receive; IPv4 then IPv6.
         private static readonly int[] Ids = { 10, 11, 42, 43, 26, 27, 58, 59 };
-        private const int MaxRemotesPerProc = 128;
+        private const int MaxRemotesPerProc = 512;
+        private const int MaxConnsSent = 60; // per process, keeps a torrent client from bloating each poll
+        private const double RemoteKeepMs = 60000;
 
         private sealed class Remote
         {
@@ -36,6 +39,10 @@ namespace PcmBridge
             public bool Public;
             public long Window;
             public double Score;
+            public long Rx, Tx, RxTotal, TxTotal;
+            public double LastSeen;
+            public string Host;
+            public bool HostOwn; // looked up by this very process: final
         }
 
         private sealed class Proc
@@ -46,6 +53,16 @@ namespace PcmBridge
             public double LastSeen;
         }
 
+        /// <summary>One remote endpoint of a process that had traffic within the last minute.</summary>
+        public sealed class Conn
+        {
+            public string Addr, Host, Proto;
+            public int Port;
+            public bool Public;
+            public float RxBps, TxBps;
+            public long RxTotal, TxTotal;
+        }
+
         public sealed class Entry
         {
             public int Pid;
@@ -53,9 +70,12 @@ namespace PcmBridge
             public float RxBps, TxBps;
             public long RxTotal, TxTotal;
             public int Connections;
-            public string Remote;
+            public string Remote, RemoteHost;
             public int RemotePort;
             public string Proto;
+            /// <summary>Largest first, at most MaxConnsSent; ConnsTotal is the full count.</summary>
+            public List<Conn> Conns;
+            public int ConnsTotal;
         }
 
         private readonly object _lock = new object();
@@ -90,6 +110,13 @@ namespace PcmBridge
                         new TraceEventProviderOptions { EventIDsToEnable = new List<int> { 1 } });
                 }
                 catch { /* names of short-lived processes stay unknown */ }
+                try
+                {
+                    _session.EnableProvider(DnsNames.Provider, TraceEventLevel.Informational, ulong.MaxValue,
+                        new TraceEventProviderOptions { EventIDsToEnable = new List<int> { DnsNames.QueryCompleted } });
+                }
+                catch { /* addresses stay without new names */ }
+                _dns.Seed();
                 _session.Source.AllEvents += OnEvent;
                 var thread = new System.Threading.Thread(() =>
                 {
@@ -208,6 +235,11 @@ namespace PcmBridge
                 if ((int)e.ID == 1) OnProcessEvent(e);
                 return;
             }
+            if (e.ProviderGuid == DnsNames.Provider)
+            {
+                try { if ((int)e.ID == DnsNames.QueryCompleted) _dns.OnEvent(e.ProcessID, e.EventData()); } catch { }
+                return;
+            }
             if (e.ProviderGuid != KernelNetwork) return;
             int id = (int)e.ID;
             bool v6 = id == 26 || id == 27 || id == 58 || id == 59;
@@ -260,12 +292,25 @@ namespace PcmBridge
                 string key = (udp ? "u" : "t") + rs + "|" + rport;
                 if (!p.Remotes.TryGetValue(key, out Remote r))
                 {
-                    if (p.Remotes.Count >= MaxRemotesPerProc) return;
+                    if (p.Remotes.Count >= MaxRemotesPerProc) DropOldest(p);
                     r = new Remote { Addr = rs, Port = rport, Udp = udp, Public = IsPublic(remote) };
                     p.Remotes[key] = r;
                 }
                 r.Window += size;
+                r.LastSeen = p.LastSeen;
+                if (send) { r.Tx += size; r.TxTotal += size; }
+                else { r.Rx += size; r.RxTotal += size; }
             }
+        }
+
+        /// <summary>Makes room for a new endpoint by forgetting the one that has been quiet longest.</summary>
+        private static void DropOldest(Proc p)
+        {
+            string oldest = null;
+            double at = double.MaxValue;
+            foreach (var kv in p.Remotes)
+                if (kv.Value.LastSeen < at) { at = kv.Value.LastSeen; oldest = kv.Key; }
+            if (oldest != null) p.Remotes.Remove(oldest);
         }
 
         public List<Entry> Poll()
@@ -287,6 +332,7 @@ namespace PcmBridge
                     int active = 0;
                     Remote best = null;
                     var stale = new List<string>();
+                    var conns = new List<Conn>();
                     foreach (var rk in p.Remotes)
                     {
                         Remote r = rk.Value;
@@ -294,10 +340,33 @@ namespace PcmBridge
                         // Recent traffic dominates, but a server stays "best" through a quiet second.
                         r.Score = r.Score * 0.7 + r.Window;
                         r.Window = 0;
-                        if (r.Score < 1) { stale.Add(rk.Key); continue; }
+                        if (now - r.LastSeen > RemoteKeepMs) { stale.Add(rk.Key); continue; }
+                        if (!r.HostOwn)
+                        {
+                            string host = _dns.Find(kv.Key, r.Addr, out bool own);
+                            if (host != null && (own || r.Host == null)) { r.Host = host; r.HostOwn = own; }
+                        }
+                        conns.Add(new Conn
+                        {
+                            Addr = r.Addr,
+                            Host = r.Host,
+                            Port = r.Port,
+                            Proto = r.Udp ? "udp" : "tcp",
+                            Public = r.Public,
+                            RxBps = (float)(r.Rx / secs),
+                            TxBps = (float)(r.Tx / secs),
+                            RxTotal = r.RxTotal,
+                            TxTotal = r.TxTotal,
+                        });
+                        r.Rx = 0;
+                        r.Tx = 0;
+                        if (r.Score < 1) continue; // listed, but too quiet to be the main server
                         if (best == null || (r.Public && !best.Public) || (r.Public == best.Public && r.Score > best.Score)) best = r;
                     }
                     foreach (string k in stale) p.Remotes.Remove(k);
+                    int connsTotal = conns.Count;
+                    conns.Sort((a, b) => (b.RxTotal + b.TxTotal).CompareTo(a.RxTotal + a.TxTotal));
+                    if (conns.Count > MaxConnsSent) conns.RemoveRange(MaxConnsSent, conns.Count - MaxConnsSent);
                     if (p.Name == null || p.Name.StartsWith("pid ")) Identify(kv.Key, p);
                     result.Add(new Entry
                     {
@@ -310,8 +379,11 @@ namespace PcmBridge
                         TxTotal = p.TxTotal,
                         Connections = active,
                         Remote = best?.Addr,
+                        RemoteHost = best?.Host,
                         RemotePort = best?.Port ?? 0,
                         Proto = best == null ? null : best.Udp ? "udp" : "tcp",
+                        Conns = conns,
+                        ConnsTotal = connsTotal,
                     });
                     p.Rx = 0;
                     p.Tx = 0;

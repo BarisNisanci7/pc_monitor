@@ -447,8 +447,12 @@ namespace PcmBridge
                 {
                     j.BeginObject().Int("pid", e.Pid).Str("name", e.Name).Str("path", e.Path)
                         .Num("rxBps", e.RxBps).Num("txBps", e.TxBps).Int("rxTotal", e.RxTotal).Int("txTotal", e.TxTotal)
-                        .Int("connections", e.Connections).Str("remote", e.Remote).Int("remotePort", e.RemotePort).Str("proto", e.Proto)
-                        .EndObject();
+                        .Int("connections", e.Connections).Str("remote", e.Remote).Str("remoteHost", e.RemoteHost).Int("remotePort", e.RemotePort).Str("proto", e.Proto)
+                        .Int("connsTotal", e.ConnsTotal).BeginArray("conns");
+                    foreach (NetTracker.Conn c in e.Conns)
+                        j.BeginObject().Str("addr", c.Addr).Str("host", c.Host).Int("port", c.Port).Str("proto", c.Proto).Bool("public", c.Public)
+                            .Num("rxBps", c.RxBps).Num("txBps", c.TxBps).Int("rxTotal", c.RxTotal).Int("txTotal", c.TxTotal).EndObject();
+                    j.EndArray().EndObject();
                 }
             }
             j.EndArray();

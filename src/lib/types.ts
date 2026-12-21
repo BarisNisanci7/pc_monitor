@@ -706,6 +706,21 @@ export interface GameNet {
   pingMs: number | null;
 }
 
+/** A remote endpoint that had traffic within the last minute. */
+export interface NetConn {
+  addr: string;
+  /** The name it was looked up by, when Windows' DNS client saw the lookup. */
+  host: string | null;
+  port: number;
+  proto: "tcp" | "udp";
+  /** False for an address on the local network. */
+  public: boolean;
+  rxBps: number;
+  txBps: number;
+  rxTotal: number;
+  txTotal: number;
+}
+
 export interface NetApp {
   pid: number;
   name: string;
@@ -716,8 +731,12 @@ export interface NetApp {
   txTotal: number;
   connections: number;
   remote: string | null;
+  remoteHost: string | null;
   remotePort: number;
   proto: "tcp" | "udp" | null;
+  /** The endpoints with the most data; connsTotal also counts those left out. */
+  conns: NetConn[];
+  connsTotal: number;
 }
 
 export interface NetRulesStatus {

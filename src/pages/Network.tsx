@@ -1,15 +1,16 @@
 import { useMemo, useState } from "react";
-import { Ban, Gamepad2, Gauge, Play, Search, Trash2, Wifi } from "lucide-react";
+import { ArrowLeftRight, Ban, Gamepad2, Gauge, Play, Search, Trash2, Wifi } from "lucide-react";
 import { api } from "../lib/api";
 import { call, usePoll, useSettings } from "../lib/store";
 import { DASH } from "../lib/format";
 import { t, tb } from "../lib/i18n";
-import type { BridgeState, NetApp, NetRule, NetSnapshot, NetView } from "../lib/types";
+import type { BridgeState, NetApp, NetConn, NetRule, NetSnapshot, NetView } from "../lib/types";
 import { NetworkCard, fmtRate } from "../components/NetworkCard";
 import { Badge, Btn, Card, Empty, Field, Input, Modal, Notice, PageHeader, Stat, Toggle, cx } from "../components/ui";
 
 const fmtBytes = (b: number) => (b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : (b / 1e3).toFixed(0) + " KB");
 const fmtKbps = (k: number) => (k >= 1000 ? `${+(k / 1000).toFixed(1)} Mbit/s` : `${k} kbit/s`);
+const fmtEndpoint = (c: NetConn) => (c.addr.includes(":") ? `[${c.addr}]:${c.port}` : `${c.addr}:${c.port}`);
 const PROTECTED = ["pc-monitor.exe", "pcmbridge.exe", "svchost.exe", "lsass.exe", "services.exe", "wininit.exe", "csrss.exe"];
 const ruleable = (name: string) => name.toLowerCase().endsWith(".exe") && !PROTECTED.includes(name.toLowerCase());
 const PRESETS = [512, 1000, 2000, 5000, 10000, 20000];
@@ -163,6 +164,106 @@ function RuleBadges({ rule }: { rule: NetRule | undefined }) {
   );
 }
 
+/** Every remote address the apps talk to, one row per app + address + port. */
+function ConnectionsCard({ apps }: { apps: NetApp[] }) {
+  const [query, setQuery] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const { rows, hidden } = useMemo(() => {
+    const by = new Map<string, NetConn & { key: string; app: string }>();
+    let hidden = 0;
+    for (const a of apps) {
+      hidden += Math.max(0, a.connsTotal - a.conns.length);
+      for (const c of a.conns) {
+        const key = `${a.name.toLowerCase()}|${c.proto}|${c.addr}|${c.port}`;
+        const cur = by.get(key);
+        by.set(
+          key,
+          cur
+            ? { ...cur, host: cur.host ?? c.host, rxBps: cur.rxBps + c.rxBps, txBps: cur.txBps + c.txBps, rxTotal: cur.rxTotal + c.rxTotal, txTotal: cur.txTotal + c.txTotal }
+            : { ...c, key, app: a.name },
+        );
+      }
+    }
+    // By total rather than current speed, so rows do not jump around every second.
+    const rows = [...by.values()].sort((a, b) => b.rxTotal + b.txTotal - (a.rxTotal + a.txTotal) || a.key.localeCompare(b.key));
+    return { rows, hidden };
+  }, [apps]);
+  const q = query.trim().toLowerCase();
+  const found = rows.filter((c) => !q || `${c.app} ${c.proto} ${c.host ?? ""}:${c.port} ${fmtEndpoint(c)}`.toLowerCase().includes(q));
+  const shown = showAll ? found : found.slice(0, 15);
+
+  return (
+    <Card
+      title={t("Bağlantılar")}
+      icon={<ArrowLeftRight />}
+      bodyClass="flex flex-col p-0"
+      right={
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
+          <Input className="h-7 w-48 pl-7 text-xs" placeholder={t("Uygulama, ad, adres, port…")} value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+      }
+    >
+      {!found.length ? (
+        <Empty>{q ? t("Eşleşen bağlantı yok") : t("Son bir dakikada bağlantı görülmedi")}</Empty>
+      ) : (
+        <table className="w-full table-fixed text-[13px]">
+          <thead>
+            <tr className="border-b border-line text-left text-[11px] text-faint">
+              <th className="w-[20%] px-4 py-2 font-medium">{t("Uygulama")}</th>
+              <th className="px-2 py-2 font-medium">{t("Uzak adres")}</th>
+              <th className="w-[13%] px-2 py-2 text-right font-medium">{t("İndirme")}</th>
+              <th className="w-[13%] px-2 py-2 text-right font-medium">{t("Yükleme")}</th>
+              <th className="hidden w-[18%] px-4 py-2 text-right font-medium lg:table-cell">{t("Toplam")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((c) => (
+              <tr key={c.key} className="border-b border-line/50 last:border-0 hover:bg-panel2/50">
+                <td className="truncate px-4 py-1.5 font-medium" title={c.app}>
+                  {c.app}
+                </td>
+                <td className="px-2 py-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="w-7 shrink-0 text-[11px] text-faint">{c.proto.toUpperCase()}</span>
+                    <div className="min-w-0 select-text">
+                      {c.host && (
+                        <div className="truncate" title={c.host}>
+                          {c.host}
+                        </div>
+                      )}
+                      <div className={cx("num truncate", c.host ? "text-[11px] text-faint" : "text-xs text-dim")} title={fmtEndpoint(c)}>
+                        {fmtEndpoint(c)}
+                      </div>
+                    </div>
+                    {!c.public && <Badge>{t("yerel ağ")}</Badge>}
+                  </div>
+                </td>
+                <td className={cx("num px-2 py-1.5 text-right", c.rxBps > 0 ? "text-accent" : "text-faint")}>{fmtRate(c.rxBps)}</td>
+                <td className="num px-2 py-1.5 text-right" style={{ color: c.txBps > 0 ? "var(--color-violet)" : "var(--color-faint)" }}>
+                  {fmtRate(c.txBps)}
+                </td>
+                <td className="num hidden px-4 py-1.5 text-right text-dim lg:table-cell">
+                  ↓{fmtBytes(c.rxTotal)} ↑{fmtBytes(c.txTotal)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {found.length > 15 && (
+        <button className="cursor-pointer border-t border-line/60 py-2 text-xs text-dim hover:text-text" onClick={() => setShowAll(!showAll)}>
+          {showAll ? t("Daha az göster") : t("Tümünü göster ({n})", { n: found.length })}
+        </button>
+      )}
+      <p className="border-t border-line/60 px-4 py-2 text-[11px] leading-snug text-faint">
+        {t("Son bir dakikada veri alıp gönderen bağlantılar, en çok veri aktarandan başlayarak. Açık olup hiç veri aktarmayanlar görünmez. Alan adları Windows'un DNS kayıtlarından gelir; kendi şifreli DNS'ini kullanan uygulamalarda yalnızca adres görünür, aynı sunucuyu paylaşan sitelerde ad farklı olabilir.")}
+        {hidden > 0 && <> {t("{n} bağlantı daha var; uygulama başına en yoğun olanlar listelenir.", { n: hidden })}</>}
+      </p>
+    </Card>
+  );
+}
+
 export default function Network() {
   const [settings] = useSettings();
   const { data: bridge, refresh } = usePoll<BridgeState>(() => api.bridgeStatus(), 3000);
@@ -192,6 +293,7 @@ export default function Network() {
           txTotal: cur.txTotal + a.txTotal,
           connections: cur.connections + a.connections,
           remote: busier ? a.remote : cur.remote,
+          remoteHost: busier ? a.remoteHost : cur.remoteHost,
           remotePort: busier ? a.remotePort : cur.remotePort,
           proto: busier ? a.proto : cur.proto,
           pids: cur.pids + 1,
@@ -199,7 +301,7 @@ export default function Network() {
       }
     }
     const q = query.trim().toLowerCase();
-    return [...by.values()].filter((a) => !q || a.name.toLowerCase().includes(q) || (a.remote ?? "").includes(q));
+    return [...by.values()].filter((a) => !q || a.name.toLowerCase().includes(q) || (a.remote ?? "").includes(q) || (a.remoteHost ?? "").toLowerCase().includes(q));
   }, [view.data, query]);
   const shown = showAll ? apps : apps.slice(0, 15);
   const running = bridge?.status === "running";
@@ -278,8 +380,8 @@ export default function Network() {
                         <td className="num hidden px-2 py-1.5 text-right text-dim lg:table-cell">
                           ↓{fmtBytes(a.rxTotal)} ↑{fmtBytes(a.txTotal)}
                         </td>
-                        <td className="num hidden truncate px-2 py-1.5 text-xs text-dim md:table-cell">
-                          {a.remote ? `${a.proto?.toUpperCase() ?? ""} ${a.remote}:${a.remotePort}` : DASH}
+                        <td className="num hidden truncate px-2 py-1.5 text-xs text-dim md:table-cell" title={a.remote ? `${a.remote}:${a.remotePort}` : undefined}>
+                          {a.remote ? `${a.proto?.toUpperCase() ?? ""} ${a.remoteHost ?? a.remote}:${a.remotePort}` : DASH}
                         </td>
                         <td className="px-4 py-1.5 text-right">
                           {ruleable(a.name) && (
@@ -301,6 +403,8 @@ export default function Network() {
             </>
           )}
         </Card>
+
+        {view.data?.running && view.data.available && <ConnectionsCard apps={view.data.apps} />}
 
         <Card
           title={t("Ağ kuralları")}
