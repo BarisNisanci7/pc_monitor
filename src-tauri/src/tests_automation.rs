@@ -81,7 +81,7 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
     let mut step = |cpu: f32, gpu: f32, game: bool| -> Vec<String> {
         let poll = state.bridge.poll().expect("poll");
         let mut notify = |_title: &str, b: String| toasts.push(b);
-        auto.tick(&mut notify, &state, Some(&poll), Some(cpu), Some(gpu), game);
+        auto.tick(&mut notify, &state, Some(&poll), Some(cpu), Some(gpu), game.then_some("g1"));
         std::thread::sleep(Duration::from_millis(80));
         let all = fs::read_to_string(&log).unwrap_or_default();
         let _ = fs::write(&log, "");
@@ -137,6 +137,49 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
     assert_eq!(step(90.0, 90.0, false).last().map(String::as_str), Some("rgb 0 200 255 3 0"));
     std::thread::sleep(Duration::from_millis(400));
     assert!(step(90.0, 90.0, false).is_empty());
+
+    // A game's own look: its fan preset beats the general in-game one, its lights replace the usual ones.
+    state.settings.lock().unwrap().game_looks.insert(
+        "g1".into(),
+        crate::state::GameLook {
+            fan_preset: "silent".into(),
+            rgb: Some(RgbConfig { mode: "static".into(), r: 255, g: 0, b: 0, brightness: 2, temp_stops: None }),
+        },
+    );
+    let in_game = step(60.0, 60.0, true);
+    assert!(in_game.contains(&"rgb 255 0 0 2 0".to_string()), "{in_game:?}");
+    assert!(in_game.iter().any(|c| c.starts_with("set ec/fan1 ")) && !in_game.iter().any(|c| c.ends_with(" 100")), "silent, not max: {in_game:?}");
+    let after = step(60.0, 60.0, false);
+    assert!(after.contains(&"rgb 0 200 255 3 0".to_string()), "usual lighting back: {after:?}");
+    state.settings.lock().unwrap().game_looks.clear();
+
+    // Schedule: inside the off hours the lights go off, and come back when the hours end.
+    let now = crate::lightsched::minute_of_day();
+    let hhmm = |m: u32| format!("{:02}:{:02}", (m / 60) % 24, m % 60);
+    state.settings.lock().unwrap().light_schedule = crate::lightsched::LightSchedule {
+        hours_enabled: true,
+        off_from: hhmm((now + 24 * 60 - 1) % (24 * 60)),
+        off_to: hhmm((now + 3) % (24 * 60)),
+        ..Default::default()
+    };
+    assert_eq!(step(50.0, 50.0, false), ["rgb 0 200 255 0 0"]);
+    assert!(step(50.0, 50.0, false).is_empty());
+    state.settings.lock().unwrap().light_schedule.hours_enabled = false;
+    assert_eq!(step(50.0, 50.0, false), ["rgb 0 200 255 3 0"]);
+
+    // Breathing keeps going on its own, dimming to a few percent and back.
+    state.settings.lock().unwrap().rgb.as_mut().unwrap().mode = "breathing".into();
+    step(50.0, 50.0, false);
+    std::thread::sleep(Duration::from_millis(crate::fade::BREATH_MS * 2 + 600));
+    let breaths = step(50.0, 50.0, false);
+    let blue = |c: &String| c.split(' ').nth(3).and_then(|v| v.parse::<u32>().ok()).unwrap_or(999);
+    assert!(breaths.len() >= 20, "expected a steady stream, got {}", breaths.len());
+    assert!(breaths.iter().any(|c| blue(c) <= 20) && breaths.iter().any(|c| blue(c) >= 240), "dim and bright: {breaths:?}");
+    // Anything else stops it.
+    state.settings.lock().unwrap().rgb.as_mut().unwrap().mode = "static".into();
+    step(50.0, 50.0, false);
+    std::thread::sleep(Duration::from_millis(400));
+    assert!(step(50.0, 50.0, false).is_empty(), "breathing must stop");
 
     // Alert: five consecutive hot ticks, then quiet during the cooldown.
     for _ in 0..8 {

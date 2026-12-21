@@ -30,8 +30,22 @@ struct Session {
     started_at: u64,
     actions: Vec<String>,
     prev_power: Option<String>,
+    /// Windows' notification switch before the session muted it.
+    prev_toasts: Option<u32>,
     touched: HashMap<u32, Touched>,
     missing_ticks: u32,
+}
+
+impl Session {
+    /// Writes what a crash would have to undo; removes the journal when nothing is held.
+    fn write_journal(&self, data_dir: &Path) {
+        let path = journal_path(data_dir);
+        if self.prev_power.is_none() && self.prev_toasts.is_none() {
+            let _ = std::fs::remove_file(path);
+        } else {
+            let _ = save_json(&path, &Journal { prev_power: self.prev_power.clone(), prev_toasts: self.prev_toasts });
+        }
+    }
 }
 
 #[derive(Default)]
@@ -58,21 +72,29 @@ pub struct OptimizerState {
     pub log: Vec<LogEntry>,
 }
 
-/// Journal written while a session holds a non-default power plan, so a crash can be undone.
+/// Journal written while a session holds a power plan or muted notifications, so a crash can be undone.
 #[derive(Serialize, Deserialize)]
 struct Journal {
-    prev_power: String,
+    #[serde(default)]
+    prev_power: Option<String>,
+    #[serde(default)]
+    prev_toasts: Option<u32>,
 }
 
 fn journal_path(data_dir: &Path) -> std::path::PathBuf {
     data_dir.join("optimizer_journal.json")
 }
 
-/// Restores the power plan left behind by a session that never got to clean up.
+/// Restores what a session that never got to clean up left behind (power plan, notifications).
 pub fn recover(data_dir: &Path) {
     let path = journal_path(data_dir);
     if let Some(j) = load_json::<Journal>(&path) {
-        let _ = winproc::set_power_plan(&j.prev_power);
+        if let Some(plan) = &j.prev_power {
+            let _ = winproc::set_power_plan(plan);
+        }
+        if let Some(t) = j.prev_toasts {
+            let _ = crate::toasts::set(t);
+        }
         let _ = std::fs::remove_file(path);
     }
 }
@@ -187,11 +209,34 @@ impl Optimizer {
                 Err(e) => self.push_log("error", e),
             }
         }
+        if let Some(prev) = session.prev_toasts {
+            match crate::toasts::set(prev) {
+                Ok(()) => self.push_log("info", "Bildirimler yeniden açıldı".into()),
+                Err(e) => self.push_log("error", e),
+            }
+        }
         let _ = std::fs::remove_file(journal_path(data_dir));
         self.push_log(
             "info",
             format!("{} kapandı — {restored} arka plan işlemi eski ayarlarına döndürüldü", session.game_name),
         );
+    }
+
+    /// While a game session holds its own power plan, a plan wanted by someone else (the
+    /// power-source switch) becomes the one restored when the game ends, instead of being
+    /// applied now. Returns false when no session holds the plan (apply it directly).
+    pub fn defer_power_plan(&mut self, plan: &str, game_plan_set: bool, data_dir: &Path) -> bool {
+        let Some(session) = self.session.as_mut() else { return false };
+        if !game_plan_set {
+            return false;
+        }
+        session.prev_power = Some(plan.to_string());
+        session.write_journal(data_dir);
+        true
+    }
+
+    pub fn log(&mut self, level: &str, msg: String) {
+        self.push_log(level, msg);
     }
 
     /// Restores everything immediately (app exit).
@@ -254,6 +299,7 @@ pub fn tick(state: &AppState, procs: &[ProcSnap]) -> bool {
                         started_at: now_ms(),
                         actions: vec![],
                         prev_power: None,
+                        prev_toasts: None,
                         touched: HashMap::new(),
                         missing_ticks: 0,
                     };
@@ -263,13 +309,8 @@ pub fn tick(state: &AppState, procs: &[ProcSnap]) -> bool {
                         if active.as_deref() != Some(settings.power_plan_on_game.as_str()) {
                             match winproc::set_power_plan(&settings.power_plan_on_game) {
                                 Ok(()) => {
-                                    if let Some(prev) = &active {
-                                        let _ = save_json(
-                                            &journal_path(&state.data_dir),
-                                            &Journal { prev_power: prev.clone() },
-                                        );
-                                    }
                                     session.prev_power = active;
+                                    session.write_journal(&state.data_dir);
                                     let plan = winproc::list_power_plans()
                                         .into_iter()
                                         .find(|p| p.active)
@@ -277,6 +318,21 @@ pub fn tick(state: &AppState, procs: &[ProcSnap]) -> bool {
                                         .unwrap_or_default();
                                     session.actions.push(format!("Güç planı → {plan}"));
                                     opt.push_log("info", format!("Güç planı → {plan}"));
+                                }
+                                Err(e) => opt.push_log("error", e),
+                            }
+                        }
+                    }
+                    if settings.mute_notifications_in_game {
+                        let current = crate::toasts::get();
+                        // Already off: nothing to do, and nothing to turn back on later.
+                        if current != 0 {
+                            match crate::toasts::set(0) {
+                                Ok(()) => {
+                                    session.prev_toasts = Some(current);
+                                    session.write_journal(&state.data_dir);
+                                    session.actions.push("Bildirimler susturuldu".into());
+                                    opt.push_log("info", "Bildirimler susturuldu".into());
                                 }
                                 Err(e) => opt.push_log("error", e),
                             }

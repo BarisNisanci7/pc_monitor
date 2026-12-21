@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { Keyboard, Settings as SettingsIcon, ShieldCheck, Thermometer } from "lucide-react";
+import { t, tb } from "../lib/i18n";
 import { checkForUpdate, useHardware, useSettings, useUpdate } from "../lib/store";
-import { Btn, Card, Empty, Field, Input, PageHeader, Toggle } from "../components/ui";
+import { Btn, Card, Empty, Field, Input, PageHeader, Select, Toggle } from "../components/ui";
+import { PowerSourceCard } from "../components/PowerSourceCard";
+import { KeysCard } from "../components/KeysCard";
 
 function comboFromEvent(e: React.KeyboardEvent): string | null {
   const k = e.key;
@@ -45,8 +48,8 @@ export default function SettingsPage() {
   if (!settings)
     return (
       <div className="flex h-full flex-col">
-        <PageHeader title="Ayarlar" />
-        <Empty>Ayarlar yüklenemedi (arka uç çalışmıyor olabilir).</Empty>
+        <PageHeader title={t("Ayarlar")} />
+        <Empty>{t("Ayarlar yüklenemedi (arka uç çalışmıyor olabilir).")}</Empty>
       </div>
     );
 
@@ -65,94 +68,110 @@ export default function SettingsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHeader title="Ayarlar" sub="Değişiklikler anında kaydedilir" />
-      <div className="grid min-h-0 flex-1 grid-cols-12 content-start gap-4 overflow-auto pr-1">
-        <Card title="Genel" icon={<SettingsIcon />} className="col-span-12 lg:col-span-6">
+      <PageHeader title={t("Ayarlar")} sub={t("Değişiklikler anında kaydedilir")} />
+      <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-12 content-start gap-4 overflow-auto pr-1">
+        <Card title={t("Genel")} icon={<SettingsIcon />} className="col-span-12 lg:col-span-6">
           <Toggle
             checked={settings.minimizeToTray}
             onChange={(v) => update({ minimizeToTray: v })}
-            label="Kapatınca sistem tepsisine küçült"
-            hint="Pencere kapatıldığında uygulama arka planda çalışmaya ve oyunları izlemeye devam eder."
+            label={t("Kapatınca sistem tepsisine küçült")}
+            hint={t("Pencere kapatıldığında uygulama arka planda çalışmaya ve oyunları izlemeye devam eder.")}
           />
           <Toggle
             checked={settings.autostart ?? false}
             onChange={(v) => update({ autostart: v })}
-            label="Windows ile başlat (tepside)"
-            hint="Oturum açıldığında uygulama simge durumunda sistem tepsisinde başlar."
+            label={t("Windows ile başlat (tepside)")}
+            hint={t("Oturum açıldığında uygulama simge durumunda sistem tepsisinde başlar.")}
           />
           <Toggle
             checked={settings.checkUpdates ?? true}
             onChange={(v) => update({ checkUpdates: v })}
-            label="Yeni sürümleri denetle"
-            hint="Açılışta ve 12 saatte bir GitHub'daki son sürüme bakar; yeni sürüm varsa üstte bildirir. Hiçbir şey kendiliğinden indirilmez."
+            label={t("Yeni sürümleri denetle")}
+            hint={t("Açılışta ve 12 saatte bir GitHub'daki son sürüme bakar; yeni sürüm varsa üstte bildirir. Hiçbir şey kendiliğinden indirilmez.")}
           />
           <div className="flex items-center gap-3 text-xs text-dim">
             <Btn small onClick={() => void checkForUpdate()} disabled={upd.checking}>
-              {upd.checking ? "Denetleniyor…" : "Şimdi denetle"}
+              {upd.checking ? t("Denetleniyor…") : t("Şimdi denetle")}
             </Btn>
             <span>
-              {upd.lastResult === "upToDate" && "Güncel sürümü kullanıyorsun."}
-              {upd.lastResult === "found" && upd.info && `${upd.info.version} sürümü var.`}
-              {upd.lastResult === "error" && `Denetlenemedi: ${upd.error ?? ""}`}
+              {upd.lastResult === "upToDate" && t("Güncel sürümü kullanıyorsun.")}
+              {upd.lastResult === "found" && upd.info && t("{version} sürümü var.", { version: upd.info.version })}
+              {upd.lastResult === "error" && t("Denetlenemedi: {error}", { error: tb(upd.error ?? "") })}
             </span>
             {upd.lastResult === "found" && upd.info && settings.skippedUpdate === upd.info.version && (
               <Btn small variant="ghost" onClick={() => update({ skippedUpdate: "" })}>
-                Atlamayı geri al
+                {t("Atlamayı geri al")}
               </Btn>
             )}
           </div>
           <Toggle
             checked={settings.autoOptimize}
             onChange={(v) => update({ autoOptimize: v })}
-            label="Otomatik oyun modu"
-            hint="Ayrıntılı ayarlar Oyunlar sayfasındadır."
+            label={t("Otomatik oyun modu")}
+            hint={t("Ayrıntılı ayarlar Oyunlar sayfasındadır.")}
           />
+          {/* Shown in both languages on purpose, so it can always be found. */}
+          <Field label="Dil / Language">
+            <Select
+              className="w-36"
+              value={settings.language ?? "tr"}
+              onChange={(v) => update({ language: v as "tr" | "en" })}
+              options={[
+                { value: "tr", label: "Türkçe" },
+                { value: "en", label: "English" },
+              ]}
+            />
+          </Field>
         </Card>
 
-        <Card title="Sensör Köprüsü" icon={<ShieldCheck />} className="col-span-12 lg:col-span-6">
+        <Card title={t("Sensör Köprüsü")} icon={<ShieldCheck />} className="col-span-12 lg:col-span-6">
           <Toggle
             checked={settings.startBridgeOnLaunch}
             onChange={(v) => update({ startBridgeOnLaunch: v })}
-            label="Uygulama açılışında köprüyü başlat"
-            hint="Gelişmiş sensörler, fan kontrolü ve FPS ölçümü açılışta hazır olur."
+            label={t("Uygulama açılışında köprüyü başlat")}
+            hint={t("Gelişmiş sensörler, fan kontrolü ve FPS ölçümü açılışta hazır olur.")}
           />
           <Toggle
             checked={settings.bridgeElevated}
             onChange={(v) => update({ bridgeElevated: v })}
-            label="Köprüyü yönetici olarak çalıştır"
-            hint={`Donanım portları ve ETW için gerekir; her başlatmada UAC onayı sorulur.${hw?.isAdmin ? " (Uygulama zaten yönetici olarak çalışıyor.)" : ""}`}
+            label={t("Köprüyü yönetici olarak çalıştır")}
+            hint={t("Donanım portları ve ETW için gerekir; her başlatmada UAC onayı sorulur.") + (hw?.isAdmin ? " " + t("(Uygulama zaten yönetici olarak çalışıyor.)") : "")}
           />
           <Toggle
             checked={settings.ecFanControl}
             onChange={(v) => update({ ecFanControl: v })}
-            label="Deneysel dizüstü EC fan kontrolü"
-            hint="Gömülü denetleyiciye doğrudan yazar; risklidir. Ayrıntılar ve uyarı Sensörler & Fanlar sayfasında."
+            label={t("Deneysel dizüstü EC fan kontrolü")}
+            hint={t("Gömülü denetleyiciye doğrudan yazar; risklidir. Ayrıntılar ve uyarı Sensörler & Fanlar sayfasında.")}
           />
         </Card>
 
-        <Card title="Uyarılar" icon={<Thermometer />} className="col-span-12 lg:col-span-6">
-          <Field label="CPU sıcaklık uyarısı (°C, 0 = kapalı)" hint="Sıcaklık bu değerin üstünde kalırsa Windows bildirimi gösterilir. Masaüstü bilgisayarlarda CPU sıcaklığı için gelişmiş sensörler gerekebilir.">
+        <PowerSourceCard />
+
+        <KeysCard />
+
+        <Card title={t("Uyarılar")} icon={<Thermometer />} className="col-span-12 lg:col-span-6">
+          <Field label={t("CPU sıcaklık uyarısı (°C, 0 = kapalı)")} hint={t("Sıcaklık bu değerin üstünde kalırsa Windows bildirimi gösterilir. Masaüstü bilgisayarlarda CPU sıcaklığı için gelişmiş sensörler gerekebilir.")}>
             <Input type="number" min={0} max={110} className="num w-24 text-right" value={cpuAlert} onChange={(e) => setCpuAlert(e.target.value)} onBlur={() => commitAlert("tempAlertCpuC", cpuAlert, setCpuAlert)} onKeyDown={(e) => e.key === "Enter" && commitAlert("tempAlertCpuC", cpuAlert, setCpuAlert)} />
           </Field>
-          <Field label="GPU sıcaklık uyarısı (°C, 0 = kapalı)" hint="40–110 arası bir eşik girin.">
+          <Field label={t("GPU sıcaklık uyarısı (°C, 0 = kapalı)")} hint={t("40–110 arası bir eşik girin.")}>
             <Input type="number" min={0} max={110} className="num w-24 text-right" value={gpuAlert} onChange={(e) => setGpuAlert(e.target.value)} onBlur={() => commitAlert("tempAlertGpuC", gpuAlert, setGpuAlert)} onKeyDown={(e) => e.key === "Enter" && commitAlert("tempAlertGpuC", gpuAlert, setGpuAlert)} />
           </Field>
           <Toggle
             checked={settings.throttleAlert ?? true}
             onChange={(v) => update({ throttleAlert: v })}
-            label="Oyunda işlemci kısılınca bildir"
-            hint="Oyun sırasında işlemci 1 dakikanın en az 40 saniyesinde güç, akım ya da sıcaklık limitine takılırsa her oyun oturumunda bir kez bildirim gösterir. Sensör köprüsü gerekir."
+            label={t("Oyunda işlemci kısılınca bildir")}
+            hint={t("Oyun sırasında işlemci 1 dakikanın en az 40 saniyesinde güç, akım ya da sıcaklık limitine takılırsa her oyun oturumunda bir kez bildirim gösterir. Sensör köprüsü gerekir.")}
           />
         </Card>
 
-        <Card title="Benchmark" icon={<Keyboard />} className="col-span-12 lg:col-span-6">
-          <Field label="Kısayol tuşu" hint="Kutuya tıklayıp tuş kombinasyonuna basın (ör. Ctrl+Alt+B)">
+        <Card title={t("Benchmark")} icon={<Keyboard />} className="col-span-12 lg:col-span-6">
+          <Field label={t("Kısayol tuşu")} hint={t("Kutuya tıklayıp tuş kombinasyonuna basın (ör. Ctrl+Alt+B)")}>
             <div className="flex gap-1.5">
               <Input
                 className="num w-36 text-center"
                 value={hotkey}
                 readOnly
-                placeholder="Tuşa basın…"
+                placeholder={t("Tuşa basın…")}
                 onKeyDown={(e) => {
                   e.preventDefault();
                   const c = comboFromEvent(e);
@@ -168,18 +187,18 @@ export default function SettingsPage() {
                   update({ benchmarkHotkey: "" });
                 }}
               >
-                Kaldır
+                {t("Kaldır")}
               </Btn>
             </div>
           </Field>
-          <Field label="Varsayılan süre" hint="Kısayol ile başlatılan kaydın süresi (saniye)">
+          <Field label={t("Varsayılan süre")} hint={t("Kısayol ile başlatılan kaydın süresi (saniye)")}>
             <Input type="number" min={5} max={600} className="num w-24 text-right" value={secs} onChange={(e) => setSecs(e.target.value)} onBlur={commitSecs} onKeyDown={(e) => e.key === "Enter" && commitSecs()} />
           </Field>
         </Card>
 
-        <Card title="Hakkında" className="col-span-12 lg:col-span-6">
+        <Card title={t("Hakkında")} className="col-span-12 lg:col-span-6">
           <div className="text-[13px] leading-relaxed text-dim">
-            PC Monitor — oyun optimizasyonu, mod profil yönetimi ve canlı telemetri.
+            {t("PC Monitor — oyun optimizasyonu, mod profil yönetimi ve canlı telemetri.")}
             <br />
             Tauri v2 · Rust · React
             {hw && (

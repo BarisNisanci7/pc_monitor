@@ -1,6 +1,8 @@
 // IPC contract between the Rust backend and the React frontend.
 // Every struct on the Rust side is serialized with serde(rename_all = "camelCase").
 
+import { t } from "./i18n";
+
 export type CpuTopologyKind = "dualCcdX3d" | "multiCcd" | "hybrid" | "uniform";
 export type CoreGroupKind = "vcache" | "frequency" | "performance" | "efficiency" | "all";
 
@@ -44,6 +46,8 @@ export interface MonitorInfo {
   width: number;
   height: number;
   refreshHz: number;
+  /** Rates offered at the current resolution, ascending. */
+  refreshRates: number[];
   primary: boolean;
 }
 
@@ -71,6 +75,31 @@ export interface HardwareProfile {
   disks: DiskInfo[];
   isAdmin: boolean;
   isLaptop: boolean;
+}
+
+// ---------- Battery (polled; empty on desktops) ----------
+
+export type BatteryState = "charging" | "discharging" | "full" | "idle";
+
+export interface BatteryInfo {
+  name: string;
+  manufacturer: string;
+  /** Driver chemistry code, e.g. "LION". */
+  chemistry: string;
+  designMwh: number | null;
+  fullMwh: number | null;
+  remainingMwh: number | null;
+  cycleCount: number | null;
+  voltageMv: number | null;
+  /** Positive while charging, negative while discharging. */
+  rateMw: number | null;
+  onAc: boolean;
+  state: BatteryState;
+  /** Full-charge capacity as % of design capacity. */
+  healthPct: number | null;
+  chargePct: number | null;
+  /** To empty while discharging, to full while charging. */
+  minutesLeft: number | null;
 }
 
 // ---------- Telemetry (event "telemetry", 1 Hz) ----------
@@ -226,7 +255,7 @@ export interface LimitCopy {
   pl2Enabled: boolean;
 }
 
-export type RgbMode = "static" | "rainbow" | "temperature" | "off";
+export type RgbMode = "static" | "rainbow" | "temperature" | "breathing" | "off";
 
 export interface RgbConfig {
   mode: RgbMode;
@@ -257,9 +286,9 @@ export const TEMP_STOPS_MAX = 6;
 
 /** Same rules as validate_temp_stops() on the Rust side; returns the problem or null. */
 export function tempStopsError(stops: TempStop[]): string | null {
-  if (stops.length < TEMP_STOPS_MIN || stops.length > TEMP_STOPS_MAX) return `${TEMP_STOPS_MIN} ile ${TEMP_STOPS_MAX} arası renk durağı olmalı`;
-  if (stops.some((s) => !Number.isFinite(s.tempC) || s.tempC < 0 || s.tempC > 120)) return "Sıcaklıklar 0 ile 120 °C arasında olmalı";
-  if (stops.some((s, i) => i > 0 && s.tempC <= stops[i - 1].tempC)) return "Sıcaklıklar küçükten büyüğe ve birbirinden farklı olmalı";
+  if (stops.length < TEMP_STOPS_MIN || stops.length > TEMP_STOPS_MAX) return t("{min} ile {max} arası renk durağı olmalı", { min: TEMP_STOPS_MIN, max: TEMP_STOPS_MAX });
+  if (stops.some((s) => !Number.isFinite(s.tempC) || s.tempC < 0 || s.tempC > 120)) return t("Sıcaklıklar 0 ile 120 °C arasında olmalı");
+  if (stops.some((s, i) => i > 0 && s.tempC <= stops[i - 1].tempC)) return t("Sıcaklıklar küçükten büyüğe ve birbirinden farklı olmalı");
   return null;
 }
 
@@ -327,6 +356,51 @@ export interface Settings {
   sensorLog: boolean;
   /** Notify once per game session when the CPU stays throttled. */
   throttleAlert: boolean;
+  /** Host the network card pings; empty = no ping. */
+  pingHost: string;
+  /** Screen colour mode through the gamma ramp. */
+  displayColorMode: DisplayColorMode;
+  /** Key remaps and macros. */
+  keys: KeysConfig;
+  /** Telemetry panel widgets and their sizes. */
+  panelLayout: PanelLayout;
+  /** UI language. */
+  language: "tr" | "en";
+  /** Laptop: power plan / refresh rate per power source. */
+  powerSource: PowerSourceConfig;
+  /** Lights off while locked, when idle or during set hours. */
+  lightSchedule: LightSchedule;
+  /** Per-game fan preset / lighting, by game id. */
+  gameLooks: Record<string, GameLook>;
+  /** Swallow the Windows keys while a game is in front. */
+  blockWinKeyInGame: boolean;
+  /** Windows notifications off for the length of a game session. */
+  muteNotificationsInGame: boolean;
+}
+
+/** A game's own fans and lights while it runs. fanPreset "none" = the general in-game preset; rgb null = usual lighting. */
+export interface GameLook {
+  fanPreset: FanPreset | "none";
+  rgb: RgbConfig | null;
+}
+
+export interface LightSchedule {
+  offWhenLocked: boolean;
+  /** Minutes without keyboard / mouse input; 0 = never. */
+  idleMinutes: number;
+  hoursEnabled: boolean;
+  /** "HH:MM" local time; may cross midnight. */
+  offFrom: string;
+  offTo: string;
+}
+
+/** "none" / 0 leave that setting alone. */
+export interface PowerSourceConfig {
+  enabled: boolean;
+  acPlan: string;
+  batteryPlan: string;
+  acRefreshHz: number;
+  batteryRefreshHz: number;
 }
 
 export interface UpdateInfo {
@@ -547,4 +621,136 @@ export interface BenchmarkResult extends BenchmarkSummary {
   samples: BenchmarkSampleRow[];
   /** Frame times in ms (downsampled to at most ~4000 points for plotting). */
   frametimes: number[];
+}
+
+// ---------- Disk health (NVMe health log; no admin needed) ----------
+
+export interface NvmeHealth {
+  criticalWarning: number;
+  tempC: number | null;
+  availableSparePct: number;
+  spareThresholdPct: number;
+  /** Share of the rated write endurance used; may pass 100. */
+  percentageUsed: number;
+  dataReadGb: number;
+  dataWrittenGb: number;
+  powerCycles: number;
+  powerOnHours: number;
+  unsafeShutdowns: number;
+  mediaErrors: number;
+}
+
+export interface DiskHealth {
+  index: number;
+  model: string;
+  serial: string;
+  firmware: string;
+  bus: string;
+  nvme: NvmeHealth | null;
+  verdict: "good" | "warning" | "bad" | "unknown";
+  notes: string[];
+}
+
+// ---------- Network ----------
+
+export interface NetAdapter {
+  index: number;
+  name: string;
+  description: string;
+  kind: "wifi" | "ethernet" | "other";
+  connected: boolean;
+  linkMbps: number | null;
+  /** Bytes per second since the previous reading. */
+  rxBps: number | null;
+  txBps: number | null;
+  rxTotal: number;
+  txTotal: number;
+}
+
+export interface NetSnapshot {
+  adapters: NetAdapter[];
+  pingHost: string;
+  pingMs: number | null;
+  pingError: string | null;
+}
+
+// ---------- Screen colour mode ----------
+
+export type DisplayColorMode = "standard" | "reading" | "warm" | "night";
+
+export interface ColorModeStatus {
+  mode: string;
+  /** 0–1; below 1 when Windows only accepted a milder ramp. */
+  strength: number;
+  error: string | null;
+}
+
+// ---------- Key remaps and macros ----------
+
+export interface KeyRemap {
+  from: number;
+  /** 0 = the key does nothing. */
+  to: number;
+}
+
+export type MacroStep =
+  | { kind: "key"; vk: number; mods?: number }
+  | { kind: "text"; text: string }
+  | { kind: "delay"; ms: number };
+
+export interface Macro {
+  id: string;
+  name: string;
+  enabled: boolean;
+  /** Hotkey: virtual-key code + modifier bits (1 Ctrl, 2 Alt, 4 Shift, 8 Win). */
+  vk: number;
+  mods: number;
+  steps: MacroStep[];
+}
+
+export interface KeysConfig {
+  remapsEnabled: boolean;
+  remaps: KeyRemap[];
+  macrosEnabled: boolean;
+  macros: Macro[];
+}
+
+// ---------- Drivers and BIOS ----------
+
+export interface DriverInfo {
+  category: "gpu" | "net" | "audio" | "bluetooth" | "storage" | "chipset";
+  device: string;
+  version: string;
+  /** YYYY-MM-DD */
+  date: string | null;
+  provider: string;
+  updateUrl: string | null;
+  /** Devices this driver package covers (chipset rows are grouped). */
+  count: number;
+}
+
+export interface FirmwareInfo {
+  biosVendor: string;
+  biosVersion: string;
+  biosDate: string | null;
+  systemVendor: string;
+  systemModel: string;
+  supportUrl: string | null;
+  drivers: DriverInfo[];
+}
+
+// ---------- Telemetry panel layout ----------
+
+export type PanelWidgetId = "fps" | "cpu" | "gpu" | "memory" | "temps" | "power" | "fans" | "cores" | "network" | "clock";
+
+export interface PanelWidget {
+  id: PanelWidgetId;
+  /** Width and height in grid cells. */
+  w: number;
+  h: number;
+}
+
+export interface PanelLayout {
+  columns: number;
+  widgets: PanelWidget[];
 }

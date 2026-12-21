@@ -1,0 +1,47 @@
+//! The few texts the Rust side shows by itself (tray menu, Windows notifications) in the
+//! chosen UI language. Everything else reaches the user through the web UI, which
+//! translates backend messages itself (src/lib/i18n.ts, tb()).
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static EN: AtomicBool = AtomicBool::new(false);
+
+/// "tr" or "en"; anything else counts as Turkish.
+pub fn set(lang: &str) {
+    EN.store(lang == "en", Ordering::Relaxed);
+}
+
+pub fn en() -> bool {
+    EN.load(Ordering::Relaxed)
+}
+
+pub fn valid(lang: &str) -> bool {
+    matches!(lang, "tr" | "en")
+}
+
+/// English for a fixed Turkish text; the Turkish text itself when Turkish is on or no
+/// translation exists.
+pub fn tr<'a>(s: &'a str) -> &'a str {
+    if !en() {
+        return s;
+    }
+    match s {
+        "PC Monitor'ü göster" => "Show PC Monitor",
+        "Telemetri paneli" => "Telemetry panel",
+        "Benchmark başlat / durdur" => "Start / stop benchmark",
+        "Oyun içi göstergeyi aç / kapat" => "Toggle in-game overlay",
+        "Çıkış" => "Quit",
+        "Fan profili" => "Fan profile",
+        "Otomatik" => "Automatic",
+        "Sessiz" => "Silent",
+        "Dengeli" => "Balanced",
+        "Performans" => "Performance",
+        "Maksimum" => "Maximum",
+        "Özel" => "Custom",
+        "İşlemci" => "CPU",
+        "Ekran kartı" => "GPU",
+        "PC Monitor — yüksek sıcaklık" => "PC Monitor — high temperature",
+        "PC Monitor — işlemci kısılıyor" => "PC Monitor — CPU is throttling",
+        _ => s,
+    }
+}

@@ -6,13 +6,14 @@ import { FAN_PRESETS, fmt, sensorDigits, sensorUnit, tempColor } from "../lib/fo
 import type { BridgeState, BridgeStatus, CpuLimits, FanControl, FanCurve, FanMode, FanPreset, LimitPair, LimitReason, Sensor } from "../lib/types";
 import { CurveEditor } from "../components/charts";
 import { Badge, Btn, Card, Empty, Input, Notice, PageHeader, Segmented, Select, Toggle } from "../components/ui";
+import { locale, t, tb } from "../lib/i18n";
 
 const STATUS: Record<BridgeStatus, { label: string; tone: "ok" | "warn" | "hot" | "dim" }> = {
-  running: { label: "Çalışıyor", tone: "ok" },
-  starting: { label: "Başlatılıyor", tone: "warn" },
-  stopped: { label: "Durduruldu", tone: "dim" },
-  error: { label: "Hata", tone: "hot" },
-  missing: { label: "Köprü bulunamadı", tone: "hot" },
+  running: { label: t("Çalışıyor"), tone: "ok" },
+  starting: { label: t("Başlatılıyor"), tone: "warn" },
+  stopped: { label: t("Durduruldu"), tone: "dim" },
+  error: { label: t("Hata"), tone: "hot" },
+  missing: { label: t("Köprü bulunamadı"), tone: "hot" },
 };
 
 const DEFAULT_POINTS: [number, number][] = [
@@ -42,25 +43,25 @@ function LimitBar({ label, desc, unit, pair, digits = 0 }: { label: string; desc
       </div>
       <div className="mt-1 flex justify-between text-[11px] text-faint">
         <span>{desc}</span>
-        <span className="num">%{p.toFixed(0)}</span>
+        <span className="num">{locale() === "en-US" ? `${p.toFixed(0)}%` : `%${p.toFixed(0)}`}</span>
       </div>
     </div>
   );
 }
 
 const REASON_LABEL: Record<LimitReason, string> = {
-  pl1: "PL1 (uzun süreli güç)",
-  pl2: "PL2 (kısa süreli güç)",
-  thermal: "Sıcaklık",
-  prochot: "PROCHOT (harici ısıl sinyal)",
+  pl1: t("PL1 (uzun süreli güç)"),
+  pl2: t("PL2 (kısa süreli güç)"),
+  thermal: t("Sıcaklık"),
+  prochot: t("PROCHOT (harici ısıl sinyal)"),
 };
 
 function CpuLimitsCard({ limits }: { limits: CpuLimits }) {
   if (limits.vendor === "intel") {
     return (
-      <Card title="İşlemci Güç Limitleri (Intel)" icon={<Gauge />} bodyClass="flex flex-col gap-3">
+      <Card title={t("İşlemci Güç Limitleri (Intel)")} icon={<Gauge />} bodyClass="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
-          <span className="text-dim">Şu an sınırlayan:</span>
+          <span className="text-dim">{t("Şu an sınırlayan:")}</span>
           {limits.reasons.length ? (
             limits.reasons.map((r) => (
               <Badge key={r} tone={r === "thermal" || r === "prochot" ? "hot" : "warn"}>
@@ -68,14 +69,14 @@ function CpuLimitsCard({ limits }: { limits: CpuLimits }) {
               </Badge>
             ))
           ) : (
-            <Badge tone="ok">Yok</Badge>
+            <Badge tone="ok">{t("Yok")}</Badge>
           )}
-          {limits.locked && <Badge tone="dim">BIOS kilitli</Badge>}
+          {limits.locked && <Badge tone="dim">{t("BIOS kilitli")}</Badge>}
         </div>
         {limits.observedCapW != null && (
           <Notice tone="warn">
-            Tam yükte paket gücü <b>~{fmt(limits.observedCapW, 0)} W</b>'ta sabit kalıyor; bu, okunabilen limitlerin altında. Dizüstü gücü ayrıca (EC ya da
-            üretici yazılımı üzerinden) sınırlıyor; işlemcinin fiilen kullanabildiği güç bu.
+            {t("Tam yükte paket gücü")} <b>~{fmt(limits.observedCapW, 0)} W</b>
+            {t("'ta sabit kalıyor; bu, okunabilen limitlerin altında. Dizüstü gücü ayrıca (EC ya da üretici yazılımı üzerinden) sınırlıyor; işlemcinin fiilen kullanabildiği güç bu.")}
           </Notice>
         )}
         <div className="flex flex-wrap gap-6">
@@ -83,15 +84,15 @@ function CpuLimitsCard({ limits }: { limits: CpuLimits }) {
             <LimitBar
               label="PL1"
               unit="W"
-              desc={`Uzun süreli güç${limits.pl1WindowS ? ` · τ ${fmt(limits.pl1WindowS, 0)} sn` : ""}${limits.pl1Enabled === false ? " · kapalı" : ""}`}
+              desc={`${t("Uzun süreli güç")}${limits.pl1WindowS ? ` · τ ${fmt(limits.pl1WindowS, 0)} ${t("sn")}` : ""}${limits.pl1Enabled === false ? ` · ${t("kapalı")}` : ""}`}
               pair={limits.pl1}
               digits={1}
             />
           )}
           {limits.pl2 && (
-            <LimitBar label="PL2" unit="W" desc={`Kısa süreli (boost) güç${limits.pl2Enabled === false ? " · kapalı" : ""}`} pair={limits.pl2} digits={1} />
+            <LimitBar label="PL2" unit="W" desc={`${t("Kısa süreli (boost) güç")}${limits.pl2Enabled === false ? ` · ${t("kapalı")}` : ""}`} pair={limits.pl2} digits={1} />
           )}
-          {limits.thm && <LimitBar label="Sıcaklık" unit="°C" desc="TjMax (ofset dahil)" pair={limits.thm} digits={0} />}
+          {limits.thm && <LimitBar label={t("Sıcaklık")} unit="°C" desc={t("TjMax (ofset dahil)")} pair={limits.thm} digits={0} />}
         </div>
         {(limits.msr || limits.mmio || limits.ec) && (
           <div className="num flex flex-wrap gap-x-6 gap-y-1 text-[11px] text-dim">
@@ -102,39 +103,36 @@ function CpuLimitsCard({ limits }: { limits: CpuLimits }) {
               MMIO:{" "}
               {limits.mmio ? (
                 <>
-                  PL1 {limits.mmio.pl1Enabled ? fmt(limits.mmio.pl1, 0) + " W" : "kapalı"} · PL2 {limits.mmio.pl2Enabled ? fmt(limits.mmio.pl2, 0) + " W" : "kapalı"}
+                  PL1 {limits.mmio.pl1Enabled ? fmt(limits.mmio.pl1, 0) + " W" : t("kapalı")} · PL2 {limits.mmio.pl2Enabled ? fmt(limits.mmio.pl2, 0) + " W" : t("kapalı")}
                 </>
               ) : (
-                "okunamadı"
+                t("okunamadı")
               )}
             </span>
             {limits.ec && (
               <span>
-                EC (üretici güç modu): PL1 {fmt(limits.ec.pl1, 0)} W · PL2 {fmt(limits.ec.pl2, 0)} W
+                {t("EC (üretici güç modu)")}: PL1 {fmt(limits.ec.pl1, 0)} W · PL2 {fmt(limits.ec.pl2, 0)} W
                 {limits.ec.pl4 != null ? ` · PL4 ${fmt(limits.ec.pl4, 0)} W` : ""}
               </span>
             )}
           </div>
         )}
         <div className="text-[11px] text-faint">
-          Çubuklar anlık paket gücünü etkin limitle karşılaştırır: MSR, MMIO ve (varsa) dizüstünün EC'sinde tutulan limitlerin en düşüğü.
-          Yükte önce PL2'ye kadar çıkar, τ süresinin ortalaması PL1'i aşınca PL1'e iner. Bazı dizüstüler gücü EC üzerinden ayrıca kısar; bu limit
-          okunamaz ve "şu an sınırlayan" kısmında da görünmeyebilir, ancak tam yükte güç sabit kalırsa kart bunu gözlenen limit olarak bildirir.
+          {t("Çubuklar anlık paket gücünü etkin limitle karşılaştırır: MSR, MMIO ve (varsa) dizüstünün EC'sinde tutulan limitlerin en düşüğü. Yükte önce PL2'ye kadar çıkar, τ süresinin ortalaması PL1'i aşınca PL1'e iner. Bazı dizüstüler gücü EC üzerinden ayrıca kısar; bu limit okunamaz ve \"şu an sınırlayan\" kısmında da görünmeyebilir, ancak tam yükte güç sabit kalırsa kart bunu gözlenen limit olarak bildirir.")}
         </div>
       </Card>
     );
   }
   return (
-    <Card title="İşlemci Güç Limitleri (Precision Boost)" icon={<Gauge />} bodyClass="flex flex-col gap-3">
+    <Card title={t("İşlemci Güç Limitleri (Precision Boost)")} icon={<Gauge />} bodyClass="flex flex-col gap-3">
       <div className="flex flex-wrap gap-6">
-        {limits.ppt && <LimitBar label="PPT" unit="W" desc="Paket gücü" pair={limits.ppt} digits={1} />}
-        {limits.tdc && <LimitBar label="TDC" unit="A" desc="Sürekli akım" pair={limits.tdc} digits={1} />}
-        {limits.edc && <LimitBar label="EDC" unit="A" desc="Tepe akım" pair={limits.edc} digits={1} />}
-        {limits.thm && <LimitBar label="Sıcaklık" unit="°C" desc="Isıl sınır" pair={limits.thm} digits={1} />}
+        {limits.ppt && <LimitBar label="PPT" unit="W" desc={t("Paket gücü")} pair={limits.ppt} digits={1} />}
+        {limits.tdc && <LimitBar label="TDC" unit="A" desc={t("Sürekli akım")} pair={limits.tdc} digits={1} />}
+        {limits.edc && <LimitBar label="EDC" unit="A" desc={t("Tepe akım")} pair={limits.edc} digits={1} />}
+        {limits.thm && <LimitBar label={t("Sıcaklık")} unit="°C" desc={t("Isıl sınır")} pair={limits.thm} digits={1} />}
       </div>
       <div className="text-[11px] text-faint">
-        İşlemci bu limitlerden birine dayandığında boost frekansı düşer. Değerler AMD SMU güç tablosundan salt okunur (tablo {limits.tableVersion}); limitler
-        BIOS'taki PBO ayarlarından gelir.
+        {t("İşlemci bu limitlerden birine dayandığında boost frekansı düşer. Değerler AMD SMU güç tablosundan salt okunur (tablo {version}); limitler BIOS'taki PBO ayarlarından gelir.", { version: limits.tableVersion })}
       </div>
     </Card>
   );
@@ -175,7 +173,7 @@ function FanCard({
     if (m === "auto") {
       setDirty(false);
       if (curve) await call(api.deleteFanCurve(control.id));
-      await call(api.fanAuto(control.id), `${control.name}: otomatik`);
+      await call(api.fanAuto(control.id), t("{name}: otomatik", { name: control.name }));
       onChanged();
     } else if (m === "manual") {
       setDirty(false);
@@ -190,7 +188,7 @@ function FanCard({
   const saveCurve = async () => {
     if (!draft.sourceSensorId) return;
     const pts = [...draft.points].sort((a, b) => a[0] - b[0]);
-    await call(api.saveFanCurve({ ...draft, points: pts, enabled: true, controlId: control.id }), "Fan eğrisi kaydedildi");
+    await call(api.saveFanCurve({ ...draft, points: pts, enabled: true, controlId: control.id }), t("Fan eğrisi kaydedildi"));
     setDirty(false);
     onChanged();
   };
@@ -212,16 +210,16 @@ function FanCard({
           {fmt(control.rpm, 0, " RPM")} · <span className="text-accent">{fmt(control.percent, 0, "%")}</span>
         </span>
       </div>
-      {locked && <div className="mb-2 text-xs text-faint">Fan profili bu fanı yönetiyor. Fan başına ayar için profili &quot;Özel&quot; yapın.</div>}
+      {locked && <div className="mb-2 text-xs text-faint">{t("Fan profili bu fanı yönetiyor. Fan başına ayar için profili \"Özel\" yapın.")}</div>}
       <div className={locked ? "pointer-events-none opacity-40" : undefined} aria-disabled={locked}>
       <div className="mb-2">
         <Segmented<FanMode>
           value={mode}
           onChange={(m) => void switchMode(m)}
           options={[
-            { value: "auto", label: "Otomatik" },
-            { value: "manual", label: "Manuel" },
-            { value: "curve", label: "Eğri" },
+            { value: "auto", label: t("Otomatik") },
+            { value: "manual", label: t("Manuel") },
+            { value: "curve", label: t("Eğri") },
           ]}
         />
       </div>
@@ -246,11 +244,11 @@ function FanCard({
       {mode === "curve" && (
         <div className="flex flex-col gap-2">
           {tempSensors.length === 0 ? (
-            <Notice>Eğri için kaynak sıcaklık sensörü bulunamadı.</Notice>
+            <Notice>{t("Eğri için kaynak sıcaklık sensörü bulunamadı.")}</Notice>
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-2 text-xs text-dim">
-                Kaynak
+                {t("Kaynak")}
                 <Select
                   className="max-w-64 flex-1"
                   value={draft.sourceSensorId}
@@ -258,7 +256,7 @@ function FanCard({
                   options={tempSensors.map((s) => ({ value: s.id, label: `${s.hardware} · ${s.name}` }))}
                 />
                 <span className="num" style={{ color: tempColor(srcTemp) }}>{fmt(srcTemp, 0, "°C")}</span>
-                <span className="ml-auto">Histerezis</span>
+                <span className="ml-auto">{t("Histerezis")}</span>
                 <Input
                   type="number"
                   min={0}
@@ -302,13 +300,13 @@ function FanCard({
                     upd({ points: [...draft.points, [Math.min(100, last[0] + 5), last[1]]] });
                   }}
                 >
-                  <Plus /> Nokta
+                  <Plus /> {t("Nokta")}
                 </Btn>
                 <Btn small variant="primary" className="ml-auto" disabled={!dirty || !draft.sourceSensorId} onClick={() => void saveCurve()}>
-                  {curve?.enabled && !dirty ? "Eğri etkin" : "Kaydet & uygula"}
+                  {curve?.enabled && !dirty ? t("Eğri etkin") : t("Kaydet & uygula")}
                 </Btn>
               </div>
-              <div className="text-[11px] text-faint">Noktaları sürükleyin · boş alana çift tık: ekle · noktaya çift tık: sil</div>
+              <div className="text-[11px] text-faint">{t("Noktaları sürükleyin · boş alana çift tık: ekle · noktaya çift tık: sil")}</div>
             </>
           )}
         </div>
@@ -337,7 +335,7 @@ export default function Sensors() {
     for (const s of sensors) {
       if (kind !== "all" && s.kind !== kind) continue;
       if (ql && !`${s.hardware} ${s.name}`.toLowerCase().includes(ql)) continue;
-      const k = s.hardware || "Diğer";
+      const k = s.hardware || t("Diğer");
       if (!map.has(k)) map.set(k, []);
       map.get(k)!.push(s);
     }
@@ -362,20 +360,20 @@ export default function Sensors() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        title="Sensörler & Fanlar"
-        sub="LibreHardwareMonitor köprüsü: anakart/CPU sensörleri, fan kontrolü ve FPS ölçümü"
+        title={t("Sensörler & Fanlar")}
+        sub={t("LibreHardwareMonitor köprüsü: anakart/CPU sensörleri, fan kontrolü ve FPS ölçümü")}
         right={
           <>
             <Badge tone={STATUS[status]?.tone ?? "dim"}>{STATUS[status]?.label ?? status}</Badge>
-            {bridge?.status === "running" && <Badge tone={bridge.elevated ? "ok" : "warn"}>{bridge.elevated ? "Yönetici" : "Kısıtlı"}</Badge>}
+            {bridge?.status === "running" && <Badge tone={bridge.elevated ? "ok" : "warn"}>{bridge.elevated ? t("Yönetici") : t("Kısıtlı")}</Badge>}
             {bridge?.fpsAvailable && <Badge tone="accent">FPS</Badge>}
             {status === "running" || status === "starting" ? (
               <Btn variant="danger" onClick={() => void call(api.bridgeStop()).then(refresh)}>
-                <Square /> Durdur
+                <Square /> {t("Durdur")}
               </Btn>
             ) : (
               <Btn variant="primary" onClick={() => void call(api.bridgeStart(settings?.bridgeElevated ?? true)).then(refresh)}>
-                <Play /> Gelişmiş sensörleri başlat
+                <Play /> {t("Gelişmiş sensörleri başlat")}
               </Btn>
             )}
           </>
@@ -383,14 +381,15 @@ export default function Sensors() {
       />
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto pr-1 [&>*]:shrink-0">
-        {(bridge?.message || error) && <Notice tone={status === "error" || status === "missing" || error ? "hot" : "accent"}>{bridge?.message ?? error}</Notice>}
+        {(bridge?.message || error) && <Notice tone={status === "error" || status === "missing" || error ? "hot" : "accent"}>{tb(bridge?.message ?? error ?? "")}</Notice>}
         {bridge?.fanBoost && (
           <Notice tone="warn">
             <div className="flex flex-wrap items-center gap-4">
               <span className="min-w-0 flex-1">
-                Fanlar <b>tam hız (boost) modunda</b>: EC her iki fanı sıcaklıktan bağımsız maksimumda tutuyor. Bu mod klavyedeki fan kısayolu (Fn) veya Control Center ile açılır; açıkken fan profilleri etki etmez.
+                {t("Fanlar")} <b>{t("tam hız (boost) modunda")}</b>
+                {t(": EC her iki fanı sıcaklıktan bağımsız maksimumda tutuyor. Bu mod klavyedeki fan kısayolu (Fn) veya Control Center ile açılır; açıkken fan profilleri etki etmez.")}
               </span>
-              <Btn onClick={() => void call(api.fanBoostOff(), "Tam hız modu kapatıldı")}>Tam hız modunu kapat</Btn>
+              <Btn onClick={() => void call(api.fanBoostOff(), t("Tam hız modu kapatıldı"))}>{t("Tam hız modunu kapat")}</Btn>
             </div>
           </Notice>
         )}
@@ -398,36 +397,34 @@ export default function Sensors() {
         {status !== "running" && (
           <Card bodyClass="flex flex-wrap items-center gap-4">
             <div className="min-w-64 flex-1 text-[13px] leading-relaxed text-dim">
-              Çekirdek sıcaklıkları, CPU güç tüketimi, anakart fanları ve FPS sayacı için yardımcı köprü işlemi gerekir. Donanım portlarına erişim
-              yönetici yetkisi ister; başlatırken Windows UAC onayı sorulur. Köprü olmadan uygulama temel telemetriyle çalışmaya devam eder.
+              {t("Çekirdek sıcaklıkları, CPU güç tüketimi, anakart fanları ve FPS sayacı için yardımcı köprü işlemi gerekir. Donanım portlarına erişim yönetici yetkisi ister; başlatırken Windows UAC onayı sorulur. Köprü olmadan uygulama temel telemetriyle çalışmaya devam eder.")}
             </div>
             <div className="w-72">
               <Toggle
                 checked={settings?.bridgeElevated ?? true}
                 disabled={!settings}
                 onChange={(v) => update({ bridgeElevated: v })}
-                label="Yönetici olarak başlat"
-                hint="Kapalıyken yalnızca yetki gerektirmeyen sensörler okunur; fan kontrolü ve FPS çalışmayabilir."
+                label={t("Yönetici olarak başlat")}
+                hint={t("Kapalıyken yalnızca yetki gerektirmeyen sensörler okunur; fan kontrolü ve FPS çalışmayabilir.")}
               />
-              <Toggle checked={settings?.startBridgeOnLaunch ?? false} disabled={!settings} onChange={(v) => update({ startBridgeOnLaunch: v })} label="Uygulama açılışında başlat" />
+              <Toggle checked={settings?.startBridgeOnLaunch ?? false} disabled={!settings} onChange={(v) => update({ startBridgeOnLaunch: v })} label={t("Uygulama açılışında başlat")} />
             </div>
           </Card>
         )}
 
         {bridge?.ecBackend && (
-          <Card title={`Deneysel: Dizüstü EC fan kontrolü (${bridge.ecBackend})`} icon={<ShieldAlert />}>
+          <Card title={t("Deneysel: Dizüstü EC fan kontrolü ({backend})", { backend: bridge.ecBackend })} icon={<ShieldAlert />}>
             <Notice tone="warn">
-              <b>Uyarı:</b> Bu özellik gömülü denetleyiciye (EC) doğrudan yazar ve üretici tarafından desteklenmez. Yanlış fan hızı aşırı ısınmaya,
-              kararsızlığa veya donanım hasarına yol açabilir. Fanları düşük hıza sabitleyip yük altında bırakmayın; sorun olursa bilgisayarı
-              yeniden başlatmak EC'yi fabrika davranışına döndürür. Sorumluluk size aittir.
+              <b>{t("Uyarı:")}</b>{" "}
+              {t("Bu özellik gömülü denetleyiciye (EC) doğrudan yazar ve üretici tarafından desteklenmez. Yanlış fan hızı aşırı ısınmaya, kararsızlığa veya donanım hasarına yol açabilir. Fanları düşük hıza sabitleyip yük altında bırakmayın; sorun olursa bilgisayarı yeniden başlatmak EC'yi fabrika davranışına döndürür. Sorumluluk size aittir.")}
             </Notice>
             <div className="mt-2">
               <Toggle
                 checked={settings?.ecFanControl ?? false}
                 disabled={!settings}
                 onChange={(v) => update({ ecFanControl: v })}
-                label="EC fan kontrolünü etkinleştir"
-                hint={bridge.ecEnabled ? "Etkin — dizüstü fanları aşağıda kontrol edilebilir." : "Kapalı — EC yalnızca okunur, yazma yapılmaz. Değişiklik köprü yeniden başlatılınca geçerli olabilir."}
+                label={t("EC fan kontrolünü etkinleştir")}
+                hint={bridge.ecEnabled ? t("Etkin — dizüstü fanları aşağıda kontrol edilebilir.") : t("Kapalı — EC yalnızca okunur, yazma yapılmaz. Değişiklik köprü yeniden başlatılınca geçerli olabilir.")}
               />
             </div>
           </Card>
@@ -435,19 +432,19 @@ export default function Sensors() {
 
         {bridge?.cpuLimits && <CpuLimitsCard limits={bridge.cpuLimits} />}
 
-        <Card title="Fan Kontrolü" icon={<Fan />} bodyClass="flex flex-col gap-4">
+        <Card title={t("Fan Kontrolü")} icon={<Fan />} bodyClass="flex flex-col gap-4">
           <div className="rounded-lg border border-accent/25 bg-accent/5 p-4">
             <div className="mb-2 flex flex-wrap items-center gap-4">
-              <span className="text-[13px] font-semibold">Fan profili</span>
+              <span className="text-[13px] font-semibold">{t("Fan profili")}</span>
               <Segmented<FanPreset> value={preset} onChange={(p) => void setPreset(p)} options={FAN_PRESETS.map((p) => ({ value: p.value, label: p.label }))} />
               <div className="ml-auto flex items-center gap-2 text-xs text-dim">
-                Oyun sırasında fan profili
+                {t("Oyun sırasında fan profili")}
                 <Select<FanPreset | "none">
                   className="h-7"
                   disabled={!settings}
                   value={settings?.gameFanPreset ?? "none"}
                   onChange={(v) => update({ gameFanPreset: v })}
-                  options={[{ value: "none" as const, label: "Değiştirme" }, ...FAN_PRESETS.filter((p) => p.value !== "custom").map((p) => ({ value: p.value, label: p.label }))]}
+                  options={[{ value: "none" as const, label: t("Değiştirme") }, ...FAN_PRESETS.filter((p) => p.value !== "custom").map((p) => ({ value: p.value, label: p.label }))]}
                 />
               </div>
             </div>
@@ -456,14 +453,14 @@ export default function Sensors() {
 
           {controls.length === 0 && (
             <Notice tone="warn">
-              Profilin uygulanabilmesi için kontrol edilebilir fan gerekli; şu an hiç fan kontrolü yok. Seçiminiz kaydedilir ve fanlar göründüğünde uygulanır.{" "}
+              {t("Profilin uygulanabilmesi için kontrol edilebilir fan gerekli; şu an hiç fan kontrolü yok. Seçiminiz kaydedilir ve fanlar göründüğünde uygulanır.")}{" "}
               {status !== "running"
-                ? "Önce gelişmiş sensör köprüsünü (yönetici olarak) başlatın."
+                ? t("Önce gelişmiş sensör köprüsünü (yönetici olarak) başlatın.")
                 : bridge?.ecBackend
                   ? bridge.ecEnabled
-                    ? "EC fan kontrolü açık ama fanlar listelenmedi; yukarıdaki köprü mesajına bakın."
-                    : "Bu dizüstünde fanlar EC üzerinden yönetiliyor: yukarıdaki deneysel \"EC fan kontrolünü etkinleştir\" seçeneğini açın."
-                  : "Masaüstü anakartlarda SuperIO desteği ve PawnIO sürücüsü gerekir; dizüstülerde Uniwill/Tongfang ve Clevo kasaları desteklenir (Clevo için üreticinin Control Center sürücüsü kurulu olmalı)."}
+                    ? t("EC fan kontrolü açık ama fanlar listelenmedi; yukarıdaki köprü mesajına bakın.")
+                    : t("Bu dizüstünde fanlar EC üzerinden yönetiliyor: yukarıdaki deneysel \"EC fan kontrolünü etkinleştir\" seçeneğini açın.")
+                  : t("Masaüstü anakartlarda SuperIO desteği ve PawnIO sürücüsü gerekir; dizüstülerde Uniwill/Tongfang ve Clevo kasaları desteklenir (Clevo için üreticinin Control Center sürücüsü kurulu olmalı).")}
             </Notice>
           )}
 
@@ -477,13 +474,13 @@ export default function Sensors() {
         </Card>
 
         <Card
-          title={`Sensörler (${sensors.length})`}
+          title={t("Sensörler ({count})", { count: sensors.length })}
           icon={<Thermometer />}
           bodyClass="p-0"
           right={
             <>
-              <Input placeholder="Ara…" value={q} onChange={(e) => setQ(e.target.value)} className="h-7 w-36" />
-              <Select className="h-7" value={kind} onChange={setKind} options={[{ value: "all", label: "Tüm türler" }, ...kinds.map((k) => ({ value: k, label: k }))]} />
+              <Input placeholder={t("Ara…")} value={q} onChange={(e) => setQ(e.target.value)} className="h-7 w-36" />
+              <Select className="h-7" value={kind} onChange={setKind} options={[{ value: "all", label: t("Tüm türler") }, ...kinds.map((k) => ({ value: k, label: k }))]} />
             </>
           }
         >
@@ -515,7 +512,7 @@ export default function Sensors() {
               </div>
             ))
           ) : (
-            <Empty>{sensors.length ? "Filtreyle eşleşen sensör yok" : "Sensör verisi yok — köprü çalışmıyor."}</Empty>
+            <Empty>{sensors.length ? t("Filtreyle eşleşen sensör yok") : t("Sensör verisi yok — köprü çalışmıyor.")}</Empty>
           )}
         </Card>
       </div>

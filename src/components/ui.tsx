@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
 import { dismissToast, useToasts } from "../lib/store";
+import { t } from "../lib/i18n";
 
 export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
@@ -250,7 +251,7 @@ export function Modal({ title, onClose, children, wide }: { title: ReactNode; on
       >
         <header className="flex h-12 shrink-0 items-center border-b border-line px-5">
           <h3 className="truncate text-sm font-semibold">{title}</h3>
-          <Btn variant="ghost" small className="-mr-2 ml-auto" onClick={onClose} title="Kapat (Esc)">
+          <Btn variant="ghost" small className="-mr-2 ml-auto" onClick={onClose} title={t("Kapat (Esc)")}>
             <X />
           </Btn>
         </header>

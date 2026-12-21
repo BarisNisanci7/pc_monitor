@@ -42,6 +42,63 @@ pub struct Settings {
     pub sensor_log: bool,
     /// Notify once per game session when the CPU stays throttled (power, current or heat).
     pub throttle_alert: bool,
+    /// Host the network card pings (empty = no ping).
+    pub ping_host: String,
+    /// Screen colour mode through the gamma ramp: standard | reading | warm | night.
+    pub display_color_mode: String,
+    /// Key remaps and macros.
+    pub keys: crate::keyhook::KeysConfig,
+    /// Telemetry panel widgets and their sizes.
+    pub panel_layout: PanelLayout,
+    /// UI language: "tr" | "en".
+    pub language: String,
+    /// Swallow the Windows keys while a game is in front.
+    pub block_win_key_in_game: bool,
+    /// Turn Windows notifications off for the length of a game session.
+    pub mute_notifications_in_game: bool,
+    /// Power plan / refresh rate per power source (laptops).
+    pub power_source: PowerSourceConfig,
+    /// Turn the lights off while locked, when idle or during set hours.
+    pub light_schedule: crate::lightsched::LightSchedule,
+    /// Per-game fan preset / lighting, by game id; applied while that game's session runs.
+    pub game_looks: std::collections::HashMap<String, GameLook>,
+}
+
+/// A game's own fans and lights. fan_preset "none" = the general in-game preset; rgb None = the usual lighting.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameLook {
+    pub fan_preset: String,
+    pub rgb: Option<RgbConfig>,
+}
+
+impl Default for GameLook {
+    fn default() -> Self {
+        Self { fan_preset: "none".into(), rgb: None }
+    }
+}
+
+/// What to switch when the laptop is plugged in or unplugged. "none" / 0 = leave alone.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PowerSourceConfig {
+    pub enabled: bool,
+    pub ac_plan: String,
+    pub battery_plan: String,
+    pub ac_refresh_hz: u32,
+    pub battery_refresh_hz: u32,
+}
+
+impl Default for PowerSourceConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            ac_plan: "none".into(),
+            battery_plan: "none".into(),
+            ac_refresh_hz: 0,
+            battery_refresh_hz: 0,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -165,6 +222,16 @@ impl Default for Settings {
             skipped_update: String::new(),
             sensor_log: false,
             throttle_alert: true,
+            ping_host: "1.1.1.1".into(),
+            display_color_mode: "standard".into(),
+            keys: Default::default(),
+            panel_layout: Default::default(),
+            language: "tr".into(),
+            block_win_key_in_game: false,
+            mute_notifications_in_game: false,
+            power_source: PowerSourceConfig::default(),
+            light_schedule: Default::default(),
+            game_looks: Default::default(),
         }
     }
 }
@@ -253,5 +320,57 @@ impl AppState {
             .find(|g| g.id == id)
             .cloned()
             .ok_or_else(|| format!("Oyun bulunamadı: {id}"))
+    }
+}
+
+/// Which widgets the telemetry panel shows, in order, and how big (grid cells).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PanelLayout {
+    pub columns: u8,
+    pub widgets: Vec<PanelWidget>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PanelWidget {
+    pub id: String,
+    pub w: u8,
+    pub h: u8,
+}
+
+pub const PANEL_WIDGETS: [&str; 10] = ["fps", "cpu", "gpu", "memory", "temps", "power", "fans", "cores", "network", "clock"];
+
+impl Default for PanelLayout {
+    fn default() -> Self {
+        let w = |id: &str, w: u8| PanelWidget { id: id.into(), w, h: 1 };
+        Self {
+            columns: 3,
+            widgets: vec![w("fps", 1), w("cpu", 1), w("gpu", 1), w("memory", 1), w("temps", 1), w("power", 1), w("fans", 1), w("cores", 2)],
+        }
+    }
+}
+
+impl PanelLayout {
+    pub fn validate(&self) -> Result<(), String> {
+        if !(1..=6).contains(&self.columns) {
+            return Err("Sütun sayısı 1–6 olmalı".into());
+        }
+        if self.widgets.is_empty() {
+            return Err("Panelde en az bir bileşen olmalı".into());
+        }
+        let mut seen = std::collections::HashSet::new();
+        for w in &self.widgets {
+            if !PANEL_WIDGETS.contains(&w.id.as_str()) {
+                return Err(format!("Bilinmeyen panel bileşeni: {}", w.id));
+            }
+            if !seen.insert(&w.id) {
+                return Err(format!("Bileşen iki kez eklenmiş: {}", w.id));
+            }
+            if !(1..=6).contains(&w.w) || !(1..=4).contains(&w.h) {
+                return Err("Bileşen boyutu geçersiz".into());
+            }
+        }
+        Ok(())
     }
 }

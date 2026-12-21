@@ -1,7 +1,7 @@
 //! Integration-style tests that run against the real machine and a temp directory.
 
 use crate::games::Game;
-use crate::{benchmark, bridge, games, gpu, hardware, logs, profiles, winproc};
+use crate::{automation, battery, benchmark, bridge, games, gpu, hardware, lightsched, logs, optimizer, powersource, profiles, state, winproc};
 use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -260,4 +260,364 @@ fn bridge_connects_unelevated() {
     assert!(b.is_running());
     b.stop();
     assert_eq!(b.state().status, "stopped");
+}
+
+#[test]
+fn battery_reads_this_machine() {
+    let all = battery::read_all();
+    println!("{}", serde_json::to_string_pretty(&all).unwrap());
+    // This must agree with the laptop check the hardware page already uses.
+    assert_eq!(!all.is_empty(), hardware::detect().is_laptop, "battery list vs is_laptop");
+    for b in &all {
+        assert!(b.charge_pct.is_some_and(|c| (0.0..=100.0).contains(&c)), "charge %: {b:?}");
+    }
+}
+
+fn raw_battery() -> battery::Raw {
+    battery::Raw {
+        chemistry: *b"LION",
+        designed: 62_000,
+        full: 49_600,
+        cycle_count: 312,
+        capacity: 24_800,
+        voltage: 15_400,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn battery_derive_discharging() {
+    let b = battery::derive(&battery::Raw { power_state: 0x2, rate: -12_400, ..raw_battery() });
+    assert_eq!(b.state, "discharging");
+    assert!(!b.on_ac);
+    assert_eq!(b.health_pct, Some(80.0));
+    assert_eq!(b.charge_pct, Some(50.0));
+    assert_eq!(b.minutes_left, Some(120)); // 24.8 Wh at 12.4 W
+    assert_eq!(b.cycle_count, Some(312));
+    assert_eq!(b.chemistry, "LION");
+}
+
+#[test]
+fn battery_derive_charging_full_and_unknowns() {
+    let c = battery::derive(&battery::Raw { power_state: 0x1 | 0x4, rate: 24_800, ..raw_battery() });
+    assert_eq!(c.state, "charging");
+    assert_eq!(c.minutes_left, Some(60)); // 24.8 Wh missing at 24.8 W
+
+    let full = battery::derive(&battery::Raw { power_state: 0x1, capacity: 49_600, rate: 0, ..raw_battery() });
+    assert_eq!(full.state, "full");
+    assert_eq!(full.minutes_left, None);
+
+    // Plugged in but held below full (charge limit): not "full", no estimate.
+    let held = battery::derive(&battery::Raw { power_state: 0x1, rate: 0, ..raw_battery() });
+    assert_eq!(held.state, "idle");
+
+    let unknown = battery::derive(&battery::Raw {
+        designed: 0xFFFF_FFFF,
+        cycle_count: 0,
+        voltage: 0xFFFF_FFFF,
+        rate: i32::MIN,
+        power_state: 0x2,
+        ..raw_battery()
+    });
+    assert_eq!(unknown.health_pct, None);
+    assert_eq!(unknown.cycle_count, None);
+    assert_eq!(unknown.voltage_mv, None);
+    assert_eq!(unknown.rate_mw, None);
+    assert_eq!(unknown.minutes_left, None);
+
+    // Relative-capacity drivers: percentages only, no energy figures.
+    let rel = battery::derive(&battery::Raw { capabilities: 0x4000_0000, designed: 100, full: 100, capacity: 40, ..raw_battery() });
+    assert_eq!(rel.charge_pct, Some(40.0));
+    assert_eq!(rel.full_mwh, None);
+    assert_eq!(rel.health_pct, None);
+}
+
+#[test]
+fn power_source_targets() {
+    let cfg = state::PowerSourceConfig {
+        enabled: true,
+        ac_plan: winproc::PLAN_HIGH_PERFORMANCE.into(),
+        battery_plan: "none".into(),
+        ac_refresh_hz: 144,
+        battery_refresh_hz: 60,
+    };
+    let ac = powersource::target(&cfg, true);
+    assert_eq!(ac.plan, Some(winproc::PLAN_HIGH_PERFORMANCE));
+    assert_eq!(ac.refresh_hz, Some(144));
+    let bat = powersource::target(&cfg, false);
+    assert_eq!(bat, powersource::Target { plan: None, refresh_hz: Some(60) });
+    // Defaults leave everything alone.
+    let defaults = state::PowerSourceConfig::default();
+    let off = powersource::target(&defaults, false);
+    assert_eq!(off, powersource::Target { plan: None, refresh_hz: None });
+}
+
+#[test]
+fn power_source_settings_load_from_older_file() {
+    // A settings.json written before this option existed must still load, with it off.
+    let s: state::Settings = serde_json::from_str(r#"{"autoOptimize":false}"#).unwrap();
+    assert!(!s.auto_optimize);
+    assert_eq!(s.power_source, state::PowerSourceConfig::default());
+    let s: state::Settings =
+        serde_json::from_str(r#"{"powerSource":{"enabled":true,"batteryRefreshHz":60}}"#).unwrap();
+    assert!(s.power_source.enabled);
+    assert_eq!(s.power_source.battery_refresh_hz, 60);
+    assert_eq!(s.power_source.ac_plan, "none");
+}
+
+#[test]
+fn power_source_reads_this_machine() {
+    println!("on AC: {:?}", powersource::on_ac());
+    let hw = hardware::detect();
+    let primary = hw.monitors.iter().find(|m| m.primary).expect("primary monitor");
+    println!("primary: {} Hz, offers {:?}", primary.refresh_hz, primary.refresh_rates);
+    assert!(primary.refresh_rates.contains(&primary.refresh_hz), "current rate must be in the list");
+    // Asking for the rate it already runs at changes nothing.
+    assert_eq!(powersource::set_primary_refresh(primary.refresh_hz), Ok(false));
+    assert!(powersource::set_primary_refresh(7).is_err(), "unsupported rate must be refused");
+    // No game session: the plan is not deferred.
+    let mut opt = optimizer::Optimizer::default();
+    assert!(!opt.defer_power_plan(winproc::PLAN_HIGH_PERFORMANCE, true, &temp("power-source")));
+}
+
+/// Really switches the primary display to its lowest rate and back (the screen blinks twice).
+/// Run by hand: cargo test refresh_switch_round_trip -- --ignored --nocapture
+#[test]
+#[ignore]
+fn refresh_switch_round_trip() {
+    let hw = hardware::detect();
+    let primary = hw.monitors.iter().find(|m| m.primary).unwrap();
+    let low = *primary.refresh_rates.first().unwrap();
+    let orig = primary.refresh_hz;
+    println!("{orig} Hz -> {low} Hz -> {orig} Hz");
+    let first = powersource::set_primary_refresh(low);
+    std::thread::sleep(Duration::from_secs(2));
+    let now = hardware::detect_monitors().into_iter().find(|m| m.primary).unwrap().refresh_hz;
+    let back = powersource::set_primary_refresh(orig);
+    assert_eq!(first, Ok(low != orig));
+    assert_eq!(now, low);
+    assert_eq!(back, Ok(low != orig));
+}
+
+#[test]
+fn light_schedule_reasons() {
+    use lightsched::{off_reason, LightSchedule, Probe};
+    let p = |locked: bool, idle_secs: u32, minute_of_day: u32, in_game: bool| Probe { locked, idle_secs, minute_of_day, in_game };
+    let none = LightSchedule::default();
+    assert_eq!(off_reason(&none, &p(true, 99_999, 0, false)), None, "nothing enabled, nothing happens");
+
+    let s = LightSchedule { off_when_locked: true, idle_minutes: 10, hours_enabled: true, off_from: "23:30".into(), off_to: "07:00".into() };
+    assert_eq!(off_reason(&s, &p(true, 0, 12 * 60, false)), Some("locked"));
+    assert_eq!(off_reason(&s, &p(false, 599, 12 * 60, false)), None);
+    assert_eq!(off_reason(&s, &p(false, 600, 12 * 60, false)), Some("idle"));
+    assert_eq!(off_reason(&s, &p(false, 3600, 12 * 60, true)), None, "a game is not idle");
+    // Window across midnight.
+    assert_eq!(off_reason(&s, &p(false, 0, 23 * 60 + 29, false)), None);
+    assert_eq!(off_reason(&s, &p(false, 0, 23 * 60 + 30, false)), Some("hours"));
+    assert_eq!(off_reason(&s, &p(false, 0, 3 * 60, false)), Some("hours"));
+    assert_eq!(off_reason(&s, &p(false, 0, 7 * 60, false)), None, "end is exclusive");
+    // Same-day window.
+    assert!(lightsched::in_window(13 * 60, 9 * 60, 18 * 60));
+    assert!(!lightsched::in_window(20 * 60, 9 * 60, 18 * 60));
+
+    assert_eq!(lightsched::parse_hhmm("7:05"), Some(425));
+    assert_eq!(lightsched::parse_hhmm("24:00"), None);
+    assert!(lightsched::validate(&LightSchedule { hours_enabled: true, off_from: "25:00".into(), ..s.clone() }).is_err());
+    assert!(lightsched::validate(&LightSchedule { hours_enabled: true, off_to: "23:30".into(), ..s.clone() }).is_err());
+    assert!(lightsched::validate(&s).is_ok());
+}
+
+#[test]
+fn light_schedule_probes_this_machine() {
+    // Running unattended in a session: the user's desktop is the input desktop.
+    assert!(lightsched::input_desktop_is_default());
+    let m = lightsched::minute_of_day();
+    assert!(m < 24 * 60);
+    println!("idle {} s, minute {m}", lightsched::idle_secs());
+}
+
+#[test]
+fn breathing_command_and_turnaround() {
+    let cfg = state::RgbConfig { mode: "breathing".into(), r: 200, g: 100, b: 0, brightness: 4, temp_stops: None };
+    assert_eq!(automation::rgb_command(&cfg, Some(90.0)), "breathe 200 100 0 4");
+    let hi = [200.0, 100.0, 0.0];
+    let lo = hi.map(|v: f32| (v * crate::fade::BREATH_LOW).round());
+    let f = crate::fade::Fade { from: lo, to: hi, started: Instant::now(), ms: crate::fade::BREATH_MS };
+    assert_eq!(f.at(Duration::from_millis(crate::fade::BREATH_MS)), (hi, true));
+    let (mid, done) = f.at(Duration::from_millis(crate::fade::BREATH_MS / 2));
+    assert!(!done && mid[0] > lo[0] && mid[0] < hi[0]);
+}
+
+#[test]
+fn keyhook_decisions() {
+    use crate::keyhook::{decide, Verdict, VK_LWIN, VK_RWIN};
+    use std::collections::HashMap;
+    assert_eq!(decide(VK_LWIN, false, true, None), Verdict::Swallow);
+    assert_eq!(decide(VK_RWIN, false, true, None), Verdict::Swallow);
+    assert_eq!(decide(VK_LWIN, false, false, None), Verdict::Pass);
+    assert_eq!(decide(0x41, false, true, None), Verdict::Pass, "only the Windows keys");
+    let map: HashMap<u32, u32> = [(0x14, 0x11), (0x5D, 0)].into(); // Caps Lock → Ctrl, Menu → nothing
+    assert_eq!(decide(0x14, false, false, Some(&map)), Verdict::Replace(0x11));
+    assert_eq!(decide(0x5D, false, false, Some(&map)), Verdict::Swallow);
+    // What the app types itself is never touched again (no loops).
+    assert_eq!(decide(0x14, true, true, Some(&map)), Verdict::Pass);
+    assert_eq!(decide(VK_LWIN, true, true, None), Verdict::Pass);
+}
+
+#[test]
+fn toast_switch_reads() {
+    let v = crate::toasts::get();
+    assert!(v == 0 || v == 1, "{v}");
+}
+
+#[test]
+fn disk_health_this_machine() {
+    let disks = crate::disks::read_all();
+    println!("{}", serde_json::to_string_pretty(&disks).unwrap());
+    assert!(!disks.is_empty(), "at least the system drive");
+    assert!(disks.iter().all(|d| !d.model.is_empty()));
+}
+
+#[test]
+fn nvme_health_parse_and_judge() {
+    let mut p = vec![0u8; 512];
+    p[1..3].copy_from_slice(&(273u16 + 41).to_le_bytes()); // 41 °C
+    p[3] = 100; // spare
+    p[4] = 10; // threshold
+    p[5] = 3; // % used
+    p[48..56].copy_from_slice(&20_000_000u64.to_le_bytes()); // written: 20 M units = 10.24 TB
+    p[128..136].copy_from_slice(&1234u64.to_le_bytes());
+    p[144..152].copy_from_slice(&7u64.to_le_bytes());
+    let h = crate::disks::parse_nvme_health(&p).unwrap();
+    assert!((h.temp_c.unwrap() - 40.85).abs() < 0.01);
+    assert_eq!((h.power_on_hours, h.unsafe_shutdowns, h.percentage_used), (1234, 7, 3));
+    assert!((h.data_written_gb - 10_240.0).abs() < 0.01);
+    assert_eq!(crate::disks::judge(&h).0, "good");
+    let worn = crate::disks::NvmeHealth { percentage_used: 85, ..h.clone() };
+    assert_eq!(crate::disks::judge(&worn).0, "warning");
+    let failing = crate::disks::NvmeHealth { critical_warning: 0x04, media_errors: 2, ..h };
+    let (v, notes) = crate::disks::judge(&failing);
+    assert_eq!(v, "bad");
+    assert_eq!(notes.len(), 2, "{notes:?}");
+}
+
+#[test]
+fn network_reads_this_machine() {
+    let first = crate::net::adapters();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let snap = crate::net::snapshot("127.0.0.1");
+    println!("{}", serde_json::to_string_pretty(&snap).unwrap());
+    assert!(!first.is_empty(), "at least one physical adapter");
+    assert!(snap.adapters.iter().filter(|a| a.connected).all(|a| a.rx_bps.is_some()), "rates on the second reading");
+    assert!(snap.ping_ms.is_some(), "loopback answers");
+    assert!(crate::net::ping("bu-ad-yok.invalid", 300).is_err());
+    assert_eq!(crate::net::rate(100, 1100, 2.0), Some(500.0));
+    assert_eq!(crate::net::rate(1100, 100, 2.0), None, "counter reset");
+}
+
+#[test]
+fn color_ramp_build() {
+    use crate::colorramp::{build, close, mode_scale};
+    let neutral = build([1.0; 3], 1.0);
+    assert_eq!(neutral[2][255], 65535);
+    assert_eq!(neutral[0][128], 128 * 257);
+    let warm = build(mode_scale("warm").unwrap(), 1.0);
+    assert_eq!(warm[0][255], 65535, "red untouched");
+    assert!(warm[2][255] < 46_000, "blue down");
+    let half = build(mode_scale("warm").unwrap(), 0.5);
+    assert!(half[2][255] > warm[2][255] && half[2][255] < 65535);
+    assert!(close(&neutral, &build([1.0; 3], 0.3)));
+    assert!(!close(&neutral, &warm));
+    assert!(mode_scale("nope").is_none());
+}
+
+/// Changes the real screen's colours for a moment: `cargo test color_ramp_probe -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn color_ramp_probe() {
+    let before = crate::colorramp::current();
+    for m in ["reading", "warm", "night"] {
+        let r = crate::colorramp::apply(m);
+        println!("{m}: {:?}", r.as_ref().map(|a| a.strength));
+        std::thread::sleep(std::time::Duration::from_millis(700));
+    }
+    crate::colorramp::reset();
+    let after = crate::colorramp::current().unwrap();
+    assert!(crate::colorramp::close(&after, &crate::colorramp::build([1.0; 3], 1.0)));
+    println!("before was neutral: {:?}", before.map(|b| crate::colorramp::close(&b, &crate::colorramp::build([1.0; 3], 1.0))));
+}
+
+#[test]
+fn macros_match_validate_and_type() {
+    use crate::keyhook::*;
+    let json = r#"{"remapsEnabled":true,"remaps":[{"from":20,"to":17}],"macrosEnabled":true,
+        "macros":[{"id":"a","name":"Selam","vk":112,"mods":3,"steps":[
+            {"kind":"text","text":"gg ğş"},{"kind":"delay","ms":50},{"kind":"key","vk":13}]}]}"#;
+    let c: KeysConfig = serde_json::from_str(json).unwrap();
+    validate(&c).unwrap();
+    assert_eq!(c.macros[0].steps[2], MacroStep::Key { vk: 13, mods: 0 });
+    assert_eq!(match_macro(112, MOD_CTRL | MOD_ALT, &c.macros), Some(0));
+    assert_eq!(match_macro(112, MOD_CTRL, &c.macros), None, "modifiers must match exactly");
+    // Text: a down and an up per UTF-16 unit; Ctrl+Shift+Esc: 3 downs + 3 ups.
+    assert_eq!(step_inputs(&c.macros[0].steps[0]).len(), 10);
+    assert_eq!(step_inputs(&MacroStep::Key { vk: 0x1B, mods: MOD_CTRL | MOD_SHIFT }).len(), 6);
+    assert!(step_inputs(&MacroStep::Delay { ms: 5 }).is_empty());
+
+    let mut bad = c.clone();
+    bad.macros[0].vk = 0x11; // Ctrl alone is not a hotkey
+    assert!(validate(&bad).is_err());
+    let mut bad = c.clone();
+    bad.macros.push(Macro { id: "b".into(), name: "İkinci".into(), ..c.macros[0].clone() });
+    assert!(validate(&bad).unwrap_err().contains("başka bir makroda"));
+    let mut bad = c.clone();
+    bad.remaps.push(KeyRemap { from: 20, to: 0 });
+    assert!(validate(&bad).is_err());
+    let mut bad = c;
+    bad.macros[0].steps = vec![MacroStep::Delay { ms: 60_000 }];
+    assert!(validate(&bad).is_err());
+}
+
+#[test]
+fn drivers_and_bios() {
+    use crate::drivers::*;
+    assert_eq!(iso_date("11-7-2026").as_deref(), Some("2026-11-07"));
+    assert_eq!(iso_date("08/24/2022").as_deref(), Some("2022-08-24"));
+    assert_eq!(iso_date("13-1-2020"), None);
+    assert_eq!(iso_date(""), None);
+    assert_eq!(filetime_date(132_997_248_000_000_000).as_deref(), Some("2022-06-15"));
+    assert_eq!(filetime_date(0), None);
+    assert!(keep("gpu", "pci\\ven_10de&dev_2520", "NVIDIA"));
+    assert!(!keep("net", "ms_sstpminiport", "Microsoft"));
+    assert!(!keep("chipset", "PCI\\VEN_8086&DEV_51E0", "Microsoft"));
+    assert!(keep("chipset", "PCI\\VEN_8086&DEV_51E0", "Intel"));
+    assert_eq!(vendor_page("NVIDIA Corporation"), Some("https://www.nvidia.com/tr-tr/drivers/"));
+    assert_eq!(maker_page("MONSTER"), Some("https://www.monsternotebook.com.tr/"));
+    assert_eq!(maker_page("Micro-Star International Co., Ltd."), Some("https://www.msi.com/support/"));
+    assert_eq!(maker_page("HPE Something"), None, "word match, not substring");
+    assert!(is_known_url("https://www.amd.com/en/support/download/drivers.html"));
+    assert!(!is_known_url("https://evil.example/"));
+
+    let info = read();
+    println!("{}", serde_json::to_string_pretty(&info).unwrap());
+    assert!(!info.bios_version.is_empty());
+    assert!(info.drivers.iter().any(|d| d.category == "gpu"));
+}
+
+#[test]
+fn panel_layout_defaults_and_checks() {
+    use crate::state::{PanelLayout, PanelWidget};
+    let d = PanelLayout::default();
+    d.validate().unwrap();
+    // An older settings file has no layout: the default panel comes back.
+    let s: crate::state::Settings = serde_json::from_str("{}").unwrap();
+    assert_eq!(s.panel_layout, d);
+    let mut bad = d.clone();
+    bad.widgets.push(PanelWidget { id: "cpu".into(), w: 1, h: 1 });
+    assert!(bad.validate().is_err(), "duplicate");
+    let mut bad = d.clone();
+    bad.widgets[0].id = "weather".into();
+    assert!(bad.validate().is_err(), "unknown id");
+    let mut bad = d;
+    bad.columns = 0;
+    assert!(bad.validate().is_err());
 }

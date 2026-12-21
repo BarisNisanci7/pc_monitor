@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type * as T from "./types";
+import { tb } from "./i18n";
 
 // Tauri converts camelCase argument keys to the snake_case Rust parameter names.
 
@@ -18,6 +19,16 @@ export const api = {
   getHardware: () => invoke<T.HardwareProfile>("get_hardware"),
   getHistory: () => invoke<T.TelemetrySample[]>("get_history"),
   openTelemetryWindow: () => invoke<void>("open_telemetry_window"),
+
+  // battery (read-only)
+  getBatteries: () => invoke<T.BatteryInfo[]>("get_batteries"),
+  getDiskHealth: () => invoke<T.DiskHealth[]>("get_disk_health"),
+  getNetwork: () => invoke<T.NetSnapshot>("get_network"),
+  getColorMode: () => invoke<T.ColorModeStatus>("get_color_mode"),
+  getFirmware: () => invoke<T.FirmwareInfo>("get_firmware"),
+  openVendorPage: (url: string) => invoke<void>("open_vendor_page", { url }),
+  /** Runs powercfg /batteryreport and opens the HTML in the default browser. */
+  openBatteryReport: () => invoke<void>("open_battery_report"),
 
   // sensor bridge + fans
   bridgeStatus: () => invoke<T.BridgeState>("bridge_status"),
@@ -100,8 +111,9 @@ export const api = {
 };
 
 /** All commands reject with a human-readable string. */
+/** A failed command as text for the user, translated when it is a known backend message. */
 export function errText(e: unknown): string {
-  return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);
+  return tb(typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e));
 }
 
 export const events = {
@@ -117,6 +129,8 @@ export const events = {
   /** Settings changed outside the UI (tray menu, fan preset, RGB). */
   settings: (cb: (s: T.Settings) => void): Promise<UnlistenFn> =>
     listen<T.Settings>("settings", (e) => cb(e.payload)),
+  colorMode: (cb: (s: T.ColorModeStatus) => void): Promise<UnlistenFn> =>
+    listen<T.ColorModeStatus>("color-mode", (e) => cb(e.payload)),
   games: (cb: (g: T.Game[]) => void): Promise<UnlistenFn> =>
     listen<T.Game[]>("games", (e) => cb(e.payload)),
 };

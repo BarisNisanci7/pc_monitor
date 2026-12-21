@@ -1,17 +1,27 @@
 mod automation;
+mod battery;
+mod disks;
+mod drivers;
 mod benchmark;
 mod bridge;
+mod colorramp;
 mod fade;
 mod games;
 mod gpu;
 mod hardware;
+mod i18n;
+mod keyhook;
+mod lightsched;
 mod logs;
+mod net;
 mod optimizer;
 mod overlay;
+mod powersource;
 mod profiles;
 mod sensorlog;
 mod state;
 mod telemetry;
+mod toasts;
 mod update;
 mod util;
 mod winproc;
@@ -65,6 +75,16 @@ fn open_release_page(url: String) -> R<()> {
 }
 
 #[tauri::command]
+async fn get_firmware() -> R<drivers::FirmwareInfo> {
+    tauri::async_runtime::spawn_blocking(drivers::read).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_vendor_page(url: String) -> R<()> {
+    drivers::open(&url)
+}
+
+#[tauri::command]
 fn get_hardware(state: S) -> hardware::HardwareProfile {
     state.hardware.clone()
 }
@@ -72,6 +92,39 @@ fn get_hardware(state: S) -> hardware::HardwareProfile {
 #[tauri::command]
 fn get_history(state: S) -> Vec<telemetry::TelemetrySample> {
     state.history.lock().unwrap().iter().cloned().collect()
+}
+
+// ---------- battery ----------
+
+#[tauri::command]
+fn get_batteries() -> Vec<battery::BatteryInfo> {
+    battery::read_all()
+}
+
+#[tauri::command]
+async fn get_disk_health() -> R<Vec<disks::DiskHealth>> {
+    tauri::async_runtime::spawn_blocking(disks::read_all).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_color_mode() -> colorramp::ColorModeStatus {
+    colorramp::KEEPER.lock().unwrap().status()
+}
+
+#[tauri::command]
+async fn get_network(state: S<'_>) -> R<net::NetSnapshot> {
+    let host = state.settings.lock().unwrap().ping_host.clone();
+    tauri::async_runtime::spawn_blocking(move || net::snapshot(&host)).await.map_err(|e| e.to_string())
+}
+
+/// Generates Windows' own battery report (powercfg) and opens it in the default browser.
+#[tauri::command]
+async fn open_battery_report(state: S<'_>) -> R<()> {
+    let dir = state.data_dir.clone();
+    let path = tauri::async_runtime::spawn_blocking(move || battery::write_report(&dir))
+        .await
+        .map_err(|e| e.to_string())??;
+    util::open_in_explorer(&path)
 }
 
 fn open_panel(app: &AppHandle) -> R<()> {
@@ -195,14 +248,19 @@ fn set_fan_preset(app: AppHandle, preset: String) -> R<()> {
 
 #[tauri::command]
 fn rgb_apply(app: AppHandle, state: S, config: RgbConfig) -> R<()> {
-    if !["static", "rainbow", "temperature", "off"].contains(&config.mode.as_str()) {
+    if !["static", "rainbow", "temperature", "breathing", "off"].contains(&config.mode.as_str()) {
         return Err("Geçersiz aydınlatma modu".into());
     }
     if let Some(stops) = &config.temp_stops {
         automation::validate_temp_stops(stops)?;
     }
     // Fixed modes are sent right away so a failure reaches the UI; the loop keeps them applied.
-    if config.mode != "temperature" {
+    if config.mode == "breathing" {
+        if !state.bridge.is_running() {
+            return Err("Sensör köprüsü çalışmıyor".into());
+        }
+        state.lighting.breathe([config.r, config.g, config.b], config.brightness);
+    } else if config.mode != "temperature" {
         state.lighting.send_now(&automation::rgb_command(&config, None), automation::rgb_shown(&config))?;
     } else if !state.bridge.is_running() {
         return Err("Sensör köprüsü çalışmıyor".into());
@@ -278,6 +336,28 @@ fn overlay_resize(app: AppHandle, state: S, width: f64, height: f64) {
 
 #[tauri::command]
 fn save_settings(app: AppHandle, state: S, settings: Settings) -> R<()> {
+    lightsched::validate(&settings.light_schedule)?;
+    if colorramp::mode_scale(&settings.display_color_mode).is_none() {
+        return Err("Geçersiz ekran renk modu".into());
+    }
+    keyhook::validate(&settings.keys)?;
+    settings.panel_layout.validate()?;
+    if !i18n::valid(&settings.language) {
+        return Err("Geçersiz dil".into());
+    }
+    for look in settings.game_looks.values() {
+        if look.fan_preset != "none" && !automation::is_preset(&look.fan_preset) {
+            return Err(format!("Geçersiz fan profili: {}", look.fan_preset));
+        }
+        if let Some(rgb) = &look.rgb {
+            if !["static", "rainbow", "temperature", "breathing", "off"].contains(&rgb.mode.as_str()) {
+                return Err("Geçersiz aydınlatma modu".into());
+            }
+            if let Some(stops) = &rgb.temp_stops {
+                automation::validate_temp_stops(stops)?;
+            }
+        }
+    }
     let old = std::mem::replace(&mut *state.settings.lock().unwrap(), settings.clone());
     state.save_settings()?;
     // Other windows (OSD, telemetry panel) keep their own copy of the settings.
@@ -287,6 +367,15 @@ fn save_settings(app: AppHandle, state: S, settings: Settings) -> R<()> {
     }
     if old.overlay != settings.overlay {
         refresh_overlay(&app);
+    }
+    if old.language != settings.language {
+        i18n::set(&settings.language);
+        if let (Some(tray), Ok(menu)) = (app.tray_by_id("main"), tray_menu(&app)) {
+            let _ = tray.set_menu(Some(menu));
+        }
+    }
+    if old.keys != settings.keys {
+        keyhook::configure(&settings.keys);
     }
 
     if old.autostart != settings.autostart {
@@ -600,24 +689,32 @@ fn quit(app: &AppHandle) {
     let state = app.state::<Arc<AppState>>();
     let procs = state.procs.lock().unwrap().clone();
     state.optimizer.lock().unwrap().shutdown(&procs, &state.data_dir);
+    colorramp::reset();
+    keyhook::set_block_win(false);
     state.bridge.stop();
     app.exit(0);
 }
 
-fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "PC Monitor'ü göster", true, None::<&str>)?;
-    let panel = MenuItem::with_id(app, "panel", "Telemetri paneli", true, None::<&str>)?;
-    let bench = MenuItem::with_id(app, "bench", "Benchmark başlat / durdur", true, None::<&str>)?;
-    let osd = MenuItem::with_id(app, "osd", "Oyun içi göstergeyi aç / kapat", true, None::<&str>)?;
-    let exit = MenuItem::with_id(app, "quit", "Çıkış", true, None::<&str>)?;
+/// The tray's menu, in the current UI language.
+fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    use i18n::tr;
+    let show = MenuItem::with_id(app, "show", tr("PC Monitor'ü göster"), true, None::<&str>)?;
+    let panel = MenuItem::with_id(app, "panel", tr("Telemetri paneli"), true, None::<&str>)?;
+    let bench = MenuItem::with_id(app, "bench", tr("Benchmark başlat / durdur"), true, None::<&str>)?;
+    let osd = MenuItem::with_id(app, "osd", tr("Oyun içi göstergeyi aç / kapat"), true, None::<&str>)?;
+    let exit = MenuItem::with_id(app, "quit", tr("Çıkış"), true, None::<&str>)?;
     let mut preset_items = Vec::new();
     for (id, label) in automation::PRESETS {
-        preset_items.push(MenuItem::with_id(app, format!("fan:{id}"), *label, true, None::<&str>)?);
+        preset_items.push(MenuItem::with_id(app, format!("fan:{id}"), tr(label), true, None::<&str>)?);
     }
     let preset_refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
         preset_items.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<tauri::Wry>).collect();
-    let fans = Submenu::with_items(app, "Fan profili", true, &preset_refs)?;
-    let menu = Menu::with_items(app, &[&show, &panel, &osd, &fans, &bench, &exit])?;
+    let fans = Submenu::with_items(app, tr("Fan profili"), true, &preset_refs)?;
+    Menu::with_items(app, &[&show, &panel, &osd, &fans, &bench, &exit])
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let menu = tray_menu(app)?;
     let mut builder = TrayIconBuilder::with_id("main")
         .tooltip("PC Monitor")
         .menu(&menu)
@@ -688,6 +785,8 @@ pub fn run() {
             }
             let settings_path = data_dir.join("settings.json");
             let settings: Settings = util::load_json(&settings_path).unwrap_or_else(|| Settings::for_hardware(&hw));
+            keyhook::configure(&settings.keys);
+            i18n::set(&settings.language);
 
             let bridge = bridge::Bridge::new();
             let state = Arc::new(AppState {
@@ -744,6 +843,13 @@ pub fn run() {
             export_telemetry,
             get_hardware,
             get_history,
+            get_batteries,
+            get_disk_health,
+            get_network,
+            get_firmware,
+            open_vendor_page,
+            get_color_mode,
+            open_battery_report,
             open_telemetry_window,
             bridge_status,
             bridge_start,

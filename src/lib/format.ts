@@ -1,3 +1,4 @@
+import { locale, t } from "./i18n";
 import type { FanPreset, PriorityClass } from "./types";
 
 export const DASH = "—";
@@ -15,7 +16,7 @@ export function fmtMb(mb: number | null | undefined): string {
 export function fmtTime(ms: number | null | undefined): string {
   if (!ms) return DASH;
   const d = new Date(ms);
-  return d.toLocaleString("tr-TR", {
+  return d.toLocaleString(locale(), {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -25,7 +26,7 @@ export function fmtTime(ms: number | null | undefined): string {
 }
 
 export function fmtClock(ms: number): string {
-  return new Date(ms).toLocaleTimeString("tr-TR");
+  return new Date(ms).toLocaleTimeString(locale());
 }
 
 export function pct(a: number | null | undefined, b: number | null | undefined): number | null {
@@ -49,12 +50,12 @@ export function loadColor(v: number | null | undefined): string {
 }
 
 export const PRIORITIES: { value: PriorityClass; label: string }[] = [
-  { value: "idle", label: "Boşta" },
-  { value: "belowNormal", label: "Normalin Altı" },
-  { value: "normal", label: "Normal" },
-  { value: "aboveNormal", label: "Normalin Üstü" },
-  { value: "high", label: "Yüksek" },
-  { value: "realtime", label: "Gerçek Zamanlı" },
+  { value: "idle", label: t("Boşta") },
+  { value: "belowNormal", label: t("Normalin Altı") },
+  { value: "normal", label: t("Normal") },
+  { value: "aboveNormal", label: t("Normalin Üstü") },
+  { value: "high", label: t("Yüksek") },
+  { value: "realtime", label: t("Gerçek Zamanlı") },
 ];
 
 export function parseMask(mask: string | null | undefined): bigint {
@@ -136,12 +137,12 @@ export function sensorDigits(kind: string): number {
 }
 
 export const FAN_PRESETS: { value: FanPreset; label: string; desc: string }[] = [
-  { value: "auto", label: "Otomatik", desc: "Fan kontrolü üreticinin / EC'nin kendi eğrisinde; uygulama müdahale etmez." },
-  { value: "silent", label: "Sessiz", desc: "Düşük devir, geç tepki; 88°C'de tam hız." },
-  { value: "balanced", label: "Dengeli", desc: "Günlük kullanım ve oyun için orta yol; 85°C'de tam hız." },
-  { value: "performance", label: "Performans", desc: "Erken ve agresif soğutma; 78°C'de tam hız." },
-  { value: "max", label: "Maksimum", desc: "Tüm fanlar sabit %100." },
-  { value: "custom", label: "Özel", desc: "Aşağıdaki fan başına eğri / manuel ayarlar geçerli." },
+  { value: "auto", label: t("Otomatik"), desc: t("Fan kontrolü üreticinin / EC'nin kendi eğrisinde; uygulama müdahale etmez.") },
+  { value: "silent", label: t("Sessiz"), desc: t("Düşük devir, geç tepki; 88°C'de tam hız.") },
+  { value: "balanced", label: t("Dengeli"), desc: t("Günlük kullanım ve oyun için orta yol; 85°C'de tam hız.") },
+  { value: "performance", label: t("Performans"), desc: t("Erken ve agresif soğutma; 78°C'de tam hız.") },
+  { value: "max", label: t("Maksimum"), desc: t("Tüm fanlar sabit %100.") },
+  { value: "custom", label: t("Özel"), desc: t("Aşağıdaki fan başına eğri / manuel ayarlar geçerli.") },
 ];
 
 export function fanPresetLabel(p: string | null | undefined): string {

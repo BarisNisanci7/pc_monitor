@@ -4,26 +4,27 @@ import { patchSettingsLocal, useHardware, useLatest, useSettings, useTelemetry }
 import type { OverlayConfig, OverlayItem, OverlayItemId, OverlayPosition } from "../lib/types";
 import { Badge, Btn, Card, Empty, Field, Input, Notice, PageHeader, Segmented, Select, Toggle, cx } from "../components/ui";
 import { OSD_ITEMS, OSD_ITEM_MAP, Osd } from "../components/Osd";
+import { t } from "../lib/i18n";
 
 const POSITIONS: { id: OverlayPosition; label: string }[] = [
-  { id: "topLeft", label: "Sol üst" },
-  { id: "topCenter", label: "Üst orta" },
-  { id: "topRight", label: "Sağ üst" },
-  { id: "bottomLeft", label: "Sol alt" },
-  { id: "bottomCenter", label: "Alt orta" },
-  { id: "bottomRight", label: "Sağ alt" },
+  { id: "topLeft", label: t("Sol üst") },
+  { id: "topCenter", label: t("Üst orta") },
+  { id: "topRight", label: t("Sağ üst") },
+  { id: "bottomLeft", label: t("Sol alt") },
+  { id: "bottomCenter", label: t("Alt orta") },
+  { id: "bottomRight", label: t("Sağ alt") },
 ];
 
 const SWATCHES = ["#22d3c5", "#ffffff", "#7dd957", "#ffd54a", "#ff9f43", "#ff5c8a", "#5ab0ff", "#c58bff"];
 
 const PRESETS: { label: string; ids: OverlayItemId[] | "all" }[] = [
   { label: "Minimal", ids: ["fps"] },
-  { label: "Standart", ids: ["fps", "low1", "frametime", "gpuUsage", "gpuTemp", "cpuUsage", "cpuTemp", "ram", "vram"] },
-  { label: "Tam", ids: "all" },
+  { label: t("Standart"), ids: ["fps", "low1", "frametime", "gpuUsage", "gpuTemp", "cpuUsage", "cpuTemp", "ram", "vram"] },
+  { label: t("Tam"), ids: "all" },
 ];
 
 /** Sample values shown in the preview when nothing is measuring that item. */
-const PREVIEW_FALLBACK: Partial<Record<OverlayItemId, string>> = { fps: "144", low1: "112", frametime: "6.9", game: "Oyun adı" };
+const PREVIEW_FALLBACK: Partial<Record<OverlayItemId, string>> = { fps: "144", low1: "112", frametime: "6.9", game: t("Oyun adı") };
 
 function comboFromEvent(e: React.KeyboardEvent): string | null {
   const k = e.key;
@@ -68,8 +69,8 @@ export default function OsdPage() {
   if (!settings || !cfg)
     return (
       <div className="flex h-full flex-col">
-        <PageHeader title="Oyun İçi Gösterge" />
-        <Empty>Ayarlar yüklenemedi (arka uç çalışmıyor olabilir).</Empty>
+        <PageHeader title={t("Oyun İçi Gösterge")} />
+        <Empty>{t("Ayarlar yüklenemedi (arka uç çalışmıyor olabilir).")}</Empty>
       </div>
     );
 
@@ -121,31 +122,31 @@ export default function OsdPage() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        title="Oyun İçi Gösterge"
-        sub="Oyunların üzerinde duran, tıklamaları geçiren canlı gösterge (OSD)"
+        title={t("Oyun İçi Gösterge")}
+        sub={t("Oyunların üzerinde duran, tıklamaları geçiren canlı gösterge (OSD)")}
         right={
           <>
-            <Badge tone={cfg.enabled ? "ok" : "dim"}>{cfg.enabled ? "Açık" : "Kapalı"}</Badge>
+            <Badge tone={cfg.enabled ? "ok" : "dim"}>{cfg.enabled ? t("Açık") : t("Kapalı")}</Badge>
             <Btn variant={cfg.enabled ? "default" : "primary"} onClick={() => set({ enabled: !cfg.enabled })}>
-              <MonitorPlay /> {cfg.enabled ? "Göstergeyi kapat" : "Göstergeyi aç"}
+              <MonitorPlay /> {cfg.enabled ? t("Göstergeyi kapat") : t("Göstergeyi aç")}
             </Btn>
           </>
         }
       />
       <div className="grid min-h-0 flex-1 grid-cols-12 gap-4">
         <div className="col-span-12 flex min-h-0 flex-col gap-4 overflow-auto pr-1 [&>*]:shrink-0 lg:col-span-7">
-          <Card title="Önizleme" icon={<Eye />} right={<span className="text-[11px] text-faint">canlı veri</span>}>
+          <Card title={t("Önizleme")} icon={<Eye />} right={<span className="text-[11px] text-faint">{t("canlı veri")}</span>}>
             <div
               className={cx("flex h-64 overflow-hidden rounded-lg border border-line2 p-4", align)}
               style={{ background: "radial-gradient(120% 90% at 70% 20%, #3b5a7a 0%, #1d2b3c 35%, #0b1119 70%), linear-gradient(160deg, #24364a, #0a0f15)" }}
             >
-              {enabledCount ? <Osd config={full} sample={sample} history={history} fallback={PREVIEW_FALLBACK} /> : <span className="text-[13px] text-dim">Hiç öğe seçili değil.</span>}
+              {enabledCount ? <Osd config={full} sample={sample} history={history} fallback={PREVIEW_FALLBACK} /> : <span className="text-[13px] text-dim">{t("Hiç öğe seçili değil.")}</span>}
             </div>
-            <div className="mt-2 text-xs leading-snug text-dim">Önizleme gerçek boyuttadır. “örnek” işaretli değerler, o an ölçüm olmadığı için yer tutucu olarak gösterilir.</div>
+            <div className="mt-2 text-xs leading-snug text-dim">{t("Önizleme gerçek boyuttadır. “örnek” işaretli değerler, o an ölçüm olmadığı için yer tutucu olarak gösterilir.")}</div>
           </Card>
 
           <Card
-            title={`Öğeler (${enabledCount}/${items.length})`}
+            title={t("Öğeler ({a}/{b})", { a: enabledCount, b: items.length })}
             icon={<ListChecks />}
             right={PRESETS.map((p) => (
               <Btn key={p.label} small onClick={() => applyPreset(p.ids)}>
@@ -167,15 +168,15 @@ export default function OsdPage() {
                   {def.series ? (
                     <label className="flex shrink-0 cursor-pointer items-center gap-1 text-xs text-dim">
                       <input type="checkbox" checked={it.graph} onChange={(e) => setItem(it.id, { graph: e.target.checked })} className="accent-[var(--color-accent)]" />
-                      Grafik
+                      {t("Grafik")}
                     </label>
                   ) : (
                     <span className="w-[52px] shrink-0" />
                   )}
-                  <Btn small variant="ghost" disabled={idx === 0} onClick={() => move(idx, -1)} title="Yukarı taşı">
+                  <Btn small variant="ghost" disabled={idx === 0} onClick={() => move(idx, -1)} title={t("Yukarı taşı")}>
                     <ArrowUp />
                   </Btn>
-                  <Btn small variant="ghost" disabled={idx === items.length - 1} onClick={() => move(idx, 1)} title="Aşağı taşı">
+                  <Btn small variant="ghost" disabled={idx === items.length - 1} onClick={() => move(idx, 1)} title={t("Aşağı taşı")}>
                     <ArrowDown />
                   </Btn>
                 </div>
@@ -185,28 +186,28 @@ export default function OsdPage() {
         </div>
 
         <div className="col-span-12 flex min-h-0 flex-col gap-4 overflow-auto pr-1 [&>*]:shrink-0 lg:col-span-5">
-          <Card title="Genel" icon={<MonitorPlay />}>
-            <Toggle checked={cfg.enabled} onChange={(v) => set({ enabled: v })} label="Göstergeyi göster" hint="Kısayol tuşuyla oyun içinden de açıp kapatabilirsiniz." />
-            <Toggle checked={cfg.onlyInGame} onChange={(v) => set({ onlyInGame: v })} label="Yalnızca oyun sırasında göster" hint="Bir oyun algılandığında ya da kare ölçümü geldiğinde görünür, diğer zamanlarda gizlenir." />
-            <Field label="Kısayol tuşu" hint="Kutuya tıklayıp tuş kombinasyonuna basın (ör. Ctrl+Alt+O)">
+          <Card title={t("Genel")} icon={<MonitorPlay />}>
+            <Toggle checked={cfg.enabled} onChange={(v) => set({ enabled: v })} label={t("Göstergeyi göster")} hint={t("Kısayol tuşuyla oyun içinden de açıp kapatabilirsiniz.")} />
+            <Toggle checked={cfg.onlyInGame} onChange={(v) => set({ onlyInGame: v })} label={t("Yalnızca oyun sırasında göster")} hint={t("Bir oyun algılandığında ya da kare ölçümü geldiğinde görünür, diğer zamanlarda gizlenir.")} />
+            <Field label={t("Kısayol tuşu")} hint={t("Kutuya tıklayıp tuş kombinasyonuna basın (ör. Ctrl+Alt+O)")}>
               <div className="flex gap-1.5">
                 <Input
                   className="num w-36 text-center"
                   value={cfg.hotkey}
                   readOnly
-                  placeholder="Tuşa basın…"
+                  placeholder={t("Tuşa basın…")}
                   onKeyDown={(e) => {
                     e.preventDefault();
                     const c = comboFromEvent(e);
                     if (c) set({ hotkey: c });
                   }}
                 />
-                <Btn onClick={() => set({ hotkey: "" })}>Kaldır</Btn>
+                <Btn onClick={() => set({ hotkey: "" })}>{t("Kaldır")}</Btn>
               </div>
             </Field>
           </Card>
 
-          <Card title="Konum" icon={<LayoutGrid />}>
+          <Card title={t("Konum")} icon={<LayoutGrid />}>
             <div className="flex flex-wrap items-start gap-4">
               <div className="grid w-44 shrink-0 grid-cols-3 gap-1 rounded-lg border border-line2 bg-black/40 p-1.5">
                 {POSITIONS.map((p) => (
@@ -225,36 +226,36 @@ export default function OsdPage() {
                 ))}
               </div>
               <div className="min-w-0 flex-1">
-                <Field label="Yatay boşluk (px)">
+                <Field label={t("Yatay boşluk (px)")}>
                   <Input type="number" min={0} max={2000} className="num w-20 text-right" value={offX} onChange={(e) => setOffX(e.target.value)} onBlur={() => commitOffset("offsetX", offX, setOffX)} onKeyDown={(e) => e.key === "Enter" && commitOffset("offsetX", offX, setOffX)} />
                 </Field>
-                <Field label="Dikey boşluk (px)">
+                <Field label={t("Dikey boşluk (px)")}>
                   <Input type="number" min={0} max={2000} className="num w-20 text-right" value={offY} onChange={(e) => setOffY(e.target.value)} onBlur={() => commitOffset("offsetY", offY, setOffY)} onKeyDown={(e) => e.key === "Enter" && commitOffset("offsetY", offY, setOffY)} />
                 </Field>
               </div>
             </div>
-            <Field label="Monitör" hint={monitors.length > 1 ? "Göstergenin duracağı ekran" : "Tek monitör algılandı"}>
+            <Field label={t("Monitör")} hint={monitors.length > 1 ? t("Göstergenin duracağı ekran") : t("Tek monitör algılandı")}>
               <Select
                 value={String(Math.min(cfg.monitor, Math.max(0, monitors.length - 1)))}
                 onChange={(v) => set({ monitor: Number(v) })}
                 disabled={monitors.length < 2}
                 className="max-w-56"
-                options={monitors.length ? monitors.map((m, i) => ({ value: String(i), label: `${i + 1}: ${m.name} ${m.width}×${m.height} @${m.refreshHz}Hz${m.primary ? " (birincil)" : ""}` })) : [{ value: "0", label: "Birincil monitör" }]}
+                options={monitors.length ? monitors.map((m, i) => ({ value: String(i), label: `${i + 1}: ${m.name} ${m.width}×${m.height} @${m.refreshHz}Hz${m.primary ? t(" (birincil)") : ""}` })) : [{ value: "0", label: t("Birincil monitör") }]}
               />
             </Field>
           </Card>
 
-          <Card title="Görünüm" icon={<Palette />}>
-            <Field label="Yerleşim">
-              <Segmented value={cfg.layout === "horizontal" ? "horizontal" : "vertical"} onChange={(v) => set({ layout: v })} options={[{ value: "vertical", label: "Dikey" }, { value: "horizontal", label: "Yatay" }]} />
+          <Card title={t("Görünüm")} icon={<Palette />}>
+            <Field label={t("Yerleşim")}>
+              <Segmented value={cfg.layout === "horizontal" ? "horizontal" : "vertical"} onChange={(v) => set({ layout: v })} options={[{ value: "vertical", label: t("Dikey") }, { value: "horizontal", label: t("Yatay") }]} />
             </Field>
-            <Field label="Boyut" hint={`×${cfg.scale.toFixed(2)}`}>
+            <Field label={t("Boyut")} hint={`×${cfg.scale.toFixed(2)}`}>
               <input type="range" min={0.6} max={2.5} step={0.05} value={cfg.scale} onChange={(e) => set({ scale: Number(e.target.value) }, true)} className="w-44" />
             </Field>
-            <Field label="Arka plan opaklığı" hint={`%${Math.round(cfg.bgOpacity * 100)}${cfg.bgOpacity === 0 ? " — plaka yok" : ""}`}>
+            <Field label={t("Arka plan opaklığı")} hint={`${t("%{n}", { n: Math.round(cfg.bgOpacity * 100) })}${cfg.bgOpacity === 0 ? t(" — plaka yok") : ""}`}>
               <input type="range" min={0} max={1} step={0.05} value={cfg.bgOpacity} onChange={(e) => set({ bgOpacity: Number(e.target.value) }, true)} className="w-44" />
             </Field>
-            <Field label="Değer rengi">
+            <Field label={t("Değer rengi")}>
               <div className="flex items-center gap-1.5">
                 {SWATCHES.map((c) => (
                   <button
@@ -269,12 +270,12 @@ export default function OsdPage() {
                 <input type="color" value={/^#[0-9a-f]{6}$/i.test(cfg.color) ? cfg.color : "#22d3c5"} onChange={(e) => set({ color: e.target.value }, true)} className="h-7 w-8 cursor-pointer rounded-lg border border-line2 bg-transparent p-0" />
               </div>
             </Field>
-            <Toggle checked={cfg.showLabels} onChange={(v) => set({ showLabels: v })} label="Etiketleri göster" hint="GPU / CPU / RAM grup etiketleri ve öğe adları." />
-            <Toggle checked={cfg.colorByValue} onChange={(v) => set({ colorByValue: v })} label="Değere göre renklendir" hint="Sıcaklık ≥75°C sarı, ≥88°C kırmızı; kullanım ≥%90 sarı; FPS <50 sarı, <30 kırmızı." />
+            <Toggle checked={cfg.showLabels} onChange={(v) => set({ showLabels: v })} label={t("Etiketleri göster")} hint={t("GPU / CPU / RAM grup etiketleri ve öğe adları.")} />
+            <Toggle checked={cfg.colorByValue} onChange={(v) => set({ colorByValue: v })} label={t("Değere göre renklendir")} hint={t("Sıcaklık ≥75°C sarı, ≥88°C kırmızı; kullanım ≥%90 sarı; FPS <50 sarı, <30 kırmızı.")} />
           </Card>
 
           <Notice tone="accent">
-            Gösterge, oyunun üzerine çizilen şeffaf bir penceredir; oyuna kod enjekte etmez, bu yüzden anti-cheat ile sorun çıkarmaz. <b>Çerçevesiz / pencereli tam ekran</b> modundaki oyunların üzerinde görünür; <b>özel (exclusive) tam ekran</b> modunda görünmez. FPS, %1 low ve kare süresi için <b>yönetici olarak çalışan sensör köprüsü</b> gerekir (Sensörler &amp; Fanlar → Gelişmiş sensörleri başlat).
+            {t("Gösterge, oyunun üzerine çizilen şeffaf bir penceredir; oyuna kod enjekte etmez, bu yüzden anti-cheat ile sorun çıkarmaz.")} <b>{t("Çerçevesiz / pencereli tam ekran")}</b> {t("modundaki oyunların üzerinde görünür;")} <b>{t("özel (exclusive) tam ekran")}</b> {t("modunda görünmez. FPS, %1 low ve kare süresi için")} <b>{t("yönetici olarak çalışan sensör köprüsü")}</b> {t("gerekir (Sensörler & Fanlar → Gelişmiş sensörleri başlat).")}
           </Notice>
         </div>
       </div>

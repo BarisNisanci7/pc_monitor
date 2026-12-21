@@ -3,6 +3,7 @@ import { Download, X } from "lucide-react";
 import { api, errText } from "../lib/api";
 import { checkForUpdate, dismissUpdate, toast, useSettings, useUpdate } from "../lib/store";
 import { Btn } from "./ui";
+import { t } from "../lib/i18n";
 
 const FIRST_CHECK_MS = 8_000;
 const RECHECK_MS = 12 * 60 * 60 * 1000; // the app lives in the tray for days
@@ -26,22 +27,22 @@ export function UpdateBanner() {
   const info = u.info;
   if (!settings || !info || u.dismissed || settings.skippedUpdate === info.version) return null;
 
-  const open = () => api.openReleasePage(info.url).catch((e) => toast("Sayfa açılamadı: " + errText(e), "error"));
+  const open = () => api.openReleasePage(info.url).catch((e) => toast(t("Sayfa açılamadı: {err}", { err: errText(e) }), "error"));
 
   return (
     <div className="flex shrink-0 items-center gap-3 border-b border-accent/25 bg-accent/8 px-7 py-2.5 text-[13px]">
       <Download className="size-4 shrink-0 text-accent" />
       <div className="min-w-0 flex-1">
-        <span className="font-semibold text-text">PC Monitor {info.version} çıktı.</span>{" "}
-        <span className="text-dim">Kullandığın sürüm {info.current}. Sürüm notları ve kurulum dosyası GitHub sayfasında.</span>
+        <span className="font-semibold text-text">{t("PC Monitor {version} çıktı.", { version: info.version })}</span>{" "}
+        <span className="text-dim">{t("Kullandığın sürüm {current}. Sürüm notları ve kurulum dosyası GitHub sayfasında.", { current: info.current })}</span>
       </div>
       <Btn small variant="primary" onClick={open}>
-        İndirme sayfasını aç
+        {t("İndirme sayfasını aç")}
       </Btn>
       <Btn small variant="ghost" onClick={() => update({ skippedUpdate: info.version })}>
-        Bu sürümü atla
+        {t("Bu sürümü atla")}
       </Btn>
-      <button type="button" aria-label="Kapat" title="Sonra hatırlat" onClick={dismissUpdate} className="cursor-pointer rounded-md p-1 text-faint hover:bg-panel2 hover:text-text">
+      <button type="button" aria-label={t("Kapat")} title={t("Sonra hatırlat")} onClick={dismissUpdate} className="cursor-pointer rounded-md p-1 text-faint hover:bg-panel2 hover:text-text">
         <X className="size-4" />
       </button>
     </div>

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { t } from "../lib/i18n";
 import type { OverlayConfig, OverlayItemId, TelemetrySample } from "../lib/types";
 
 type Kind = "temp" | "usage" | "fps" | "plain";
@@ -26,30 +27,30 @@ const gb = (mb: number | null | undefined) => (mb == null ? null : mb / 1024);
 const n = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? null : v);
 
 export const OSD_ITEMS: OsdItemDef[] = [
-  { id: "fps", group: "FPS", label: "FPS", name: "FPS", desc: "Anlık kare hızı", unit: "", kind: "fps", digits: 0, value: (s) => n(s.fps?.fps), series: (s) => n(s.fps?.fps) },
-  { id: "low1", group: "FPS", label: "%1", name: "%1 Low", desc: "Son ~10 saniyenin en yavaş %1 karesi", unit: "", kind: "fps", digits: 0, value: (s) => (s.fps && s.fps.low1 > 0 ? s.fps.low1 : null) },
-  { id: "frametime", group: "FPS", label: "KARE", name: "Kare süresi", desc: "Ortalama kare süresi (ms)", unit: "ms", kind: "plain", digits: 1, value: (s) => n(s.fps?.frametimeMs), series: (s) => n(s.fps?.frametimeMs) },
-  { id: "gpuUsage", group: "GPU", label: "YÜK", name: "GPU kullanımı", desc: "Ekran kartı yükü", unit: "%", kind: "usage", digits: 0, value: (s) => n(s.gpu?.usage), series: (s) => n(s.gpu?.usage) },
-  { id: "gpuTemp", group: "GPU", label: "SIC", name: "GPU sıcaklığı", desc: "Ekran kartı çekirdek sıcaklığı", unit: "°C", kind: "temp", digits: 0, value: (s) => n(s.gpu?.tempC), series: (s) => n(s.gpu?.tempC) },
-  { id: "gpuHotspot", group: "GPU", label: "HOT", name: "GPU hotspot", desc: "En sıcak nokta (sensör köprüsü gerekir)", unit: "°C", kind: "temp", digits: 0, value: (s) => n(s.gpu?.hotspotC) },
-  { id: "gpuPower", group: "GPU", label: "GÜÇ", name: "GPU gücü", desc: "Ekran kartı güç tüketimi", unit: "W", kind: "plain", digits: 0, value: (s) => n(s.gpu?.powerW), series: (s) => n(s.gpu?.powerW) },
-  { id: "gpuClock", group: "GPU", label: "SAAT", name: "GPU saat hızı", desc: "Çekirdek saat frekansı", unit: "MHz", kind: "plain", digits: 0, value: (s) => n(s.gpu?.coreClockMhz) },
+  { id: "fps", group: "FPS", label: "FPS", name: "FPS", desc: t("Anlık kare hızı"), unit: "", kind: "fps", digits: 0, value: (s) => n(s.fps?.fps), series: (s) => n(s.fps?.fps) },
+  { id: "low1", group: "FPS", label: "%1", name: "%1 Low", desc: t("Son ~10 saniyenin en yavaş %1 karesi"), unit: "", kind: "fps", digits: 0, value: (s) => (s.fps && s.fps.low1 > 0 ? s.fps.low1 : null) },
+  { id: "frametime", group: "FPS", label: t("KARE"), name: t("Kare süresi"), desc: t("Ortalama kare süresi (ms)"), unit: "ms", kind: "plain", digits: 1, value: (s) => n(s.fps?.frametimeMs), series: (s) => n(s.fps?.frametimeMs) },
+  { id: "gpuUsage", group: "GPU", label: t("YÜK"), name: t("GPU kullanımı"), desc: t("Ekran kartı yükü"), unit: "%", kind: "usage", digits: 0, value: (s) => n(s.gpu?.usage), series: (s) => n(s.gpu?.usage) },
+  { id: "gpuTemp", group: "GPU", label: t("SIC"), name: t("GPU sıcaklığı"), desc: t("Ekran kartı çekirdek sıcaklığı"), unit: "°C", kind: "temp", digits: 0, value: (s) => n(s.gpu?.tempC), series: (s) => n(s.gpu?.tempC) },
+  { id: "gpuHotspot", group: "GPU", label: "HOT", name: "GPU hotspot", desc: t("En sıcak nokta (sensör köprüsü gerekir)"), unit: "°C", kind: "temp", digits: 0, value: (s) => n(s.gpu?.hotspotC) },
+  { id: "gpuPower", group: "GPU", label: t("GÜÇ"), name: t("GPU gücü"), desc: t("Ekran kartı güç tüketimi"), unit: "W", kind: "plain", digits: 0, value: (s) => n(s.gpu?.powerW), series: (s) => n(s.gpu?.powerW) },
+  { id: "gpuClock", group: "GPU", label: t("SAAT"), name: t("GPU saat hızı"), desc: t("Çekirdek saat frekansı"), unit: "MHz", kind: "plain", digits: 0, value: (s) => n(s.gpu?.coreClockMhz) },
   {
-    id: "vram", group: "GPU", label: "VRAM", name: "VRAM", desc: "Kullanılan / toplam ekran belleği", unit: "GB", kind: "plain", digits: 1,
+    id: "vram", group: "GPU", label: "VRAM", name: "VRAM", desc: t("Kullanılan / toplam ekran belleği"), unit: "GB", kind: "plain", digits: 1,
     value: (s) => gb(s.gpu?.memUsedMb),
     text: (s) => (s.gpu?.memUsedMb == null ? null : s.gpu.memTotalMb ? `${(s.gpu.memUsedMb / 1024).toFixed(1)}/${(s.gpu.memTotalMb / 1024).toFixed(0)}` : (s.gpu.memUsedMb / 1024).toFixed(1)),
   },
-  { id: "cpuUsage", group: "CPU", label: "YÜK", name: "CPU kullanımı", desc: "İşlemci toplam yükü", unit: "%", kind: "usage", digits: 0, value: (s) => n(s.cpu.usage), series: (s) => n(s.cpu.usage) },
-  { id: "cpuTemp", group: "CPU", label: "SIC", name: "CPU sıcaklığı", desc: "İşlemci sıcaklığı", unit: "°C", kind: "temp", digits: 0, value: (s) => n(s.cpu.tempC), series: (s) => n(s.cpu.tempC) },
-  { id: "cpuPower", group: "CPU", label: "GÜÇ", name: "CPU gücü", desc: "İşlemci paket gücü (sensör köprüsü gerekir)", unit: "W", kind: "plain", digits: 0, value: (s) => n(s.cpu.powerW), series: (s) => n(s.cpu.powerW) },
-  { id: "cpuFreq", group: "CPU", label: "SAAT", name: "CPU frekansı", desc: "İşlemci saat frekansı", unit: "MHz", kind: "plain", digits: 0, value: (s) => (s.cpu.freqMhz > 0 ? s.cpu.freqMhz : null) },
+  { id: "cpuUsage", group: "CPU", label: t("YÜK"), name: t("CPU kullanımı"), desc: t("İşlemci toplam yükü"), unit: "%", kind: "usage", digits: 0, value: (s) => n(s.cpu.usage), series: (s) => n(s.cpu.usage) },
+  { id: "cpuTemp", group: "CPU", label: t("SIC"), name: t("CPU sıcaklığı"), desc: t("İşlemci sıcaklığı"), unit: "°C", kind: "temp", digits: 0, value: (s) => n(s.cpu.tempC), series: (s) => n(s.cpu.tempC) },
+  { id: "cpuPower", group: "CPU", label: t("GÜÇ"), name: t("CPU gücü"), desc: t("İşlemci paket gücü (sensör köprüsü gerekir)"), unit: "W", kind: "plain", digits: 0, value: (s) => n(s.cpu.powerW), series: (s) => n(s.cpu.powerW) },
+  { id: "cpuFreq", group: "CPU", label: t("SAAT"), name: t("CPU frekansı"), desc: t("İşlemci saat frekansı"), unit: "MHz", kind: "plain", digits: 0, value: (s) => (s.cpu.freqMhz > 0 ? s.cpu.freqMhz : null) },
   {
-    id: "ram", group: "RAM", label: "RAM", name: "RAM", desc: "Kullanılan / toplam bellek", unit: "GB", kind: "plain", digits: 1,
+    id: "ram", group: "RAM", label: "RAM", name: "RAM", desc: t("Kullanılan / toplam bellek"), unit: "GB", kind: "plain", digits: 1,
     value: (s) => gb(s.mem.usedMb),
     text: (s) => `${(s.mem.usedMb / 1024).toFixed(1)}/${(s.mem.totalMb / 1024).toFixed(0)}`,
   },
   {
-    id: "fan", group: "SYS", label: "FAN", name: "Fan", desc: "İlk fanın devri (yoksa yüzdesi)", unit: "", kind: "plain", digits: 0,
+    id: "fan", group: "SYS", label: "FAN", name: "Fan", desc: t("İlk fanın devri (yoksa yüzdesi)"), unit: "", kind: "plain", digits: 0,
     value: (s) => n(s.fans[0]?.rpm ?? s.fans[0]?.percent ?? s.gpu?.fanRpm ?? s.gpu?.fanPct),
     text: (s) => {
       const f = s.fans[0];
@@ -61,14 +62,14 @@ export const OSD_ITEMS: OsdItemDef[] = [
     },
   },
   {
-    id: "clock", group: "SYS", label: "SAAT", name: "Saat", desc: "Sistem saati (SS:DD)", unit: "", kind: "plain", digits: 0,
+    id: "clock", group: "SYS", label: t("SAAT"), name: t("Saat"), desc: t("Sistem saati (SS:DD)"), unit: "", kind: "plain", digits: 0,
     value: (s) => s.t,
     text: (s) => {
       const d = new Date(s.t);
       return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
     },
   },
-  { id: "game", group: "SYS", label: "OYUN", name: "Oyun adı", desc: "Algılanan oyunun adı", unit: "", kind: "plain", digits: 0, value: (s) => (s.game ? 1 : null), text: (s) => s.game?.name ?? null },
+  { id: "game", group: "SYS", label: t("OYUN"), name: t("Oyun adı"), desc: t("Algılanan oyunun adı"), unit: "", kind: "plain", digits: 0, value: (s) => (s.game ? 1 : null), text: (s) => s.game?.name ?? null },
 ];
 
 export const OSD_ITEM_MAP: Record<string, OsdItemDef> = Object.fromEntries(OSD_ITEMS.map((i) => [i.id, i]));
@@ -170,7 +171,7 @@ export function Osd({
               )}
               <span style={{ color: c }}>{text}</span>
               {unit && <span style={{ fontSize: "0.68em", opacity: 0.8 }}>{unit}</span>}
-              {sampleMark && <span style={{ fontSize: "0.6em", opacity: 0.7 }}>örnek</span>}
+              {sampleMark && <span style={{ fontSize: "0.6em", opacity: 0.7 }}>{t("örnek")}</span>}
               {item.graph && def.series && <Spark data={recent.map((s) => def.series!(s))} color={c} />}
             </span>
           );
@@ -195,7 +196,7 @@ export function Osd({
             <span style={{ textAlign: "right", color: c, minWidth: "3.2em" }}>
               {text}
               {unit && <span style={{ fontSize: "0.68em", opacity: 0.8, marginLeft: "0.25em", color: "#fff" }}>{unit}</span>}
-              {sampleMark && <span style={{ fontSize: "0.6em", opacity: 0.7, marginLeft: "0.3em", color: "#fff" }}>örnek</span>}
+              {sampleMark && <span style={{ fontSize: "0.6em", opacity: 0.7, marginLeft: "0.3em", color: "#fff" }}>{t("örnek")}</span>}
             </span>
             <span>{item.graph && def.series ? <Spark data={recent.map((s) => def.series!(s))} color={c} /> : null}</span>
           </div>

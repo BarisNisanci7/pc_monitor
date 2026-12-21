@@ -1,6 +1,6 @@
 # PC Monitor — Yol haritası
 
-Son güncelleme: 14 Aralık 2026 (sürüm 0.1.1 sonrası).
+Son güncelleme: 21 Aralık 2026 (sürüm 0.1.1 sonrası).
 
 Risk sınıfları:
 - **Risksiz** — yalnızca okur ya da Windows'un kendi ayarlarını değiştirir; geri alınabilir, donanıma yazmaz.
@@ -20,8 +20,12 @@ Risk sınıfları:
 - **İzleme:** Genel bakış, donanım, LibreHardwareMonitor sensörleri, ikinci monitör için telemetri paneli.
 - **Fan:** Hazır profiller, fan başına manuel hız ve sıcaklık eğrisi (yumuşatmalı), oyun sırasında ayrı profil. Masaüstü (SuperIO), Uniwill ve Clevo dizüstü EC.
 - **İşlemci limitleri (salt okunur):** AMD PPT/TDC/EDC/sıcaklık; Intel PL1/PL2 (MSR + MMIO + Uniwill EC), sınırlama nedeni, gözlenen limit.
-- **Aydınlatma:** Gigabyte RGB Fusion 2, MSI Mystic Light, Uniwill ve Clevo klavye. Sabit, gökkuşağı, sıcaklığa göre (özel renk durakları, yumuşak geçiş), kapalı.
+- **Aydınlatma:** Gigabyte RGB Fusion 2, MSI Mystic Light, Uniwill ve Clevo klavye. Sabit, nefes, gökkuşağı, sıcaklığa göre (özel renk durakları, yumuşak geçiş), kapalı; oyun başına aydınlatma; kilit / boşta / saat aralığında kapatma.
 - **Oyun:** Kütüphane tarama (Steam/Epic/GOG/Xbox), oyun açılınca güç planı / öncelik / çekirdek benzeşimi, işlemler, mod profilleri, benchmark (JSON/CSV), oyun içi gösterge (OSD).
+- **Pil (dizüstü):** Şarj, sağlık, kapasite, döngü sayısı, anlık şarj / deşarj gücü, kalan süre, Windows pil raporu. Prize takılınca / çekilince güç planı ve ekran yenileme hızı değişimi.
+- **Disk / ağ / sürücüler:** NVMe sağlığı, bağdaştırıcı hızları ve ping, BIOS ve sürücü sürümleri.
+- **Ekran:** Renk modları (okuma / sıcak / gece).
+- **Klavye:** Makrolar, tuş atama, oyunda Windows tuşu kilidi.
 - **Sistem:** Tepside çalışma, Windows ile başlama, sıcaklık uyarıları, güncelleme bildirimi; kurulumda .NET ve PawnIO denetimi.
 
 ## 2. Üretici programlarında olup bizde olmayanlar
@@ -65,21 +69,21 @@ Kaynak: MSI Center / Afterburner, ASUS Armoury Crate, Gigabyte Control Center, L
 1. ~~**Limit / kısılma geçmişi**~~ — yapıldı: güç grafiğinde limit çizgisi ve kısılma şeridi.
 2. ~~**Sensör kaydı**~~ — yapıldı: günlük CSV (14 gün), son 5 dakikayı kaydetme, kayıt klasörü.
 3. ~~**Kısılma uyarısı**~~ — yapıldı: oyun oturumu başına bir bildirim (güç, akım, sıcaklık).
-4. **Pil kartı** — sağlık, kapasite, döngü sayısı, anlık şarj / deşarj gücü (dizüstüde).
-5. **Prize göre otomatik ayar** — prizde / pilde yenileme hızı ve güç planı.
-6. **Işık zamanlaması** — ekran kilitlenince, uykuda ya da belirli saatlerde ışıkları kapatma.
+4. ~~**Pil kartı**~~ — yapıldı: Donanım sayfasında şarj, sağlık, kapasite, döngü, anlık güç ve kalan süre; Windows pil raporu düğmesi.
+5. ~~**Prize göre otomatik ayar**~~ — yapıldı: Ayarlar > Güç Kaynağı; prizde / pilde güç planı ve ana ekran yenileme hızı (oyun modu planı tutuyorsa oyun bitince uygulanır).
+6. ~~**Işık zamanlaması**~~ — yapıldı: Aydınlatma sayfasında kilitlenince, belirli süre boşta kalınca (oyun dışında) ve saat aralığında ışıkları kapatma.
 
 ### Aşama B — risksiz, orta fayda
-7. Oyun başına fan ve RGB profili.
-8. Oyun modu ekleri: Windows tuşu kilidi, bildirimleri susturma.
-9. RGB nefes alma efekti (yazılımla, yumuşak geçiş altyapısıyla).
-10. Disk sağlığı kartı (SMART).
-11. Ağ ve ping izleme (işlem başına indirme / yükleme hızı, LAN Manager benzeri).
-11a. Ekran renk modları (True Color benzeri): renk profili / gamma ile sRGB, okuma (mavi ışık azaltma), oyun modları.
-11b. Yazılım makroları ve tuş atama.
-12. Sürücü / BIOS sürüm bilgisi ve güncelleme bağlantıları.
-13. İngilizce arayüz.
-14. Özelleştirilebilir sensör paneli.
+7. ~~Oyun başına fan ve RGB profili~~ — yapıldı: Oyunlar listesinde oyun başına fan profili ve aydınlatma (oyun oturumu sürerken).
+8. ~~Oyun modu ekleri~~ — yapıldı: oyun öndeyken Windows tuşu kilidi; oyun boyunca Windows bildirimlerini kapatma (çökmede günlükten geri yüklenir).
+9. ~~RGB nefes alma efekti~~ — yapıldı: "Nefes" modu, yumuşak geçiş altyapısıyla.
+10. ~~Disk sağlığı kartı~~ — yapıldı: NVMe sağlık günlüğü yönetici izni olmadan (kalan ömür, sıcaklık, yazılan veri, hatalar). SATA SMART için köprü gerekir.
+11. ~~Ağ ve ping izleme~~ — yapıldı: bağdaştırıcı başına indirme / yükleme hızı, ping, dalgalanma, kayıp (Genel Bakış). İşlem başına trafik henüz yok (yönetici izniyle ETW gerekir).
+11a. ~~Ekran renk modları~~ — yapıldı: gamma rampasıyla standart / okuma / sıcak / gece; Windows çok güçlü tonu sınırlayınca en güçlü kabul edileni uygular, çıkışta geri alır.
+11b. ~~Yazılım makroları ve tuş atama~~ — yapıldı: Ayarlar > Makrolar ve Tuşlar; tuş yeniden atama / kapatma, kısayola tuş + metin + bekleme dizisi; hile koruması uyarısı.
+12. ~~Sürücü / BIOS sürüm bilgisi~~ — yapıldı: Donanım sayfasında BIOS tarihi, sürücü sürüm / tarih, üretici sayfası bağlantıları.
+13. ~~İngilizce arayüz~~ — yapıldı: Ayarlar > Dil / Language; tepsi menüsü ve bildirimler dahil.
+14. ~~Özelleştirilebilir sensör paneli~~ — yapıldı: Telemetri > Düzeni düzenle; bileşen seçme, sıralama, boyut, sütun sayısı, hazır düzenler (ağ ve saat bileşenleri eklendi).
 
 ### Aşama C — orta risk, gerçek cihazda test şart
 15. Pil şarj limiti (Uniwill / Clevo EC).

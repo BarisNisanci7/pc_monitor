@@ -304,6 +304,7 @@ fn run(app: AppHandle, state: Arc<AppState>) {
     let mut windows: HashMap<u32, FrameWindow> = HashMap::new();
     let mut tick: u64 = 0;
     let mut automation = crate::automation::Automation::default();
+    let mut power_source = crate::powersource::PowerSourceWatch::default();
     let mut sensor_log = crate::sensorlog::SensorLog::new(&state.data_dir);
     let mut sensor_log_failed = false;
     sys.refresh_cpu_all();
@@ -343,12 +344,35 @@ fn run(app: AppHandle, state: Arc<AppState>) {
                 let enabled = state.settings.lock().unwrap().auto_optimize;
                 let _ = app.emit("optimizer", state.optimizer.lock().unwrap().view(enabled));
             }
+            // After the optimizer, so a game that just ended has already handed back the plan.
+            let changes = power_source.tick(&state);
+            if !changes.is_empty() {
+                let mut opt = state.optimizer.lock().unwrap();
+                for (level, msg) in changes {
+                    opt.log(level, msg);
+                }
+                let enabled = state.settings.lock().unwrap().auto_optimize;
+                let _ = app.emit("optimizer", opt.view(enabled));
+            }
+            // Screen colour mode: applied on change, re-applied when Windows resets the ramp.
+            let mode = state.settings.lock().unwrap().display_color_mode.clone();
+            let mut keeper = crate::colorramp::KEEPER.lock().unwrap();
+            if keeper.tick(&mode).is_some() {
+                let _ = app.emit("color-mode", keeper.status());
+            }
         }
         let game = state.optimizer.lock().unwrap().active_game();
         let running_game_pids: Vec<u32> = match &game {
             Some((id, _, _)) => state.optimizer.lock().unwrap().view(true).session.filter(|s| &s.game_id == id).map(|s| s.pids).unwrap_or_default(),
             None => vec![],
         };
+
+        // Windows keys: swallowed only while the game itself is in front (alt-tab gives them back).
+        let block_win = state.settings.lock().unwrap().block_win_key_in_game
+            && crate::winproc::foreground_pid().is_some_and(|p| running_game_pids.contains(&p));
+        if block_win != crate::keyhook::win_blocked() {
+            crate::keyhook::set_block_win(block_win);
+        }
 
         let poll = state.bridge.poll();
         let sensors: &[Sensor] = poll.as_ref().map(|p| p.sensors.as_slice()).unwrap_or(&[]);
@@ -444,7 +468,7 @@ fn run(app: AppHandle, state: Arc<AppState>) {
 
         let mut notify = |title: &str, body: String| {
             use tauri_plugin_notification::NotificationExt;
-            let _ = app.notification().builder().title(title).body(body).show();
+            let _ = app.notification().builder().title(crate::i18n::tr(title)).body(body).show();
         };
         automation.tick(
             &mut notify,
@@ -452,7 +476,7 @@ fn run(app: AppHandle, state: Arc<AppState>) {
             poll.as_ref(),
             sample.cpu.temp_c,
             sample.gpu.as_ref().and_then(|g| g.temp_c),
-            sample.game.is_some(),
+            sample.game.as_ref().map(|g| g.id.as_str()),
         );
 
         crate::overlay::sync(&app, &state, sample.game.is_some() || sample.fps.is_some(), tick);

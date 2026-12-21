@@ -1,6 +1,7 @@
 import { useId, useRef } from "react";
 import type { ReactNode } from "react";
 import { cx } from "./ui";
+import { t } from "../lib/i18n";
 import { loadColor } from "../lib/format";
 
 type Num = number | null | undefined;
@@ -140,9 +141,9 @@ export function LineChart({
 export type ThrottleReason = "thermal" | "power" | "current";
 
 export const THROTTLE: Record<ThrottleReason, { color: string; label: string }> = {
-  thermal: { color: "var(--color-hot)", label: "Sıcaklık" },
-  power: { color: "var(--color-warn)", label: "Güç limiti" },
-  current: { color: "var(--color-accent2)", label: "Akım limiti" },
+  thermal: { color: "var(--color-hot)", label: t("Sıcaklık") },
+  power: { color: "var(--color-warn)", label: t("Güç limiti") },
+  current: { color: "var(--color-accent2)", label: t("Akım limiti") },
 };
 
 /**
@@ -299,7 +300,7 @@ export function CoreGrid({
 export function FrametimeChart({ runs, className }: { runs: { data: number[]; color: string }[]; className?: string }) {
   const all: number[] = [];
   for (const r of runs) for (const v of r.data) if (Number.isFinite(v)) all.push(v);
-  if (!all.length) return <div className={cx("flex items-center justify-center text-xs text-dim", className)}>Kare zamanı verisi yok</div>;
+  if (!all.length) return <div className={cx("flex items-center justify-center text-xs text-dim", className)}>{t("Kare zamanı verisi yok")}</div>;
   all.sort((a, b) => a - b);
   // clip the scale at p99.5 * 1.3 so a single hitch does not flatten the plot
   const hi = Math.max(1, all[Math.min(all.length - 1, Math.floor(all.length * 0.995))] * 1.3);

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Activity, Cpu, Fan, Gamepad2, Gauge, Layers, LayoutDashboard, Lightbulb, ListTree, MonitorPlay, Settings as SettingsIcon, Timer } from "lucide-react";
-import { initTelemetry, useLatest } from "./lib/store";
+import { initTelemetry, useLatest, useSettings } from "./lib/store";
+import { getLang, setLang, t } from "./lib/i18n";
 import { fmt, tempColor } from "./lib/format";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import { UpdateBanner } from "./components/UpdateBanner";
@@ -23,17 +24,17 @@ import SettingsPage from "./pages/SettingsPage";
 type PageId = "dashboard" | "hardware" | "sensors" | "games" | "processes" | "profiles" | "telemetry" | "lighting" | "benchmark" | "osd" | "settings";
 
 const NAV: { id: PageId; label: string; icon: ReactNode; group: string }[] = [
-  { id: "dashboard", label: "Genel Bakış", icon: <LayoutDashboard />, group: "İzleme" },
-  { id: "hardware", label: "Donanım", icon: <Cpu />, group: "İzleme" },
-  { id: "sensors", label: "Sensörler & Fanlar", icon: <Fan />, group: "İzleme" },
-  { id: "telemetry", label: "Telemetri", icon: <Activity />, group: "İzleme" },
-  { id: "lighting", label: "Aydınlatma", icon: <Lightbulb />, group: "İzleme" },
-  { id: "games", label: "Oyunlar", icon: <Gamepad2 />, group: "Oyun" },
-  { id: "processes", label: "İşlemler", icon: <ListTree />, group: "Oyun" },
-  { id: "profiles", label: "Mod Profilleri", icon: <Layers />, group: "Oyun" },
-  { id: "benchmark", label: "Benchmark", icon: <Timer />, group: "Oyun" },
-  { id: "osd", label: "Oyun İçi Gösterge", icon: <MonitorPlay />, group: "Oyun" },
-  { id: "settings", label: "Ayarlar", icon: <SettingsIcon />, group: "Sistem" },
+  { id: "dashboard", label: t("Genel Bakış"), icon: <LayoutDashboard />, group: t("İzleme") },
+  { id: "hardware", label: t("Donanım"), icon: <Cpu />, group: t("İzleme") },
+  { id: "sensors", label: t("Sensörler & Fanlar"), icon: <Fan />, group: t("İzleme") },
+  { id: "telemetry", label: t("Telemetri"), icon: <Activity />, group: t("İzleme") },
+  { id: "lighting", label: t("Aydınlatma"), icon: <Lightbulb />, group: t("İzleme") },
+  { id: "games", label: t("Oyunlar"), icon: <Gamepad2 />, group: t("Oyun") },
+  { id: "processes", label: t("İşlemler"), icon: <ListTree />, group: t("Oyun") },
+  { id: "profiles", label: t("Mod Profilleri"), icon: <Layers />, group: t("Oyun") },
+  { id: "benchmark", label: t("Benchmark"), icon: <Timer />, group: t("Oyun") },
+  { id: "osd", label: t("Oyun İçi Gösterge"), icon: <MonitorPlay />, group: t("Oyun") },
+  { id: "settings", label: t("Ayarlar"), icon: <SettingsIcon />, group: t("Sistem") },
 ];
 
 function loadPage(): PageId {
@@ -101,7 +102,7 @@ function MainApp() {
             <div className="text-[15px] font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
               PC Monitor
             </div>
-            <div className="text-[11px] text-faint">Performans merkezi</div>
+            <div className="text-[11px] text-faint">{t("Performans merkezi")}</div>
           </div>
         </div>
         <nav className="min-h-0 flex-1 overflow-auto px-3 pb-2">
@@ -154,12 +155,22 @@ function MainApp() {
   );
 }
 
+/** Keeps this window's language in step with Settings.language (reloads when it changes). */
+function useLanguageSync() {
+  const [settings] = useSettings();
+  const want = settings?.language;
+  useEffect(() => {
+    if ((want === "tr" || want === "en") && want !== getLang()) setLang(want);
+  }, [want]);
+}
+
 export default function App() {
   const isPanel = window.location.hash === "#/panel";
   const isOverlay = window.location.hash === "#/overlay";
   useEffect(() => {
     initTelemetry();
   }, []);
+  useLanguageSync();
   // The OSD window shows nothing but the overlay itself (no toasts, no chrome).
   if (isOverlay) return <OverlayWindow />;
   return (

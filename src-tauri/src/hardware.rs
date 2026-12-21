@@ -59,7 +59,36 @@ pub struct MonitorInfo {
     pub width: u32,
     pub height: u32,
     pub refresh_hz: u32,
+    /// Refresh rates offered at the current resolution, ascending.
+    pub refresh_rates: Vec<u32>,
     pub primary: bool,
+}
+
+/// Refresh rates the display offers at the resolution and colour depth of `current`.
+pub fn refresh_rates(device: &[u16], current: &DEVMODEW) -> Vec<u32> {
+    let mut out = Vec::new();
+    unsafe {
+        let mut i = 0u32;
+        loop {
+            let mut dm: DEVMODEW = std::mem::zeroed();
+            dm.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+            if EnumDisplaySettingsW(device.as_ptr(), i, &mut dm) == 0 {
+                break;
+            }
+            i += 1;
+            // 0 and 1 mean "hardware default"; they are not real rates.
+            if dm.dmPelsWidth == current.dmPelsWidth
+                && dm.dmPelsHeight == current.dmPelsHeight
+                && dm.dmBitsPerPel == current.dmBitsPerPel
+                && dm.dmDisplayFrequency > 1
+            {
+                out.push(dm.dmDisplayFrequency);
+            }
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -365,6 +394,7 @@ pub fn detect_monitors() -> Vec<MonitorInfo> {
                 width: dm.dmPelsWidth,
                 height: dm.dmPelsHeight,
                 refresh_hz: dm.dmDisplayFrequency,
+                refresh_rates: refresh_rates(&dd.DeviceName, &dm),
                 // DISPLAY_DEVICE_PRIMARY_DEVICE
                 primary: dd.StateFlags & 0x4 != 0,
             });

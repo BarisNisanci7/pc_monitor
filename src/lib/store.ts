@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, errText, events } from "./api";
+import { t } from "./i18n";
 import type { HardwareProfile, Settings, TelemetrySample, UpdateInfo } from "./types";
 
 function createStore<T>(initial: T) {
@@ -127,7 +128,7 @@ export function useSettings(): [Settings | null, (patch: Partial<Settings>) => v
       .then((s) => settingsStore.set(s))
       .catch((e) => {
         settingsStarted = false;
-        toast("Ayarlar yüklenemedi: " + errText(e), "error");
+        toast(t("Ayarlar yüklenemedi:") + " " + errText(e), "error");
       });
     // tray menu / backend-side changes (fan preset, RGB) replace the local copy
     events.settings((s) => settingsStore.set(s)).catch(() => {});
@@ -140,7 +141,7 @@ export function useSettings(): [Settings | null, (patch: Partial<Settings>) => v
     settingsStore.set(next);
     api.saveSettings(next).catch((e) => {
       settingsStore.set(cur);
-      toast("Ayarlar kaydedilemedi: " + errText(e), "error");
+      toast(t("Ayarlar kaydedilemedi:") + " " + errText(e), "error");
     });
   }, []);
   return [s, update];

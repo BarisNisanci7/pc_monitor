@@ -5,6 +5,7 @@ import { call, toast, useHardware, usePoll } from "../lib/store";
 import { PRIORITIES, fmtMb, maskCount, maskToHex, parseMask } from "../lib/format";
 import type { PriorityClass, ProcessInfo } from "../lib/types";
 import { Badge, Btn, Card, Empty, Input, Modal, PageHeader, Select, Toggle } from "../components/ui";
+import { t, tb } from "../lib/i18n";
 
 type SortKey = "cpu" | "mem" | "name";
 
@@ -17,10 +18,10 @@ function AffinityModal({ proc, onClose, onDone }: { proc: ProcessInfo; onClose: 
   const groups = hw?.cpu.groups ?? [];
 
   return (
-    <Modal title={`CPU benzeşimi — ${proc.name} (PID ${proc.pid})`} onClose={onClose}>
+    <Modal title={t("CPU benzeşimi — {name} (PID {pid})", { name: proc.name, pid: proc.pid })} onClose={onClose}>
       <div className="mb-3 flex flex-wrap gap-1.5">
         <Btn small onClick={() => setMask(full)}>
-          Tümü
+          {t("Tümü")}
         </Btn>
         {groups
           .filter((g) => g.kind !== "all")
@@ -47,23 +48,23 @@ function AffinityModal({ proc, onClose, onDone }: { proc: ProcessInfo; onClose: 
       </div>
       <div className="mt-3 flex items-center gap-2">
         <span className="num text-xs text-dim">
-          {maskToHex(mask)} · {maskCount(maskToHex(mask))} çekirdek
+          {maskToHex(mask)} · {t("{n} çekirdek", { n: maskCount(maskToHex(mask)) })}
         </span>
         <Btn className="ml-auto" onClick={onClose}>
-          Vazgeç
+          {t("Vazgeç")}
         </Btn>
         <Btn
           variant="primary"
           disabled={mask === 0n}
           onClick={async () => {
-            const ok = await call(api.setProcessAffinity(proc.pid, maskToHex(mask)).then(() => true), "Benzeşim uygulandı");
+            const ok = await call(api.setProcessAffinity(proc.pid, maskToHex(mask)).then(() => true), t("Benzeşim uygulandı"));
             if (ok) {
               onDone();
               onClose();
             }
           }}
         >
-          Uygula
+          {t("Uygula")}
         </Btn>
       </div>
     </Modal>
@@ -87,33 +88,33 @@ export default function Processes() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        title="İşlemler"
-        sub="Öncelik sınıfı ve CPU benzeşimi yönetimi"
+        title={t("İşlemler")}
+        sub={t("Öncelik sınıfı ve CPU benzeşimi yönetimi")}
         right={
           <>
-            <Toggle checked={auto} onChange={setAuto} label="Otomatik yenile" />
+            <Toggle checked={auto} onChange={setAuto} label={t("Otomatik yenile")} />
             <Btn onClick={() => void refresh()}>
-              <RefreshCw /> Yenile
+              <RefreshCw /> {t("Yenile")}
             </Btn>
           </>
         }
       />
       <Card
-        title={`İşlemler (${rows.length}${data && data.length > rows.length ? ` / ${data.length}` : ""})`}
+        title={t("İşlemler ({n})", { n: `${rows.length}${data && data.length > rows.length ? ` / ${data.length}` : ""}` })}
         icon={<ListTree />}
         className="min-h-0 flex-1"
         bodyClass="overflow-auto p-0"
         right={
           <>
-            <Input placeholder="Ad veya PID ara…" value={q} onChange={(e) => setQ(e.target.value)} className="h-7 w-48" />
+            <Input placeholder={t("Ad veya PID ara…")} value={q} onChange={(e) => setQ(e.target.value)} className="h-7 w-48" />
             <Select<SortKey>
               className="h-7"
               value={sort}
               onChange={setSort}
               options={[
-                { value: "cpu", label: "CPU'ya göre" },
-                { value: "mem", label: "Belleğe göre" },
-                { value: "name", label: "Ada göre" },
+                { value: "cpu", label: t("CPU'ya göre") },
+                { value: "mem", label: t("Belleğe göre") },
+                { value: "name", label: t("Ada göre") },
               ]}
             />
           </>
@@ -123,13 +124,13 @@ export default function Processes() {
           <table className="w-full text-[13px]">
             <thead className="sticky top-0 z-10 bg-panel text-xs font-medium text-dim">
               <tr className="border-b border-line">
-                <th className="px-4 py-2 text-left font-medium">İşlem</th>
+                <th className="px-4 py-2 text-left font-medium">{t("İşlem")}</th>
                 <th className="px-2 text-right font-medium">PID</th>
                 <th className="px-2 text-right font-medium">CPU</th>
-                <th className="px-2 text-right font-medium">Bellek</th>
-                <th className="px-2 text-left font-medium">Öncelik</th>
-                <th className="px-4 text-left font-medium">Benzeşim</th>
-                <th className="pr-4 text-right font-medium">Oyun</th>
+                <th className="px-2 text-right font-medium">{t("Bellek")}</th>
+                <th className="px-2 text-left font-medium">{t("Öncelik")}</th>
+                <th className="px-4 text-left font-medium">{t("Benzeşim")}</th>
+                <th className="pr-4 text-right font-medium">{t("Oyun")}</th>
               </tr>
             </thead>
             <tbody>
@@ -147,20 +148,20 @@ export default function Processes() {
                         className="h-7 w-32"
                         value={p.priority}
                         onChange={(v) => {
-                          if (v === "realtime" && !window.confirm("Gerçek zamanlı öncelik sistemi kilitleyebilir. Devam edilsin mi?")) return;
-                          void call(api.setProcessPriority(p.pid, v), `${p.name}: öncelik güncellendi`).then(refresh);
+                          if (v === "realtime" && !window.confirm(t("Gerçek zamanlı öncelik sistemi kilitleyebilir. Devam edilsin mi?"))) return;
+                          void call(api.setProcessPriority(p.pid, v), t("{name}: öncelik güncellendi", { name: p.name })).then(refresh);
                         }}
                         options={PRIORITIES}
                       />
                     ) : (
-                      <Badge>Erişim yok</Badge>
+                      <Badge>{t("Erişim yok")}</Badge>
                     )}
                   </td>
                   <td className="whitespace-nowrap px-4">
                     {p.affinity ? (
                       <Btn small onClick={() => setEdit(p)}>
                         <Cpu />
-                        <span className="num">{maskCount(p.affinity)} çekirdek</span>
+                        <span className="num">{t("{n} çekirdek", { n: maskCount(p.affinity) })}</span>
                       </Btn>
                     ) : (
                       <span className="text-faint">—</span>
@@ -171,9 +172,9 @@ export default function Processes() {
                       <Btn
                         small
                         variant="ghost"
-                        title="Oyun listesine ekle: çalıştığında oyun modu, oyun fan profili ve kısılma uyarısı devreye girer"
+                        title={t("Oyun listesine ekle: çalıştığında oyun modu, oyun fan profili ve kısılma uyarısı devreye girer")}
                         onClick={() =>
-                          void call(api.addManualGame(p.exe!, null)).then((g) => g && toast(`${g.name} oyunlara eklendi`, "ok"))
+                          void call(api.addManualGame(p.exe!, null)).then((g) => g && toast(t("{name} oyunlara eklendi", { name: g.name }), "ok"))
                         }
                       >
                         <Gamepad2 />
@@ -185,7 +186,7 @@ export default function Processes() {
             </tbody>
           </table>
         ) : (
-          <Empty>{error ?? "İşlem listesi boş"}</Empty>
+          <Empty>{error ? tb(error) : t("İşlem listesi boş")}</Empty>
         )}
       </Card>
       {edit && <AffinityModal proc={edit} onClose={() => setEdit(null)} onDone={() => void refresh()} />}

@@ -4,6 +4,8 @@ import { useHardware, useSettings, useTelemetry } from "../lib/store";
 import { fanPresetLabel, fmt, fmtMb, pct, tail, tempColor } from "../lib/format";
 import { Bar, CoreGrid, Legend, LineChart, RingGauge, Sparkline } from "../components/charts";
 import { Badge, Card, Empty, PageHeader, Stat } from "../components/ui";
+import { NetworkCard } from "../components/NetworkCard";
+import { t } from "../lib/i18n";
 
 type Num = number | null | undefined;
 
@@ -75,23 +77,23 @@ export default function Dashboard() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        title="Genel Bakış"
-        sub={hw ? `${hw.cpu.brand} · ${hw.gpus.map((g) => g.name).join(", ") || "GPU yok"} · ${fmtMb(hw.memoryTotalMb)} RAM` : "Donanım algılanıyor…"}
+        title={t("Genel Bakış")}
+        sub={hw ? `${hw.cpu.brand} · ${hw.gpus.map((g) => g.name).join(", ") || t("GPU yok")} · ${fmtMb(hw.memoryTotalMb)} RAM` : t("Donanım algılanıyor…")}
         right={
           s ? (
             <Badge tone="accent">
               <span className="pulse size-1.5 rounded-full bg-accent" />
-              Canlı
+              {t("Canlı")}
             </Badge>
           ) : (
-            <Badge>Veri bekleniyor</Badge>
+            <Badge>{t("Veri bekleniyor")}</Badge>
           )
         }
       />
       <div className="-mr-2 grid min-h-0 flex-1 grid-cols-12 gap-4 overflow-auto pb-1 pr-2" style={{ gridAutoRows: "min-content" }}>
         <MetricTile
           icon={<Cpu />}
-          name="İşlemci"
+          name={t("İşlemci")}
           value={s?.cpu.usage}
           primary={s?.cpu.tempC != null ? fmt(s.cpu.tempC, 0, "°C") : fmt(s?.cpu.usage, 0, "%")}
           primaryColor={s?.cpu.tempC != null ? tempColor(s.cpu.tempC) : undefined}
@@ -101,7 +103,7 @@ export default function Dashboard() {
         />
         <MetricTile
           icon={<MonitorCog />}
-          name="Ekran kartı"
+          name={t("Ekran kartı")}
           value={gpu?.usage}
           primary={gpu?.tempC != null ? fmt(gpu.tempC, 0, "°C") : fmt(gpu?.usage, 0, "%")}
           primaryColor={gpu?.tempC != null ? tempColor(gpu.tempC) : undefined}
@@ -111,25 +113,25 @@ export default function Dashboard() {
         />
         <MetricTile
           icon={<MemoryStick />}
-          name="Bellek"
+          name={t("Bellek")}
           value={ramPct}
           primary={s ? fmtMb(s.mem.usedMb) : "—"}
-          secondary={s ? `Toplam ${fmtMb(s.mem.totalMb)}` : "—"}
+          secondary={s ? t("Toplam {total}", { total: fmtMb(s.mem.totalMb) }) : "—"}
           trend={short.map((x) => (x ? pct(x.mem.usedMb, x.mem.totalMb) : null))}
           trendColor="var(--color-violet)"
         />
         <MetricTile
           icon={<MemoryStick />}
-          name="Ekran belleği"
+          name={t("Ekran belleği")}
           value={vramPct}
           primary={fmtMb(gpu?.memUsedMb)}
-          secondary={gpu?.memTotalMb != null ? `Toplam ${fmtMb(gpu.memTotalMb)}` : "—"}
+          secondary={gpu?.memTotalMb != null ? t("Toplam {total}", { total: fmtMb(gpu.memTotalMb) }) : "—"}
           trend={short.map((x) => (x?.gpu ? pct(x.gpu.memUsedMb, x.gpu.memTotalMb) : null))}
           trendColor="var(--color-violet)"
         />
 
         <Card
-          title="Son 90 saniye"
+          title={t("Son 90 saniye")}
           icon={<Activity />}
           className="col-span-12 xl:col-span-8"
           bodyClass="flex h-56 flex-col p-4"
@@ -147,11 +149,11 @@ export default function Dashboard() {
         </Card>
 
         <Card
-          title="Oyun"
+          title={t("Oyun")}
           icon={<Gamepad2 />}
           className="col-span-12 xl:col-span-4"
           bodyClass="flex flex-col justify-between gap-3 p-4"
-          right={s?.game ? <Badge tone="accent"><span className="pulse size-1.5 rounded-full bg-accent" />Oynanıyor</Badge> : <Badge>Boşta</Badge>}
+          right={s?.game ? <Badge tone="accent"><span className="pulse size-1.5 rounded-full bg-accent" />{t("Oynanıyor")}</Badge> : <Badge>{t("Boşta")}</Badge>}
         >
           {s?.game ? (
             <div className="flex items-baseline gap-2">
@@ -159,7 +161,7 @@ export default function Dashboard() {
               <span className="num ml-auto shrink-0 text-[11px] text-faint">PID {s.game.pid}</span>
             </div>
           ) : (
-            <div className="text-[13px] text-dim">Çalışan oyun algılanmadı. Bir oyun başlattığınızda burada görünür.</div>
+            <div className="text-[13px] text-dim">{t("Çalışan oyun algılanmadı. Bir oyun başlattığınızda burada görünür.")}</div>
           )}
           <div className="flex items-end gap-5">
             <div className="min-w-0">
@@ -169,19 +171,19 @@ export default function Dashboard() {
               </div>
             </div>
             <div className="grid flex-1 grid-cols-2 gap-3 pb-0.5">
-              <Stat label="%1 Low" value={fmt(s?.fps?.low1)} color="var(--color-warn)" />
-              <Stat label="Kare süresi" value={fmt(s?.fps?.frametimeMs, 1)} unit="ms" />
+              <Stat label={t("%1 Low")} value={fmt(s?.fps?.low1)} color="var(--color-warn)" />
+              <Stat label={t("Kare süresi")} value={fmt(s?.fps?.frametimeMs, 1)} unit="ms" />
             </div>
           </div>
-          {!s?.fps && <div className="text-xs leading-snug text-faint">FPS ölçümü için Sensörler & Fanlar sayfasından gelişmiş sensörleri başlatın.</div>}
+          {!s?.fps && <div className="text-xs leading-snug text-faint">{t("FPS ölçümü için Sensörler & Fanlar sayfasından gelişmiş sensörleri başlatın.")}</div>}
         </Card>
 
-        <Card title="Çekirdek yükleri" icon={<Cpu />} className="col-span-12 xl:col-span-7" bodyClass="flex h-48 flex-col p-4">
+        <Card title={t("Çekirdek yükleri")} icon={<Cpu />} className="col-span-12 xl:col-span-7" bodyClass="flex h-48 flex-col p-4">
           <CoreGrid perCore={s?.cpu.perCore ?? []} className="flex-1" />
         </Card>
 
         <Card
-          title="Fanlar"
+          title={t("Fanlar")}
           icon={<Fan />}
           className="col-span-12 xl:col-span-5"
           bodyClass="flex flex-col justify-center gap-3.5 p-4"
@@ -189,10 +191,12 @@ export default function Dashboard() {
         >
           {hasGpuFan && <FanRow name="GPU fan" rpm={gpu?.fanRpm} percent={gpu?.fanPct} />}
           {s?.fans.map((f) => <FanRow key={f.id} name={f.name} rpm={f.rpm} percent={f.percent} />)}
-          {!s?.fans.length && !hasGpuFan && <Empty>Fan verisi yok — gelişmiş sensörleri başlatmanız gerekebilir.</Empty>}
+          {!s?.fans.length && !hasGpuFan && <Empty>{t("Fan verisi yok — gelişmiş sensörleri başlatmanız gerekebilir.")}</Empty>}
         </Card>
 
-        <Card title="En çok kaynak kullananlar" icon={<ListTree />} className="col-span-12" bodyClass="p-0">
+        <NetworkCard className="col-span-12" />
+
+        <Card title={t("En çok kaynak kullananlar")} icon={<ListTree />} className="col-span-12" bodyClass="p-0">
           {s?.procs.length ? (
             <table className="w-full text-[13px]">
               <tbody>
@@ -208,7 +212,7 @@ export default function Dashboard() {
               </tbody>
             </table>
           ) : (
-            <Empty>İşlem verisi yok</Empty>
+            <Empty>{t("İşlem verisi yok")}</Empty>
           )}
         </Card>
       </div>

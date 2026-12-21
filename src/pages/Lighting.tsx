@@ -5,18 +5,26 @@ import { call, patchSettingsLocal, useLatest, usePoll, useSettings } from "../li
 import { DEFAULT_TEMP_STOPS, TEMP_STOPS_MAX, TEMP_STOPS_MIN, tempStopsError } from "../lib/types";
 import type { BridgeState, RgbConfig, RgbMode, TempStop } from "../lib/types";
 import { Badge, Btn, Card, Empty, Input, Notice, PageHeader, Segmented, cx } from "../components/ui";
+import { LightScheduleCard } from "../components/LightScheduleCard";
+import { ColorModeCard } from "../components/ColorModeCard";
+import { t, tb } from "../lib/i18n";
 
 const SWATCHES = ["#ff0000", "#ff6a00", "#ffd000", "#35ff00", "#00ffc8", "#00b4ff", "#0040ff", "#8a2be2", "#ff00c8", "#ffffff"];
 
 const MODES: { value: RgbMode; label: string; desc: string }[] = [
-  { value: "static", label: "Sabit renk", desc: "Işıklar seçtiğiniz tek renkte yanar." },
-  { value: "rainbow", label: "Gökkuşağı", desc: "Denetleyicinin kendi renk döngüsü efekti." },
+  { value: "static", label: t("Sabit renk"), desc: t("Işıklar seçtiğiniz tek renkte yanar.") },
+  { value: "rainbow", label: t("Gökkuşağı"), desc: t("Denetleyicinin kendi renk döngüsü efekti.") },
   {
     value: "temperature",
-    label: "Sıcaklığa göre",
-    desc: "Renk, CPU ve GPU'dan sıcak olanı izler. Hangi sıcaklıkta hangi rengin yanacağını aşağıdan seçin; aradaki sıcaklıklarda renkler karışır. Renk değişirken ışık yeni renge yaklaşık 2 saniyede yumuşakça geçer.",
+label: t("Sıcaklığa göre"),
+desc: t("Renk, CPU ve GPU'dan sıcak olanı izler. Hangi sıcaklıkta hangi rengin yanacağını aşağıdan seçin; aradaki sıcaklıklarda renkler karışır. Renk değişirken ışık yeni renge yaklaşık 2 saniyede yumuşakça geçer."),
   },
-  { value: "off", label: "Kapalı", desc: "Aydınlatma kapatılır." },
+  {
+    value: "breathing",
+label: t("Nefes"),
+desc: t("Seçtiğiniz renk yaklaşık 5 saniyelik bir döngüyle yavaşça kısılıp yeniden parlar. Renk sürekli güncellendiği için dizüstü klavyelerde gömülü denetleyiciye biraz daha sık yazılır."),
+  },
+  { value: "off", label: t("Kapalı"), desc: t("Aydınlatma kapatılır.") },
 ];
 
 const clamp255 = (n: number) => Math.min(255, Math.max(0, Math.round(n) || 0));
@@ -48,7 +56,7 @@ function stopsGradient(stops: TempStop[]): string {
   return `linear-gradient(90deg, ${parts.join(", ")})`;
 }
 
-const LABELS = ["En serin", "Serin", "Ilık", "Sıcak", "Çok sıcak", "En sıcak"];
+const LABELS = [t("En serin"), t("Serin"), t("Ilık"), t("Sıcak"), t("Çok sıcak"), t("En sıcak")];
 
 function TempStopsEditor({ stops, hotter, onChange }: { stops: TempStop[]; hotter: number; onChange: (next: TempStop[], now: boolean) => void }) {
   const error = tempStopsError(stops);
@@ -66,14 +74,14 @@ function TempStopsEditor({ stops, hotter, onChange }: { stops: TempStop[]; hotte
 
   return (
     <div>
-      <div className="mb-1.5 text-[13px] font-semibold">Sıcaklık renkleri</div>
+      <div className="mb-1.5 text-[13px] font-semibold">{t("Sıcaklık renkleri")}</div>
       <div className="mb-3 flex items-center gap-3 text-xs text-dim">
         <div className="h-2.5 w-64 rounded-full border border-line2" style={{ background: stopsGradient(stops) }} />
         <span className="num">
           {stops[0].tempC}°C → {stops[stops.length - 1].tempC}°C
         </span>
         <span className="num" style={{ color: tempPreview(hotter < 0 ? null : hotter, stops) }}>
-          {hotter < 0 ? "sıcaklık verisi yok" : `şu an ${hotter.toFixed(0)}°C`}
+          {hotter < 0 ? t("sıcaklık verisi yok") : t("şu an {temp}°C", { temp: hotter.toFixed(0) })}
         </span>
       </div>
       <div className="flex flex-col gap-2">
@@ -88,7 +96,7 @@ function TempStopsEditor({ stops, hotter, onChange }: { stops: TempStop[]; hotte
                 if (c) set(i, { r: c[0], g: c[1], b: c[2] }, false);
               }}
               className="h-8 w-12 cursor-pointer rounded-lg border border-line2 bg-panel2 p-0.5"
-              aria-label={`${label(i)} rengi`}
+              aria-label={t("{label} rengi", { label: label(i) })}
             />
             <div className="flex flex-wrap gap-1">
               {SWATCHES.map((h) => (
@@ -105,7 +113,7 @@ function TempStopsEditor({ stops, hotter, onChange }: { stops: TempStop[]; hotte
                 />
               ))}
             </div>
-            <span className="ml-2 text-xs text-dim">{i === 0 ? "ve altı" : i === stops.length - 1 ? "ve üstü" : ""}</span>
+            <span className="ml-2 text-xs text-dim">{i === 0 ? t("ve altı") : i === stops.length - 1 ? t("ve üstü") : ""}</span>
             <Input
               type="number"
               min={0}
@@ -113,12 +121,12 @@ function TempStopsEditor({ stops, hotter, onChange }: { stops: TempStop[]; hotte
               step={1}
               className="num w-16 text-center"
               value={Number.isFinite(s.tempC) ? s.tempC : ""}
-              aria-label={`${label(i)} sıcaklığı`}
+              aria-label={t("{label} sıcaklığı", { label: label(i) })}
               onChange={(e) => set(i, { tempC: e.target.value === "" ? NaN : Number(e.target.value) }, false)}
             />
             <span className="text-xs text-dim">°C</span>
             {stops.length > TEMP_STOPS_MIN && (
-              <Btn small onClick={() => remove(i)} aria-label={`${label(i)} durağını sil`} title="Durağı sil">
+              <Btn small onClick={() => remove(i)} aria-label={t("{label} durağını sil", { label: label(i) })} title={t("Durağı sil")}>
                 <Trash2 />
               </Btn>
             )}
@@ -128,13 +136,13 @@ function TempStopsEditor({ stops, hotter, onChange }: { stops: TempStop[]; hotte
       <div className="mt-2 flex flex-wrap items-center gap-3">
         {stops.length < TEMP_STOPS_MAX && (
           <Btn small onClick={add}>
-            <Plus /> Durak ekle
+            <Plus /> {t("Durak ekle")}
           </Btn>
         )}
         <Btn small onClick={() => onChange(DEFAULT_TEMP_STOPS, true)}>
-          Varsayılana dön
+          {t("Varsayılana dön")}
         </Btn>
-        {error ? <span className="text-xs text-hot">{error}; düzeltilene kadar uygulanmaz.</span> : null}
+        {error ? <span className="text-xs text-hot">{t("{error}; düzeltilene kadar uygulanmaz.", { error: tb(error) })}</span> : null}
       </div>
     </div>
   );
@@ -233,7 +241,7 @@ export default function Lighting() {
   const apply = async (c: RgbConfig, announce = false) => {
     if (!supported) return;
     setBusy(true);
-    const ok = await call(api.rgbApply(c).then(() => true), announce ? "Aydınlatma uygulandı" : undefined);
+    const ok = await call(api.rgbApply(c).then(() => true), announce ? t("Aydınlatma uygulandı") : undefined);
     setBusy(false);
     if (ok) patchSettingsLocal({ rgb: c });
     void refresh();
@@ -254,7 +262,7 @@ export default function Lighting() {
 
   const setColor = (h: string, now: boolean) => {
     const c = fromHex(h);
-    if (c) change({ r: c[0], g: c[1], b: c[2], ...(cfg.mode === "static" ? {} : { mode: "static" as RgbMode }) }, now);
+    if (c) change({ r: c[0], g: c[1], b: c[2], ...(cfg.mode === "static" || cfg.mode === "breathing" ? {} : { mode: "static" as RgbMode }) }, now);
   };
 
   const hotter = Math.max(latest?.cpu.tempC ?? -1, latest?.gpu?.tempC ?? -1);
@@ -268,14 +276,14 @@ export default function Lighting() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        title="Aydınlatma"
-        sub={board ? `Anakart / kasa RGB aydınlatması (${boardName})` : "Klavye ve anakart RGB aydınlatması"}
+        title={t("Aydınlatma")}
+        sub={board ? t("Anakart / kasa RGB aydınlatması ({name})", { name: boardName }) : t("Klavye ve anakart RGB aydınlatması")}
         right={
           <>
             {supported && <Badge tone="ok">{board ? rgb?.product || boardName : rgb?.kind ?? "RGB"}</Badge>}
             {!running && (
               <Btn variant="primary" disabled={bridge?.status === "starting"} onClick={() => void call(api.bridgeStart(settings?.bridgeElevated ?? true)).then(refresh)}>
-                <Play /> {bridge?.status === "starting" ? "Başlatılıyor…" : "Sensör köprüsünü başlat"}
+                <Play /> {bridge?.status === "starting" ? t("Başlatılıyor…") : t("Sensör köprüsünü başlat")}
               </Btn>
             )}
           </>
@@ -286,22 +294,20 @@ export default function Lighting() {
         {!running ? (
           <Card>
             <Empty>
-              Aydınlatma yardımcı köprü üzerinden kontrol edilir. Köprüyü (yönetici olarak) başlatın; Windows UAC onayı sorulur.
-              {bridge?.message ? <div className="mt-2 text-hot">{bridge.message}</div> : null}
+              {t("Aydınlatma yardımcı köprü üzerinden kontrol edilir. Köprüyü (yönetici olarak) başlatın; Windows UAC onayı sorulur.")}
+              {bridge?.message ? <div className="mt-2 text-hot">{tb(bridge.message)}</div> : null}
             </Empty>
           </Card>
         ) : !supported ? (
           <Card>
             <Empty>
-              Desteklenen bir aydınlatma aygıtı algılanmadı. Şimdilik Gigabyte / AORUS anakartların RGB Fusion 2 denetleyicisi, MSI anakartların
-              Mystic Light denetleyicisi, Uniwill / Tongfang kasalı dizüstülerin tek bölgeli RGB klavyeleri ve Clevo kasalı dizüstülerin bölgeli RGB
-              klavyeleri destekleniyor.
-              {!bridge?.elevated ? <div className="mt-2 text-warn">Köprü yönetici olarak çalışmıyor; EC'ye erişim için yönetici izni gerekir.</div> : null}
+              {t("Desteklenen bir aydınlatma aygıtı algılanmadı. Şimdilik Gigabyte / AORUS anakartların RGB Fusion 2 denetleyicisi, MSI anakartların Mystic Light denetleyicisi, Uniwill / Tongfang kasalı dizüstülerin tek bölgeli RGB klavyeleri ve Clevo kasalı dizüstülerin bölgeli RGB klavyeleri destekleniyor.")}
+              {!bridge?.elevated ? <div className="mt-2 text-warn">{t("Köprü yönetici olarak çalışmıyor; EC'ye erişim için yönetici izni gerekir.")}</div> : null}
             </Empty>
           </Card>
         ) : (
           <>
-            <Card title="Önizleme" icon={board ? <Lightbulb /> : <Keyboard />}>
+            <Card title={t("Önizleme")} icon={board ? <Lightbulb /> : <Keyboard />}>
               {board ? (
                 <StripPreview color={previewColor} level={previewLevel} rainbow={cfg.mode === "rainbow"} />
               ) : (
@@ -309,10 +315,10 @@ export default function Lighting() {
               )}
             </Card>
 
-            <Card title={board ? "Anakart / Kasa Aydınlatması" : "Klavye Aydınlatması"} icon={<Lightbulb />} bodyClass="flex flex-col gap-4">
+            <Card title={board ? t("Anakart / Kasa Aydınlatması") : t("Klavye Aydınlatması")} icon={<Lightbulb />} bodyClass="flex flex-col gap-4">
               <div>
                 <div className="mb-1.5 flex flex-wrap items-center gap-4">
-                  <span className="text-[13px] font-semibold">Mod</span>
+                  <span className="text-[13px] font-semibold">{t("Mod")}</span>
                   <Segmented<RgbMode> value={cfg.mode} onChange={(m) => change({ mode: m }, true)} options={MODES.map((m) => ({ value: m.value, label: m.label }))} />
                 </div>
                 <div className="text-xs text-dim">{modeInfo?.desc}</div>
@@ -321,15 +327,15 @@ export default function Lighting() {
               {cfg.mode === "temperature" ? (
                 <TempStopsEditor stops={stops} hotter={hotter} onChange={(next, now) => change({ tempStops: next }, now)} />
               ) : (
-              <div className={cx(cfg.mode !== "static" && "opacity-50")}>
-                <div className="mb-1.5 text-[13px] font-semibold">Renk</div>
+              <div className={cx(cfg.mode !== "static" && cfg.mode !== "breathing" && "opacity-50")}>
+                <div className="mb-1.5 text-[13px] font-semibold">{t("Renk")}</div>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="color"
                     value={toHex(cfg.r, cfg.g, cfg.b)}
                     onChange={(e) => setColor(e.target.value, false)}
                     className="h-8 w-12 cursor-pointer rounded-lg border border-line2 bg-panel2 p-0.5"
-                    aria-label="Renk seç"
+                    aria-label={t("Renk seç")}
                   />
                   <Input
                     className="num w-24 text-center"
@@ -350,19 +356,19 @@ export default function Lighting() {
                         onClick={() => setColor(s, true)}
                         className={cx(
                           "size-6 cursor-pointer rounded-lg border transition-transform hover:scale-110",
-                          toHex(cfg.r, cfg.g, cfg.b) === s && cfg.mode === "static" ? "border-white" : "border-line2",
+                          toHex(cfg.r, cfg.g, cfg.b) === s && (cfg.mode === "static" || cfg.mode === "breathing") ? "border-white" : "border-line2",
                         )}
                         style={{ background: s }}
                       />
                     ))}
                   </div>
                 </div>
-                {cfg.mode !== "static" && <div className="mt-1 text-[11px] text-faint">Bir renk seçmek modu "Sabit renk"e alır.</div>}
+                {cfg.mode !== "static" && cfg.mode !== "breathing" && <div className="mt-1 text-[11px] text-faint">{t("Bir renk seçmek modu \"Sabit renk\"e alır.")}</div>}
               </div>
               )}
 
               <div className={cx(cfg.mode === "off" && "opacity-50")}>
-                <div className="mb-1.5 text-[13px] font-semibold">Parlaklık</div>
+                <div className="mb-1.5 text-[13px] font-semibold">{t("Parlaklık")}</div>
                 <div className="flex max-w-md items-center gap-4">
                   <input
                     type="range"
@@ -382,21 +388,25 @@ export default function Lighting() {
 
               <div className="flex items-center gap-4">
                 <Btn variant="primary" disabled={busy || stopsInvalid} onClick={() => void apply(cfg, true)}>
-                  Uygula
+                  {t("Uygula")}
                 </Btn>
-                <span className="text-xs text-faint">Ayar kaydedilir ve köprü her bağlandığında yeniden uygulanır.</span>
+                <span className="text-xs text-faint">{t("Ayar kaydedilir ve köprü her bağlandığında yeniden uygulanır.")}</span>
               </div>
             </Card>
 
+            <LightScheduleCard />
+
             <Notice tone="accent">
               {msi
-                ? "MSI Center'ın Mystic Light servisi açıkken kendi efektini geri yazabilir; renkler gidip geliyorsa MSI Center'daki Mystic Light modülünü kaldırın. Ayar denetleyicinin kalıcı belleğine yazılmaz: bilgisayar kapanıp açılınca MSI Center'daki ayar döner, köprü bağlanınca bu ayar yeniden uygulanır. RAM ışıkları bu denetleyiciye bağlı değildir."
+                ? t("MSI Center'ın Mystic Light servisi açıkken kendi efektini geri yazabilir; renkler gidip geliyorsa MSI Center'daki Mystic Light modülünü kaldırın. Ayar denetleyicinin kalıcı belleğine yazılmaz: bilgisayar kapanıp açılınca MSI Center'daki ayar döner, köprü bağlanınca bu ayar yeniden uygulanır. RAM ışıkları bu denetleyiciye bağlı değildir.")
                 : board
-                ? "Gigabyte Control Center (GCC) açıkken kendi RGB efektini sürekli geri yazar; renkler gidip geliyorsa GCC'yi kapatın ya da içindeki RGB Fusion modülünü devre dışı bırakın. RAM ışıkları bu denetleyiciye bağlı değildir."
-                : "Üreticinin Control Center uygulaması açıkken kendi renk ayarını geri yazabilir; renk kendiliğinden değişirse oradaki klavye efektini kapatın."}
+                ? t("Gigabyte Control Center (GCC) açıkken kendi RGB efektini sürekli geri yazar; renkler gidip geliyorsa GCC'yi kapatın ya da içindeki RGB Fusion modülünü devre dışı bırakın. RAM ışıkları bu denetleyiciye bağlı değildir.")
+                : t("Üreticinin Control Center uygulaması açıkken kendi renk ayarını geri yazabilir; renk kendiliğinden değişirse oradaki klavye efektini kapatın.")}
             </Notice>
           </>
         )}
+        {/* The screen's colours need no bridge. */}
+        <ColorModeCard />
       </div>
     </div>
   );

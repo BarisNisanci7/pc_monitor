@@ -106,7 +106,24 @@ pub fn rgb_command(cfg: &RgbConfig, temp: Option<f32>) -> String {
     };
     let brightness = if cfg.mode == "off" { 0 } else { cfg.brightness };
     let rainbow = if cfg.mode == "rainbow" { 1 } else { 0 };
+    if cfg.mode == "breathing" {
+        // Not a bridge command: tells the loop the breathing target changed.
+        return format!("breathe {r} {g} {b} {brightness}");
+    }
     format!("rgb {r} {g} {b} {brightness} {rainbow}")
+}
+
+/// Fans during a game: the game's own preset, else the general in-game one, else the usual one.
+pub fn effective_fan_preset(settings: &crate::state::Settings, in_game: bool, look: Option<&crate::state::GameLook>) -> String {
+    if in_game {
+        if let Some(l) = look.filter(|l| l.fan_preset != "none" && is_preset(&l.fan_preset)) {
+            return l.fan_preset.clone();
+        }
+        if settings.game_fan_preset != "none" {
+            return settings.game_fan_preset.clone();
+        }
+    }
+    settings.fan_preset.clone()
 }
 
 #[derive(Default)]
@@ -122,6 +139,7 @@ pub struct Automation {
     over: HashMap<&'static str, u32>,
     alerted: HashMap<&'static str, Instant>,
     throttle: ThrottleWatch,
+    sched: crate::lightsched::Watch,
     tick: u64,
 }
 
@@ -161,6 +179,18 @@ impl ThrottleWatch {
             }
             self.alerted.insert(r);
             let share = n * 100 / THROTTLE_WINDOW;
+            if crate::i18n::en() {
+                return Some(match r {
+                    "thermal" => format!(
+                        "During the game the CPU was at its temperature limit for {share}% of the last minute and is slowing down. Check the fans and airflow."
+                    ),
+                    "power" => {
+                        let w = limit_w.map(|w| format!(" ({w:.0} W)")).unwrap_or_default();
+                        format!("During the game the CPU was at its power limit{w} for {share}% of the last minute. On a laptop, check the maker's power mode.")
+                    }
+                    _ => format!("During the game the CPU was at its current limit (TDC / EDC) for {share}% of the last minute."),
+                });
+            }
             return Some(match r {
                 "thermal" => format!(
                     "Oyun sırasında işlemci son 1 dakikanın %{share}'inde sıcaklık sınırındaydı; hızı düşüyor. Fanları ve hava akışını kontrol edin."
@@ -186,10 +216,12 @@ impl Automation {
         poll: Option<&Poll>,
         cpu_temp: Option<f32>,
         gpu_temp: Option<f32>,
-        game_active: bool,
+        game: Option<&str>,
     ) {
         self.tick += 1;
         let settings = state.settings.lock().unwrap().clone();
+        let game_active = game.is_some();
+        let look = game.and_then(|id| settings.game_looks.get(id));
 
         match poll {
             Some(p) => {
@@ -202,13 +234,12 @@ impl Automation {
                     self.last_rgb = None;
                     state.lighting.reset();
                 }
-                let effective = if game_active && settings.game_fan_preset != "none" {
-                    settings.game_fan_preset.clone()
-                } else {
-                    settings.fan_preset.clone()
-                };
+                let effective = effective_fan_preset(&settings, game_active, look);
                 self.fans(state, p, &effective, cpu_temp, gpu_temp);
-                self.lighting(state, p, settings.rgb.as_ref(), cpu_temp, gpu_temp);
+                // A game's own lighting replaces the usual one while it runs.
+                let base = look.and_then(|l| l.rgb.as_ref()).or(settings.rgb.as_ref());
+                let rgb = base.map(|c| self.scheduled(c, &settings.light_schedule, game_active));
+                self.lighting(state, p, rgb.as_ref(), cpu_temp, gpu_temp);
             }
             None => self.bridge_up = false,
         }
@@ -299,6 +330,19 @@ impl Automation {
         }
     }
 
+    /// The user's lighting, or "off" while the schedule says so.
+    fn scheduled(&mut self, cfg: &RgbConfig, sched: &crate::lightsched::LightSchedule, in_game: bool) -> RgbConfig {
+        let any = sched.off_when_locked || sched.idle_minutes > 0 || sched.hours_enabled;
+        if !any || cfg.mode == "off" {
+            return cfg.clone();
+        }
+        let probe = self.sched.probe(in_game);
+        match crate::lightsched::off_reason(sched, &probe) {
+            Some(_) => RgbConfig { mode: "off".into(), ..cfg.clone() },
+            None => cfg.clone(),
+        }
+    }
+
     fn lighting(&mut self, state: &AppState, poll: &Poll, cfg: Option<&RgbConfig>, cpu: Option<f32>, gpu: Option<f32>) {
         let Some(cfg) = cfg else { return };
         if !poll.rgb.as_ref().map(|r| r.supported).unwrap_or(false) {
@@ -316,6 +360,10 @@ impl Automation {
             // Every tick: the fader glides to a new colour instead of jumping to it.
             let (r, g, b) = temperature_target(cfg, hottest);
             state.lighting.fade_to([r, g, b], cfg.brightness);
+            self.last_rgb = Some(cmd);
+        } else if cfg.mode == "breathing" {
+            // The fader keeps breathing on its own until something else is sent.
+            state.lighting.breathe([cfg.r, cfg.g, cfg.b], cfg.brightness);
             self.last_rgb = Some(cmd);
         } else if state.lighting.send_now(&cmd, rgb_shown(cfg)).is_ok() {
             self.last_rgb = Some(cmd);
@@ -339,7 +387,13 @@ impl Automation {
             return;
         }
         self.alerted.insert(key, Instant::now());
-        notify(ALERT_TITLE_TEMP, format!("{label} {:.0}°C (sınır {limit:.0}°C)", temp.unwrap_or(0.0)));
+        let t = temp.unwrap_or(0.0);
+        let body = if crate::i18n::en() {
+            format!("{} {t:.0}°C (limit {limit:.0}°C)", crate::i18n::tr(label))
+        } else {
+            format!("{label} {t:.0}°C (sınır {limit:.0}°C)")
+        };
+        notify(ALERT_TITLE_TEMP, body);
     }
 }
 
