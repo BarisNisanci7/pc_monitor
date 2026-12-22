@@ -77,14 +77,14 @@ pub fn temperature_color(temp: f32, stops: &[TempStop]) -> (u8, u8, u8) {
             }
         }
     }
-    // Coarse steps so a drifting temperature does not rewrite the controller every second,
-    // except at a stop's own colour, which is sent exactly as chosen.
-    let q = |v: f32| ((v / 17.0).round() * 17.0).clamp(0.0, 255.0) as u8;
-    if stops.iter().any(|s| rgb(s) == c) {
-        return (c[0] as u8, c[1] as u8, c[2] as u8);
-    }
-    (q(c[0]), q(c[1]), q(c[2]))
+    // Rounded once here; the fader glides between whatever values arrive.
+    let u = |v: f32| v.round().clamp(0.0, 255.0) as u8;
+    (u(c[0]), u(c[1]), u(c[2]))
 }
+
+/// Share of the gap a 1 s tick closes on the lighting's temperature (~3 s time constant),
+/// so a momentary spike tints the lights a little instead of flashing them.
+pub const LIGHT_TEMP_ALPHA: f32 = 0.3;
 
 /// The colour the temperature mode wants at `temp` (the user's stops, or the built-in ramp
 /// when they are missing or invalid); the fixed colour when there is no temperature.
@@ -136,6 +136,8 @@ pub struct Automation {
     smooth: HashMap<String, FanSmoother>,
     bridge_up: bool,
     last_rgb: Option<String>,
+    /// Smoothed temperature the temperature lighting mode follows.
+    light_temp: Option<f32>,
     over: HashMap<&'static str, u32>,
     alerted: HashMap<&'static str, Instant>,
     throttle: ThrottleWatch,
@@ -352,6 +354,12 @@ impl Automation {
             (Some(a), Some(b)) => Some(a.max(b)),
             (a, b) => a.or(b),
         };
+        // Smoothed: the first reading is taken as is, later ones move it a share of the way.
+        let hottest = match (hottest, self.light_temp) {
+            (Some(t), Some(prev)) => Some(prev + (t - prev) * LIGHT_TEMP_ALPHA),
+            (t, _) => t,
+        };
+        self.light_temp = hottest;
         let cmd = rgb_command(cfg, hottest);
         if self.last_rgb.as_deref() == Some(cmd.as_str()) {
             return;

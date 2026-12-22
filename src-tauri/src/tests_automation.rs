@@ -126,8 +126,11 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
         brightness: 3,
         temp_stops: Some(vec![stop(40.0, 0, 255, 0), stop(80.0, 255, 0, 0)]),
     });
-    step(30.0, 30.0, false);
-    std::thread::sleep(Duration::from_millis(crate::fade::FADE_MS + 400));
+    // The lighting follows a smoothed temperature: a few ticks bring it from 50 to under 40 C.
+    for _ in 0..8 {
+        step(30.0, 30.0, false);
+    }
+    std::thread::sleep(Duration::from_millis(crate::fade::GLIDE_SETTLE_MS + 400));
     let faded = step(30.0, 30.0, false);
     assert!(faded.len() >= 10, "expected a gradual fade, got {faded:?}");
     assert_eq!(faded.last().map(String::as_str), Some("rgb 0 255 0 3 0"));
