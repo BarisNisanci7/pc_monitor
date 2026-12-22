@@ -1,94 +1,130 @@
+<div align="center">
+
 # PC Monitor
 
-Windows 10/11 için sistem monitörü, oyun optimizasyonu, mod profil yöneticisi ve telemetri paneli.
+**System monitor, fan & RGB control and game optimizer for Windows 10/11, all in one lightweight app.**
 
-Tauri v2 (Rust) + React / TypeScript / Tailwind ile yazıldı. Yönetici yetkisi isteyen sensör, fan ve FPS işleri küçük bir .NET Framework 4.8 yardımcı sürecinde (`PcmBridge.exe`) çalışır; uygulamanın kendisi standart kullanıcıyla açılır.
+[![Latest release](https://img.shields.io/github/v/release/BarisNisanci7/pc_monitor?label=download&color=2ea043)](https://github.com/BarisNisanci7/pc_monitor/releases/latest)
+![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)
+![Tauri v2](https://img.shields.io/badge/Tauri-v2-24c8db)
+![Languages](https://img.shields.io/badge/UI-English%20%7C%20T%C3%BCrk%C3%A7e-8957e5)
 
-![Genel Bakış ekranı](docs/genel-bakis.png)
+English · [Türkçe](README.tr.md)
 
-## Özellikler
+![Overview](docs/screenshots/overview.jpg)
 
-**İzleme**
+</div>
 
-- **Genel Bakış** — CPU, GPU, RAM ve VRAM için canlı göstergeler, son 90 saniyenin grafiği, çekirdek yükleri, fanlar ve en çok kaynak kullanan işlemler.
-- **Donanım** — sistem, işlemci topolojisi (P-Core / E-Core, çift CCD / V-Cache), ekran kartları, monitörler ve diskler.
-- **Sensörler & Fanlar** — LibreHardwareMonitor sensörleri, hazır fan profilleri (Sessiz, Dengeli, Performans, Maksimum) ve fan başına manuel hız ya da sıcaklık eğrisi. İşlemci güç limitleri, salt okunur: AMD Ryzen 9000'de Precision Boost (PPT / TDC / EDC / sıcaklık, SMU güç tablosundan), Intel'de PL1 / PL2, TjMax ve frekansı o an sınırlayan neden (RAPL MSR'lerinden).
-- **Telemetri** — ikinci monitöre sürüklenip tam ekran yapılabilen canlı izleme paneli.
-- **Aydınlatma** — Gigabyte / AORUS anakart ve kasa RGB'si (RGB Fusion 2, USB), MSI anakart ve kasa RGB'si (Mystic Light, USB) ile Uniwill ve Clevo dizüstü klavye RGB'si: sabit renk, gökkuşağı, sıcaklığa göre renk.
+PC Monitor replaces the stack of vendor tools most PCs end up with (a sensor viewer, a fan utility, an RGB app, a game booster) with one small app. It is built with Tauri v2 (Rust) and React. The work that needs administrator rights (sensors, fans, FPS, RGB) runs in a small helper process, so the app itself starts as a normal user.
 
-**Oyun**
+## Features
 
-- **Oyunlar** — Steam, Epic, GOG ve Xbox kütüphanelerini tarar. Oyun başladığında güç planını, işlem önceliğini ve çekirdek benzeşimini ayarlar, oyun kapanınca geri alır.
-- **İşlemler** — çalışan işlemlerin öncelik sınıfını ve CPU benzeşimini değiştirme.
-- **Mod Profilleri** — junction / hardlink ile anında profil geçişi, config yedekleri ve mod log analizi.
-- **Benchmark** — süreli kayıt, FPS istatistikleri, iki sonucu karşılaştırma, JSON / CSV çıktısı.
-- **Oyun İçi Gösterge** — oyunun üzerinde duran, tıklamaları geçiren, öğeleri seçilebilen gösterge (OSD).
+### Monitoring
+- **Overview** — live CPU, GPU, RAM and VRAM gauges, the last 90 seconds as a graph, per-core load, fans and the busiest processes.
+- **Sensors & fans** — every LibreHardwareMonitor sensor; fan presets (Silent, Balanced, Performance, Max), a manual speed or temperature curve per fan, and a separate preset while a game runs.
+- **CPU power limits (read-only)** — AMD Ryzen PPT / TDC / EDC / thermal limits; Intel PL1 / PL2 from MSR, MMIO and the laptop EC, with the reason the CPU is being held back right now.
+- **Telemetry** — a live dashboard you can rearrange, drag to a second monitor and run full screen; throttle history, continuous CSV logging and a "save the last 5 minutes" button.
+- **Hardware** — CPU topology (P/E cores, dual CCD / V-Cache), GPUs, monitors, NVMe health, BIOS and driver versions.
+- **Battery (laptops)** — charge, wear, capacity, cycle count, live charge/discharge power and time left. Switches power plan and refresh rate when you plug in or unplug.
 
-Ayrıca: sistem tepsisinde çalışma, Windows ile başlatma, sıcaklık eşiği bildirimleri.
+### Network
+- Adapter speeds, ping and Wi-Fi signal / band / channel.
+- Download and upload **per app**, live connections with domain names.
+- Per-app upload limit and one-click "cut internet" for an app (Windows QoS / filtering; both are temporary and undone on exit).
 
-## Kurulum
+### Lighting
+- Gigabyte / AORUS RGB Fusion 2, MSI Mystic Light, Uniwill and Clevo laptop keyboards.
+- Static, breathing, rainbow and **temperature** mode (your own colour stops, smooth transitions).
+- Per-game lighting; lights off on lock, idle or a schedule; screen colour modes (reading / warm / night).
 
-[Releases](https://github.com/BarisNisanci7/pc_monitor/releases) sayfasından `PC Monitor_x.y.z_x64-setup.exe` dosyasını indirip çalıştırın. Yönetici izni gerekmez; uygulama kullanıcı klasörüne kurulur.
+### Gaming
+- Scans Steam, Epic, GOG and Xbox libraries; add any other exe by hand.
+- When a game starts: power plan, process priority and core affinity, all restored when it closes.
+- In-game overlay (OSD), benchmark recording with FPS / 1% low statistics and comparison (JSON / CSV).
+- Mod profiles with instant switching (junction / hardlink), config backups and mod log analysis.
+- Keyboard macros, key remapping and a Windows-key lock while gaming.
+- Notification when the CPU throttles during a game.
 
-- **WebView2** Windows 11'de hazırdır; eksikse kurulum onu otomatik indirir.
-- **.NET Framework 4.8** (gelişmiş sensörler, fan, FPS, RGB için) Windows 10 1903 ve sonrasında hazırdır; eksikse kurulum uyarır ve indirme sayfasını açmayı önerir.
-- **PawnIO** sürücüsü (CPU çekirdek sıcaklıkları, anakart fanları) kurulu değilse kurulum sonunda sorulur. Kabul edilirse resmi sürüm [github.com/namazso/PawnIO.Setup](https://github.com/namazso/PawnIO.Setup)'tan indirilir, SHA256 özeti doğrulanır ve kurulur (UAC onayı ister). PawnIO, PC Monitor ile birlikte dağıtılmaz; [pawnio.eu](https://pawnio.eu)'dan ayrıca da kurulabilir.
+### Everyday
+- Runs from the system tray, starts with Windows, temperature alerts.
+- English and Turkish interface.
+- Update notification when a new release is out.
 
-Kurulum dosyası imzasız olduğu için Windows SmartScreen uyarı verebilir: **Ek bilgi → Yine de çalıştır**.
+## Screenshots
 
-## Gereksinimler (derlemek için)
+| | |
+|---|---|
+| ![Sensors & fans](docs/screenshots/sensors.jpg) | ![Telemetry](docs/screenshots/telemetry.jpg) |
+| **Sensors & fans** | **Telemetry** |
+| ![Lighting](docs/screenshots/lighting.jpg) | ![Games](docs/screenshots/games.jpg) |
+| **Lighting** | **Games** |
+| ![Network](docs/screenshots/network.jpg) | ![Hardware](docs/screenshots/hardware.jpg) |
+| **Network** | **Hardware** |
 
-- Windows 10 veya 11 (x64)
-- [Node.js](https://nodejs.org) ve [pnpm](https://pnpm.io)
-- [Rust](https://rustup.rs) ve Visual Studio C++ Build Tools
-- .NET SDK (yardımcı süreci derlemek için; hedef .NET Framework 4.8)
+## Install
 
-## Çalıştırma
+Download `PC Monitor_x.y.z_x64-setup.exe` from [Releases](https://github.com/BarisNisanci7/pc_monitor/releases) and run it. No administrator rights are needed; it installs to your user folder.
+
+- **WebView2** ships with Windows 11; the installer downloads it if it is missing.
+- **.NET Framework 4.8** (advanced sensors, fans, FPS, RGB) ships with Windows 10 1903 and later; the installer warns if it is missing.
+- **PawnIO** driver (CPU core temperatures, motherboard fans): if it is not installed, the installer offers to fetch the official release from [namazso/PawnIO.Setup](https://github.com/namazso/PawnIO.Setup), checks its SHA-256 and installs it (asks for UAC). PawnIO is not bundled with PC Monitor; you can also get it from [pawnio.eu](https://pawnio.eu).
+
+The installer is not code-signed, so SmartScreen may warn: **More info → Run anyway**.
+
+### Supported hardware
+
+| Area | Supported |
+|---|---|
+| Sensors | Anything LibreHardwareMonitor 0.9.6 reads (Intel, AMD, NVIDIA, motherboards via SuperIO) |
+| Laptop fans & EC | Uniwill / Tongfang (Monster, XMG, TUXEDO…), Clevo (Monster Abra, XMG, Sager, System76…) |
+| RGB | Gigabyte RGB Fusion 2 (USB), MSI Mystic Light (USB), Uniwill and Clevo keyboards |
+| GPU telemetry | NVIDIA (NVML), AMD / Intel (Windows performance counters) |
+
+> **Note:** Laptop EC fan *control* is experimental and must be turned on separately in Settings. It writes straight to the embedded controller and is not supported by the manufacturer; a wrong fan speed can overheat the machine. A reboot puts the EC back to factory behaviour.
+
+## Administrator features
+
+Clicking **Start advanced sensors** elevates the helper process through UAC. Only then do you get:
+
+- FPS / 1% low (ETW: DXGI and D3D9 present events),
+- motherboard fan control and CPU core temperatures (needs the PawnIO driver),
+- EC temperatures, fan speeds and keyboard lighting on Uniwill and Clevo laptops (Clevo uses `InsydeDCHU.dll` from the vendor's Control Center driver, not shipped with PC Monitor),
+- per-app network traffic, upload limits and blocking.
+
+Without the helper the app still shows basic telemetry (usage, memory, GPU).
+
+## Building
+
+Requirements: Windows 10/11 x64, [Node.js](https://nodejs.org) + [pnpm](https://pnpm.io), [Rust](https://rustup.rs) with the Visual Studio C++ Build Tools, and the .NET SDK (the helper targets .NET Framework 4.8).
 
 ```powershell
 pnpm install
-pnpm bridge        # C# yardımcı süreci src-tauri/resources/bridge içine derler
-pnpm tauri dev     # geliştirme
-pnpm tauri build   # kurulum paketi: src-tauri/target/release/bundle/nsis
+pnpm bridge        # builds the C# helper into src-tauri/resources/bridge
+pnpm tauri dev     # development
+pnpm tauri build   # installer: src-tauri/target/release/bundle/nsis
 ```
 
-Yardımcı sürecin derleme çıktıları depoda tutulmaz; yeni bir klonda `pnpm tauri dev` veya `pnpm tauri build` öncesinde `pnpm bridge` çalıştırılmalıdır.
+The helper's build output is not kept in the repository: run `pnpm bridge` once in a fresh clone before `pnpm tauri dev` or `pnpm tauri build`.
 
-Testler (gerçek donanım + geçici klasör üzerinde): `cargo test --lib -- --test-threads=1` (`src-tauri` içinde).
+Tests (on real hardware and a temporary folder): `cargo test --lib -- --test-threads=1` in `src-tauri`.
 
-## Yönetici izni gerektirenler
+## Project layout
 
-"Gelişmiş sensörleri başlat" yardımcı süreci UAC ile yükseltir; şunlar yalnızca o zaman gelir:
+| Path | Contents |
+|---|---|
+| `src-tauri/src/telemetry.rs` | 1 Hz sampling loop, fan curves, FPS, tray tooltip, CSV logging |
+| `src-tauri/src/automation.rs`, `fade.rs` | Fan presets, lighting modes and transitions, temperature and throttle alerts |
+| `src-tauri/src/hardware.rs`, `gpu.rs`, `disks.rs`, `drivers.rs` | CPU topology, GPU (NVML / PDH), monitors, NVMe health, driver versions |
+| `src-tauri/src/battery.rs`, `powersource.rs` | Battery details, plug-in / unplug automation |
+| `src-tauri/src/net.rs`, `netrules.rs` | Network adapters, ping, per-app traffic, upload limits and blocking |
+| `src-tauri/src/games.rs`, `optimizer.rs` | Library scanning, game mode and restore |
+| `src-tauri/src/keyhook.rs` | Macros, key remapping, Windows-key lock |
+| `src-tauri/src/profiles.rs`, `logs.rs`, `benchmark.rs` | Mod profiles, log analysis, benchmark |
+| `src-tauri/src/overlay.rs` | In-game overlay window |
+| `bridge/` | .NET helper: LibreHardwareMonitor, fans, ETW frame times, RGB, laptop EC, network tracking |
+| `bridge/PawnIo/` | `IntelMCHBAR.bin` PawnIO module from [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) 0.2.12, unmodified; LGPL-2.1 (`bridge/PawnIo/COPYING`) |
+| `src/pages/`, `src/components/` | Interface pages and shared components |
+| `src/lib/i18n/` | English translations (Turkish is the source language) |
+| `diag/` | Diagnostic scripts for the Uniwill EC and the helper |
 
-- FPS / %1 low (ETW: DXGI ve D3D9 present olayları),
-- anakart fan kontrolü ve CPU çekirdek sıcaklıkları (LibreHardwareMonitor 0.9.6; MSR/SuperIO erişimi için [PawnIO](https://pawnio.eu) sürücüsü kurulu olmalı),
-- Uniwill/Tongfang kasalı dizüstülerde (Monster, XMG, TUXEDO...) EC sıcaklık ve fan devri, klavye aydınlatması.
-- Clevo kasalı dizüstülerde (Monster Abra, XMG, Sager, System76...) fan hızı ve sıcaklık, fan kontrolü ve bölgeli RGB klavye. Üreticinin Control Center sürücüsündeki `InsydeDCHU.dll` kullanılır (PC Monitor ile dağıtılmaz); sürücü kurulu değilse bu bölüm devreye girmez.
-
-Yardımcı süreç çalışmadan da uygulama temel telemetriyle (kullanım, bellek, GPU) çalışır.
-
-> **Uyarı:** Dizüstü EC fan *kontrolü* deneyseldir ve Ayarlar'dan ayrıca açılır. Gömülü denetleyiciye doğrudan yazar ve üretici tarafından desteklenmez; yanlış fan hızı aşırı ısınmaya yol açabilir. Bilgisayarı yeniden başlatmak EC'yi fabrika davranışına döndürür.
-
-## Yapı
-
-| Yol | İçerik |
-| --- | --- |
-| `src-tauri/src/hardware.rs` | CPU topolojisi (CCD / P-E çekirdek maskeleri), GPU, monitör, disk algılama |
-| `src-tauri/src/telemetry.rs` | 1 Hz örnekleme döngüsü, fan eğrileri, FPS seçimi, tepsi ipucu |
-| `src-tauri/src/gpu.rs` | NVML (NVIDIA) ve PDH (AMD/Intel) GPU telemetrisi |
-| `src-tauri/src/games.rs`, `optimizer.rs` | Steam/Epic/GOG/Xbox tarama, oyun modu (güç planı, öncelik, affinity) ve geri yükleme |
-| `src-tauri/src/profiles.rs`, `logs.rs` | Junction/hardlink profil geçişi, config yedekleri, mod log analizi |
-| `src-tauri/src/benchmark.rs` | Süreli kayıt, FPS istatistikleri, JSON/CSV çıktısı |
-| `src-tauri/src/bridge.rs` + `bridge/` | LibreHardwareMonitor sensörleri, fan kontrolü, ETW kare süreleri |
-| `bridge/PawnIo/` | Yardımcı sürece gömülü PawnIO modülü `IntelMCHBAR.bin` (Intel MMIO güç limiti okuma). [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) 0.2.12 resmi sürümünden, değiştirilmeden; LGPL-2.1 (`bridge/PawnIo/COPYING`) |
-| `bridge/ClevoDchu.cs` | Clevo DCHU arayüzü: fan bilgisi ve hızı, klavye aydınlatması (komut numaraları Linux tuxedo-drivers ile aynı) |
-| `src-tauri/src/automation.rs` | Hazır fan profilleri, klavye RGB modları, sıcaklık uyarıları |
-| `src-tauri/src/overlay.rs` | Oyun içi gösterge: şeffaf, üstte duran, tıklama geçiren pencere (`#/overlay`) |
-| `src/pages/` | Arayüz sayfaları (yukarıdaki her özellik için bir dosya) |
-| `src/components/` | Ortak bileşenler (`ui.tsx`), grafikler (`charts.tsx`), ikinci monitör paneli (`#/panel`) ve gösterge |
-| `src/index.css` | Tema: renkler, yazı tipleri, animasyonlar |
-| `diag/` | Uniwill EC ve yardımcı süreç için tanı betikleri |
-
-## Veriler
-
-Ayarlar, profiller, yedekler ve benchmark sonuçları `%APPDATA%\com.pcmonitor.app` altında tutulur.
+Settings, profiles, backups, benchmark results and sensor logs live in `%APPDATA%\com.pcmonitor.app`.
