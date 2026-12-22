@@ -150,7 +150,7 @@ const en: Record<string, string> = {
   "Gökkuşağı": "Rainbow",
   "Denetleyicinin kendi renk döngüsü efekti.": "The controller's built-in color cycle effect.",
   "Sıcaklığa göre": "By temperature",
-  "Renk, CPU ve GPU'dan sıcak olanı izler. Hangi sıcaklıkta hangi rengin yanacağını aşağıdan seçin; aradaki sıcaklıklarda renkler karışır. Renk değişirken ışık yeni renge yaklaşık 2 saniyede yumuşakça geçer.": "The color follows whichever is hotter, the CPU or the GPU. Pick below which color shows at which temperature; colors blend in between. When the color changes, the light fades smoothly to the new color in about 2 seconds.",
+  "Renk, CPU ve GPU'dan sıcak olanı izler. Hangi sıcaklıkta hangi rengin yanacağını aşağıdan seçin; aradaki sıcaklıklarda renkler karışır. Renk değişirken ışık yeni renge birkaç saniyede yumuşakça geçer.": "The color follows whichever is hotter, the CPU or the GPU. Pick below which color shows at which temperature; colors blend in between. When the color changes, the light fades smoothly to the new color over a few seconds.",
   "Nefes": "Breathing",
   "Seçtiğiniz renk yaklaşık 5 saniyelik bir döngüyle yavaşça kısılıp yeniden parlar. Renk sürekli güncellendiği için dizüstü klavyelerde gömülü denetleyiciye biraz daha sık yazılır.": "Your chosen color slowly dims and brightens again in a cycle of about 5 seconds. Because the color is updated continuously, laptop keyboards write to the embedded controller a bit more often.",
   "Kapalı": "Off",
