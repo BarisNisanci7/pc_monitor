@@ -45,6 +45,10 @@ fn vdf_tokens(line: &str) -> Vec<String> {
     out
 }
 
+/// Steam programs that run in the background all day. They are not games, and must not start
+/// game mode: Wallpaper Engine, Lossless Scaling, Soundpad, Borderless Gaming, DisplayFusion.
+const STEAM_BACKGROUND_APPS: [&str; 5] = ["431960", "993090", "629520", "388080", "227260"];
+
 fn steam_root() -> Option<PathBuf> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER)
         .open_subkey(r"Software\Valve\Steam")
@@ -100,6 +104,7 @@ fn scan_steam(out: &mut Vec<Game>) {
             if appid.is_empty()
                 || dir.is_empty()
                 || appid == "228980"
+                || STEAM_BACKGROUND_APPS.contains(&appid.as_str())
                 || lname.contains("redistributable")
                 || lname.starts_with("proton")
                 || lname.contains("steam linux runtime")

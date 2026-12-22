@@ -737,3 +737,82 @@ fn bridge_connections_parse_with_and_without_the_list() {
     let p: Poll = serde_json::from_str(r#"{"netApps":[{"pid":7,"name":"a.exe"}]}"#).unwrap();
     assert!(p.net_apps[0].conns.is_empty());
 }
+
+/// A program from the library that is always running (Wallpaper Engine) must not keep the
+/// session from the game that is actually being played.
+#[test]
+fn game_session_follows_the_game_in_front() {
+    use std::sync::Mutex;
+    let bridge = bridge::Bridge::new();
+    let game = |id: &str, dir: &str| Game {
+        id: id.into(),
+        name: id.into(),
+        source: "steam".into(),
+        install_dir: dir.into(),
+        exe: None,
+        running: false,
+    };
+    // Nothing here may touch the real machine: no plan, no priorities, no pinning, no muting.
+    let settings = state::Settings {
+        auto_optimize: true,
+        power_plan_on_game: "none".into(),
+        game_priority: "normal".into(),
+        background_priority: "normal".into(),
+        pin_game_to_preferred: false,
+        pin_background: false,
+        mute_notifications_in_game: false,
+        background_apps: vec![],
+        ..Default::default()
+    };
+    let st = state::AppState {
+        lighting: crate::fade::Lighting::new(bridge.clone()),
+        hardware: hardware::detect(),
+        data_dir: temp("game-session"),
+        bridge_exe: None,
+        settings: Mutex::new(settings),
+        history: Default::default(),
+        bridge,
+        games: Mutex::new(vec![game("always-on", "Z:\\lib\\always"), game("played", "Z:\\lib\\played"), game("other", "Z:\\lib\\other")]),
+        optimizer: Default::default(),
+        fan_curves: Default::default(),
+        benchmark: Mutex::new(None),
+        procs: Default::default(),
+        overlay_size: Mutex::new((320.0, 200.0)),
+        load_problems: Default::default(),
+    };
+    // Process ids far above anything Windows hands out.
+    let (always, played, other, desktop) = (4_000_000_001u32, 4_000_000_002u32, 4_000_000_003u32, 4_000_000_009u32);
+    let snap = |pid: u32, exe: &str, start_time: u64| state::ProcSnap {
+        pid,
+        name: exe.rsplit('\\').next().unwrap().into(),
+        exe: Some(PathBuf::from(exe)),
+        cpu: 0.0,
+        mem_mb: 0.0,
+        start_time,
+    };
+    let a = || snap(always, "Z:\\lib\\always\\a.exe", 100);
+    let p = || snap(played, "Z:\\lib\\played\\p.exe", 200);
+    let o = || snap(other, "Z:\\lib\\other\\o.exe", 300);
+    let active = || st.optimizer.lock().unwrap().active_game().map(|g| g.0);
+
+    optimizer::tick_with(&st, &[a()], Some(desktop));
+    assert_eq!(active().as_deref(), Some("always-on"));
+    // The real game starts and comes to the front: the session moves to it.
+    optimizer::tick_with(&st, &[a(), p()], Some(played));
+    assert_eq!(active().as_deref(), Some("played"));
+    // Alt-tab to the desktop keeps it.
+    optimizer::tick_with(&st, &[a(), p()], Some(desktop));
+    assert_eq!(active().as_deref(), Some("played"));
+    // The game closes: after the grace period the session ends and what still runs may take over.
+    for _ in 0..4 {
+        optimizer::tick_with(&st, &[a()], Some(desktop));
+    }
+    assert_eq!(active().as_deref(), Some("always-on"));
+    for _ in 0..4 {
+        optimizer::tick_with(&st, &[], Some(desktop));
+    }
+    assert_eq!(active(), None);
+    // Two already running and neither in front (app started mid-game): the newest one.
+    optimizer::tick_with(&st, &[a(), p(), o()], None);
+    assert_eq!(active().as_deref(), Some("other"));
+}

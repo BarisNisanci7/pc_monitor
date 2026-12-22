@@ -144,8 +144,9 @@ const en: Record<string, string> = {
   "ICMP açılamadı": "Couldn't open ICMP",
 
   // ---------- optimizer.rs: game sessions and log ----------
-  "{game} kapandı — {count} arka plan işlemi eski ayarlarına döndürüldü":
-    "{game} closed — {count} background processes restored",
+  "{game} oturumu bitti — {count} işlem eski ayarlarına döndürüldü":
+    "{game} session ended — {count} processes restored",
+  "Oyun modu {name} oyununa geçiyor": "Game mode is moving to {name}",
   "{name} algılandı — oyun modu uygulanıyor": "{name} detected — applying game mode",
   "Güç planı eski haline döndürüldü": "Power plan restored",
   "Bildirimler yeniden açıldı": "Notifications turned back on",

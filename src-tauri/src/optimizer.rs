@@ -218,7 +218,7 @@ impl Optimizer {
         let _ = std::fs::remove_file(journal_path(data_dir));
         self.push_log(
             "info",
-            format!("{} kapandı — {restored} arka plan işlemi eski ayarlarına döndürüldü", session.game_name),
+            format!("{} oturumu bitti — {restored} işlem eski ayarlarına döndürüldü", session.game_name),
         );
     }
 
@@ -239,7 +239,7 @@ impl Optimizer {
         self.push_log(level, msg);
     }
 
-    /// Restores everything immediately (app exit).
+    /// Restores everything immediately (app exit, or the session moving to another game).
     pub fn shutdown(&mut self, procs: &[ProcSnap], data_dir: &Path) {
         if let Some(s) = self.session.as_mut() {
             // On exit the game's own priority/affinity is restored too.
@@ -249,9 +249,33 @@ impl Optimizer {
     }
 }
 
+/// The game a session should belong to: the one in front; else the one that already has the
+/// session; else the one started last. Something from the library that merely runs in the
+/// background never keeps the session from the game being played.
+fn pick<'a>(
+    running: &'a [(String, String, Vec<u32>)],
+    current: Option<&str>,
+    foreground: Option<u32>,
+    procs: &[ProcSnap],
+) -> Option<&'a (String, String, Vec<u32>)> {
+    let started = |pids: &[u32]| procs.iter().filter(|p| pids.contains(&p.pid)).map(|p| p.start_time).max();
+    running
+        .iter()
+        .find(|r| foreground.is_some_and(|f| r.2.contains(&f)))
+        .or_else(|| match current {
+            // Its own absence is handled by the session's grace period.
+            Some(id) => running.iter().find(|r| r.0 == id),
+            None => running.iter().max_by_key(|r| started(&r.2)),
+        })
+}
+
 /// Called every couple of seconds from the telemetry thread. Returns true when the
 /// set of running games or the session changed (so the UI should be notified).
 pub fn tick(state: &AppState, procs: &[ProcSnap]) -> bool {
+    tick_with(state, procs, winproc::foreground_pid())
+}
+
+pub(crate) fn tick_with(state: &AppState, procs: &[ProcSnap], foreground: Option<u32>) -> bool {
     let settings = state.settings.lock().unwrap().clone();
     let mut changed = false;
 
@@ -287,11 +311,21 @@ pub fn tick(state: &AppState, procs: &[ProcSnap]) -> bool {
     let mut opt = state.optimizer.lock().unwrap();
 
     // 2. Session lifecycle.
-    let current = opt.session.as_ref().map(|s| s.game_id.clone());
+    let mut current = opt.session.as_ref().map(|s| s.game_id.clone());
+    let wanted = pick(&running, current.as_deref(), foreground, procs).cloned();
+    if let (Some(id), Some((next, name, _))) = (&current, &wanted) {
+        if id != next && settings.auto_optimize {
+            opt.push_log("info", format!("Oyun modu {name} oyununa geçiyor"));
+            // The old one may still be running: its own priority and cores are restored too.
+            opt.shutdown(procs, &state.data_dir);
+            current = None;
+            changed = true;
+        }
+    }
     match current {
         None => {
             if settings.auto_optimize {
-                if let Some((id, name, pids)) = running.first().cloned() {
+                if let Some((id, name, pids)) = wanted {
                     let mut session = Session {
                         game_id: id,
                         game_name: name.clone(),
