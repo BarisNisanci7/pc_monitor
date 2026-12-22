@@ -1,6 +1,6 @@
 [package]
 name = "pc-monitor"
-version = "0.1.1"
+version = "0.2.0"
 description = "PC Gaming Optimizer, Mod Profile Manager & Telemetry Hub"
 edition = "2021"
 
