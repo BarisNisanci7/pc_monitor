@@ -505,7 +505,7 @@ fn nvme_health_parse_and_judge() {
 fn network_reads_this_machine() {
     let first = crate::net::adapters();
     std::thread::sleep(std::time::Duration::from_millis(1100));
-    let snap = crate::net::snapshot("127.0.0.1", None);
+    let snap = crate::net::snapshot("127.0.0.1", false, None);
     println!("{}", serde_json::to_string_pretty(&snap).unwrap());
     assert!(!first.is_empty(), "at least one physical adapter");
     assert!(snap.adapters.iter().filter(|a| a.connected).all(|a| a.rx_bps.is_some()), "rates on the second reading");
@@ -670,8 +670,13 @@ fn wifi_names_and_bands() {
 
 #[test]
 fn wifi_reads_this_machine() {
-    // This laptop is on Wi-Fi (Intel AX201); print what Windows hands out.
-    let w = crate::net::wifi();
+    // Off by default, and without it nothing guarded by the location permission is read.
+    assert!(!state::Settings::default().wifi_details);
+    if let Some(w) = crate::net::wifi(false) {
+        assert!(w.ssid.is_none() && w.standard.is_none() && w.rx_mbps.is_none() && !w.location_blocked);
+    }
+    // On a PC with Wi-Fi: print what Windows hands out.
+    let w = crate::net::wifi(true);
     println!("{w:#?}");
     if let Some(w) = w {
         assert!(!w.adapter.is_empty());

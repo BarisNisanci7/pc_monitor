@@ -124,9 +124,12 @@ fn get_color_mode() -> colorramp::ColorModeStatus {
 
 #[tauri::command]
 async fn get_network(state: S<'_>) -> R<net::NetSnapshot> {
-    let host = state.settings.lock().unwrap().ping_host.clone();
+    let (host, wifi_details) = {
+        let s = state.settings.lock().unwrap();
+        (s.ping_host.clone(), s.wifi_details)
+    };
     let game = running_game(&state).map(|(name, pids)| (name, pids, state.bridge.net().apps));
-    tauri::async_runtime::spawn_blocking(move || net::snapshot(&host, game)).await.map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || net::snapshot(&host, wifi_details, game)).await.map_err(|e| e.to_string())
 }
 
 /// The game session's name and process ids, if one is running.

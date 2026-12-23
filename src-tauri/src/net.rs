@@ -161,7 +161,7 @@ pub fn ping(host: &str, timeout_ms: u32) -> Result<Option<u32>, String> {
     }
 }
 
-pub fn snapshot(ping_host: &str, game: Option<(String, Vec<u32>, Vec<crate::bridge::NetApp>)>) -> NetSnapshot {
+pub fn snapshot(ping_host: &str, wifi_details: bool, game: Option<(String, Vec<u32>, Vec<crate::bridge::NetApp>)>) -> NetSnapshot {
     let adapters = adapters();
     let (ping_ms, ping_error) = if ping_host.trim().is_empty() {
         (None, None)
@@ -171,7 +171,7 @@ pub fn snapshot(ping_host: &str, game: Option<(String, Vec<u32>, Vec<crate::brid
             Err(e) => (None, Some(e)),
         }
     };
-    let wifi = adapters.iter().any(|a| a.connected && a.kind == "wifi").then(wifi).flatten();
+    let wifi = adapters.iter().any(|a| a.connected && a.kind == "wifi").then(|| wifi(wifi_details)).flatten();
     let game = game.and_then(|(name, pids, apps)| game_server(&name, &pids, &apps));
     NetSnapshot { adapters, ping_host: ping_host.trim().to_string(), ping_ms, ping_error, wifi, game }
 }
@@ -182,7 +182,7 @@ pub fn snapshot(ping_host: &str, game: Option<(String, Vec<u32>, Vec<crate::brid
 #[serde(rename_all = "camelCase")]
 pub struct WifiInfo {
     pub adapter: String,
-    /// Network name; None when Windows withholds it (location permission off).
+    /// Network name; None when not asked for, or withheld (location permission off).
     pub ssid: Option<String>,
     /// Windows' 0–100 signal quality.
     pub signal: Option<u32>,
@@ -228,8 +228,10 @@ pub fn wifi_band(freq_khz: Option<u32>, channel: Option<u32>) -> Option<&'static
     }
 }
 
-/// The connected Wi-Fi adapter's link details; None when no Wi-Fi is connected.
-pub fn wifi() -> Option<WifiInfo> {
+/// The connected Wi-Fi adapter's link; None when no Wi-Fi is connected. `details` adds the
+/// network name, standard and link rates, which Windows guards with the location permission:
+/// asking for them can bring up its location prompt, so it is done only on the user's request.
+pub fn wifi(details: bool) -> Option<WifiInfo> {
     use windows_sys::Win32::Foundation::HANDLE;
     use windows_sys::Win32::NetworkManagement::WiFi::*;
     unsafe {
@@ -261,7 +263,7 @@ pub fn wifi() -> Option<WifiInfo> {
                     }
                 };
                 let mut ssid_raw = None;
-                match query(wlan_intf_opcode_current_connection) {
+                match if details { query(wlan_intf_opcode_current_connection) } else { Err(0) } {
                     Ok(p) => {
                         let c = &*(p as *const WLAN_CONNECTION_ATTRIBUTES);
                         let a = &c.wlanAssociationAttributes;

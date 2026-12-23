@@ -24,6 +24,8 @@ function signalColor(pct: number | null): string {
 
 function WifiCard({ snap }: { snap: NetSnapshot | null }) {
   const w = snap?.wifi;
+  const [settings, update] = useSettings();
+  const details = settings?.wifiDetails ?? false;
   return (
     <Card title={t("Kablosuz bağlantı")} icon={<Wifi />} bodyClass="flex flex-col gap-3">
       {!w ? (
@@ -34,7 +36,7 @@ function WifiCard({ snap }: { snap: NetSnapshot | null }) {
             <Stat label={t("Sinyal")} value={w.signal ?? DASH} unit={w.signal != null ? "%" : undefined} color={signalColor(w.signal)} />
             <Stat label="RSSI" value={w.rssiDbm ?? DASH} unit={w.rssiDbm != null ? "dBm" : undefined} />
             <Stat label={t("Bant / kanal")} value={w.band ?? DASH} unit={w.channel != null ? t("kanal {n}", { n: w.channel }) : undefined} />
-            <Stat label={t("Ağ adı")} value={w.ssid ?? DASH} />
+            {details && <Stat label={t("Ağ adı")} value={w.ssid ?? DASH} />}
           </div>
           <div className="num flex flex-wrap gap-x-4 gap-y-1 text-xs text-dim">
             <span className="truncate">{w.adapter}</span>
@@ -46,6 +48,16 @@ function WifiCard({ snap }: { snap: NetSnapshot | null }) {
               {t("Windows ağ adını ve Wi-Fi standardını yalnızca konum izni açıkken verir (Ayarlar › Gizlilik › Konum › Masaüstü uygulamalarının konumunuza erişmesine izin ver). Sinyal, bant ve kanal izin olmadan da görünür.")}
             </p>
           )}
+          <div className="flex items-center gap-3">
+            <Btn small variant="ghost" disabled={!settings} onClick={() => update({ wifiDetails: !details })}>
+              {details ? t("Ağ adını gizle") : t("Ağ adını göster")}
+            </Btn>
+            {!details && (
+              <span className="text-[11px] leading-snug text-faint">
+                {t("Ağ adını okumak için Windows konum izni ister. Uygulama konumunuza bakmaz.")}
+              </span>
+            )}
+          </div>
         </>
       )}
     </Card>

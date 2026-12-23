@@ -6,6 +6,10 @@ const en: Record<string, string> = {
   "Bant / kanal": "Band / channel",
   "kanal {n}": "channel {n}",
   "Ağ adı": "Network name",
+  "Ağ adını göster": "Show network name",
+  "Ağ adını gizle": "Hide network name",
+  "Ağ adını okumak için Windows konum izni ister. Uygulama konumunuza bakmaz.":
+    "Windows asks for location access before it gives out the network name. The app does not look at your location.",
   "Alma {rx} / gönderme {tx} Mbit/s": "Receive {rx} / transmit {tx} Mbit/s",
   "Windows ağ adını ve Wi-Fi standardını yalnızca konum izni açıkken verir (Ayarlar › Gizlilik › Konum › Masaüstü uygulamalarının konumunuza erişmesine izin ver). Sinyal, bant ve kanal izin olmadan da görünür.":
     "Windows only gives out the network name and Wi-Fi standard when location access is on (Settings › Privacy › Location › Let desktop apps access your location). Signal, band and channel show without it.",

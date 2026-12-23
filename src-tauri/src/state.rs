@@ -44,6 +44,8 @@ pub struct Settings {
     pub throttle_alert: bool,
     /// Host the network card pings (empty = no ping).
     pub ping_host: String,
+    /// Read the Wi-Fi network name, standard and rates (Windows asks for location access).
+    pub wifi_details: bool,
     /// Per-app upload limits and internet blocks.
     pub net_rules: Vec<crate::netrules::NetRule>,
     /// Screen colour mode through the gamma ramp: standard | reading | warm | night.
@@ -225,6 +227,7 @@ impl Default for Settings {
             sensor_log: false,
             throttle_alert: true,
             ping_host: "1.1.1.1".into(),
+            wifi_details: false,
             net_rules: Vec::new(),
             display_color_mode: "standard".into(),
             keys: Default::default(),

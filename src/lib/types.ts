@@ -358,6 +358,8 @@ export interface Settings {
   throttleAlert: boolean;
   /** Host the network card pings; empty = no ping. */
   pingHost: string;
+  /** Read the Wi-Fi name, standard and rates; Windows asks for location access. */
+  wifiDetails: boolean;
   /** Per-app upload limits and internet blocks. */
   netRules: NetRule[];
   /** Screen colour mode through the gamma ramp. */
@@ -681,7 +683,7 @@ export interface NetSnapshot {
 
 export interface WifiInfo {
   adapter: string;
-  /** Null when Windows withholds it (location access off). */
+  /** Null when not asked for (settings.wifiDetails) or withheld (location access off). */
   ssid: string | null;
   /** 0–100 */
   signal: number | null;
