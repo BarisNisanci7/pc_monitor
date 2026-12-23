@@ -166,6 +166,10 @@ const en: Record<string, string> = {
   "Disk Sağlığı": "Disk Health",
   "Fiziksel disk bulunamadı": "No physical disks found",
   "“Kalan ömür”, üreticinin öngördüğü toplam yazma miktarına göre hesaplanır; sıfıra inince disk hemen bozulmaz ama yedek almak iyi olur.": "“Remaining life” is calculated from the total write endurance the manufacturer specifies. The drive won't fail the moment it hits zero, but it's a good time to back up.",
+  // exclusive fullscreen hides the OSD
+  "Oyun içi gösterge {game} üzerinde görünmüyor.": "The in-game overlay is hidden over {game}.",
+  "Oyun tam ekran modunda çalışıyor. Görüntü ayarlarından Çerçevesiz modu seçin.":
+    "The game runs in exclusive fullscreen. Choose Borderless in its video settings.",
   // unreadable settings file at startup
   "Fan eğrileri": "Fan curves",
   "Elle eklenen oyunlar": "Manually added games",

@@ -65,6 +65,17 @@ fn export_telemetry(state: S) -> R<String> {
 
 // ---------- update check ----------
 
+/// Name of the game whose exclusive fullscreen hides the OSD, if any.
+#[tauri::command]
+fn get_osd_blocked() -> Option<String> {
+    overlay::blocked()
+}
+
+#[tauri::command]
+fn dismiss_osd_blocked() {
+    overlay::dismiss_blocked();
+}
+
 #[tauri::command]
 fn get_load_problems(state: S) -> Vec<util::LoadProblem> {
     state.load_problems.lock().unwrap().clone()
@@ -879,6 +890,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             check_update,
+            get_osd_blocked,
+            dismiss_osd_blocked,
             get_load_problems,
             dismiss_load_problems,
             open_release_page,

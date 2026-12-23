@@ -12,6 +12,8 @@ export const api = {
   exportTelemetry: () => invoke<string>("export_telemetry"),
 
   // update check (GitHub releases; read-only)
+  getOsdBlocked: () => invoke<string | null>("get_osd_blocked"),
+  dismissOsdBlocked: () => invoke<void>("dismiss_osd_blocked"),
   getLoadProblems: () => invoke<T.LoadProblem[]>("get_load_problems"),
   dismissLoadProblems: () => invoke<void>("dismiss_load_problems"),
   checkUpdate: () => invoke<T.UpdateInfo | null>("check_update"),
@@ -132,6 +134,8 @@ export const events = {
   /** Settings changed outside the UI (tray menu, fan preset, RGB). */
   settings: (cb: (s: T.Settings) => void): Promise<UnlistenFn> =>
     listen<T.Settings>("settings", (e) => cb(e.payload)),
+  osdBlocked: (cb: (game: string | null) => void): Promise<UnlistenFn> =>
+    listen<string | null>("osd-blocked", (e) => cb(e.payload)),
   colorMode: (cb: (s: T.ColorModeStatus) => void): Promise<UnlistenFn> =>
     listen<T.ColorModeStatus>("color-mode", (e) => cb(e.payload)),
   games: (cb: (g: T.Game[]) => void): Promise<UnlistenFn> =>

@@ -304,6 +304,7 @@ fn run(app: AppHandle, state: Arc<AppState>) {
     let mut windows: HashMap<u32, FrameWindow> = HashMap::new();
     let mut tick: u64 = 0;
     let mut automation = crate::automation::Automation::default();
+    let mut fullscreen = crate::overlay::FullscreenWatch::default();
     let mut power_source = crate::powersource::PowerSourceWatch::default();
     let mut sensor_log = crate::sensorlog::SensorLog::new(&state.data_dir);
     let mut sensor_log_failed = false;
@@ -487,6 +488,9 @@ fn run(app: AppHandle, state: Arc<AppState>) {
             sample.game.as_ref().map(|g| g.id.as_str()),
         );
 
+        let in_front = crate::winproc::foreground_pid().is_some_and(|p| running_game_pids.contains(&p));
+        let playing = sample.game.as_ref().map(|g| (g.id.as_str(), g.name.as_str()));
+        crate::overlay::watch_fullscreen(&app, &state, &mut fullscreen, playing, in_front, &mut notify);
         crate::overlay::sync(&app, &state, sample.game.is_some() || sample.fps.is_some(), tick);
 
         if state.settings.lock().unwrap().sensor_log {

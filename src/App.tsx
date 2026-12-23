@@ -6,6 +6,7 @@ import { getLang, setLang, t } from "./lib/i18n";
 import { fmt, tempColor } from "./lib/format";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import { LoadProblemBanner } from "./components/LoadProblemBanner";
+import { OsdBlockedBanner } from "./components/OsdBlockedBanner";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { OverlayWindow } from "./components/OverlayWindow";
 import { Toasts, cx } from "./components/ui";
@@ -140,6 +141,7 @@ function MainApp() {
       </aside>
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <LoadProblemBanner />
+        <OsdBlockedBanner />
         <UpdateBanner />
         <div key={page} className="page-in flex min-h-0 flex-1 flex-col px-7 pb-6 pt-6">
           {page === "dashboard" && <Dashboard />}

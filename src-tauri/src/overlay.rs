@@ -127,3 +127,153 @@ pub fn resize(app: &AppHandle, state: &AppState, width: f64, height: f64) {
     *state.overlay_size.lock().unwrap() = size;
     place(app, state);
 }
+
+// ---------- Exclusive fullscreen warning ----------
+
+pub const FULLSCREEN_TITLE: &str = "PC Monitor — gösterge görünmüyor";
+
+/// The game whose exclusive fullscreen hides the OSD right now, for the strip in the window.
+static BLOCKED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+pub fn blocked() -> Option<String> {
+    BLOCKED.lock().unwrap().clone()
+}
+
+pub fn dismiss_blocked() {
+    *BLOCKED.lock().unwrap() = None;
+}
+
+/// True while a Direct3D game owns the screen exclusively: no other window can show over it.
+pub fn exclusive_fullscreen() -> bool {
+    use windows_sys::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
+    let mut s = 0;
+    unsafe { SHQueryUserNotificationState(&mut s) == 0 && s == QUNS_RUNNING_D3D_FULL_SCREEN }
+}
+
+pub fn fullscreen_body(game: &str) -> String {
+    if crate::i18n::en() {
+        format!("{game} runs in exclusive fullscreen, so the in-game overlay can't show over it. Choose Borderless in the game's video settings.")
+    } else {
+        format!("{game} tam ekran modunda çalıştığı için oyun içi gösterge üzerinde görünemiyor. Oyunun görüntü ayarlarından Çerçevesiz modu seçin.")
+    }
+}
+
+/// Seconds in a row before the state counts; loading screens and alt-tab pass through it.
+const HOLD_S: u32 = 5;
+
+/// Notices a game hiding the OSD (pure; unit-tested). Fed once a second.
+#[derive(Default)]
+pub struct FullscreenWatch {
+    exclusive_s: u32,
+    windowed_s: u32,
+    /// Games already warned about, until they are seen in borderless.
+    told: std::collections::HashSet<String>,
+    /// Notification waiting until Windows can show it.
+    pending: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Default)]
+pub struct FullscreenNews {
+    /// Some = the strip's new content (inner None: take it down).
+    pub strip: Option<Option<String>>,
+    /// Game to send the notification about.
+    pub notify: Option<String>,
+}
+
+impl FullscreenWatch {
+    /// `game` = (id, name) of the session's game while it is in front; `can_notify` = Windows
+    /// would show a notification now (not muted for the game).
+    pub fn feed(&mut self, osd_on: bool, game: Option<(&str, &str)>, exclusive: bool, can_notify: bool) -> FullscreenNews {
+        let mut news = FullscreenNews::default();
+        match game {
+            Some((id, name)) if osd_on && exclusive => {
+                self.windowed_s = 0;
+                self.exclusive_s += 1;
+                if self.exclusive_s == HOLD_S && self.told.insert(id.to_string()) {
+                    self.pending = Some(name.to_string());
+                    news.strip = Some(Some(name.to_string()));
+                }
+            }
+            Some((id, _)) if !exclusive => {
+                self.exclusive_s = 0;
+                self.windowed_s += 1;
+                // Switched to borderless: the advice was followed.
+                if self.windowed_s == HOLD_S && self.told.remove(id) {
+                    self.pending = None;
+                    news.strip = Some(None);
+                }
+            }
+            _ => {
+                self.exclusive_s = 0;
+                self.windowed_s = 0;
+            }
+        }
+        // Over an exclusive game Windows holds notifications back, so it goes out after alt-tab or exit.
+        if game.is_none() && !exclusive && can_notify {
+            news.notify = self.pending.take();
+        }
+        news
+    }
+}
+
+/// One telemetry tick of the watch: updates the strip and sends the notification.
+pub fn watch_fullscreen(
+    app: &AppHandle,
+    state: &AppState,
+    watch: &mut FullscreenWatch,
+    game: Option<(&str, &str)>,
+    in_front: bool,
+    notify: &mut dyn FnMut(&str, String),
+) {
+    use tauri::Emitter;
+    let osd_on = {
+        let s = state.settings.lock().unwrap();
+        s.overlay.enabled && s.overlay.items.iter().any(|i| i.enabled)
+    };
+    let news = watch.feed(osd_on, game.filter(|_| in_front), exclusive_fullscreen(), crate::toasts::get() != 0);
+    if let Some(strip) = news.strip {
+        *BLOCKED.lock().unwrap() = strip.clone();
+        let _ = app.emit("osd-blocked", strip);
+    }
+    if let Some(name) = news.notify {
+        notify(FULLSCREEN_TITLE, fullscreen_body(&name));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exclusive_fullscreen_is_reported_once_and_cleared_by_borderless() {
+        let mut w = FullscreenWatch::default();
+        let g = Some(("g1", "Game"));
+        let quiet = FullscreenNews::default();
+        // A short pass through fullscreen says nothing.
+        for _ in 0..HOLD_S - 1 {
+            assert_eq!(w.feed(true, g, true, false), quiet);
+        }
+        assert_eq!(w.feed(true, None, false, true), quiet);
+        // Held: the strip comes up at once, the notification waits for alt-tab and for unmuting.
+        for _ in 0..HOLD_S - 1 {
+            assert_eq!(w.feed(true, g, true, false), quiet);
+        }
+        assert_eq!(w.feed(true, g, true, false).strip, Some(Some("Game".into())));
+        assert_eq!(w.feed(true, None, false, false), quiet, "still muted");
+        assert_eq!(w.feed(true, None, false, true).notify.as_deref(), Some("Game"));
+        // Not repeated for the same game.
+        for _ in 0..20 {
+            assert_eq!(w.feed(true, g, true, true), quiet);
+        }
+        // Borderless takes the strip down; going back to fullscreen warns again.
+        let news: Vec<_> = (0..HOLD_S).map(|_| w.feed(true, g, false, true)).collect();
+        assert_eq!(news.last().unwrap().strip, Some(None));
+        let again: Vec<_> = (0..HOLD_S).map(|_| w.feed(true, g, true, true)).collect();
+        assert_eq!(again.last().unwrap().strip, Some(Some("Game".into())));
+        // With the OSD off there is nothing to warn about.
+        let mut off = FullscreenWatch::default();
+        for _ in 0..20 {
+            assert_eq!(off.feed(false, g, true, true), quiet);
+        }
+    }
+}
