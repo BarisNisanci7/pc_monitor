@@ -42,6 +42,9 @@ pub fn tr<'a>(s: &'a str) -> &'a str {
         "Ekran kartı" => "GPU",
         "PC Monitor — yüksek sıcaklık" => "PC Monitor — high temperature",
         "PC Monitor — işlemci kısılıyor" => "PC Monitor — CPU is throttling",
+        "PC Monitor — oyun özeti" => "PC Monitor — game summary",
+        "PC Monitor — soğutma zayıflıyor" => "PC Monitor — cooling is getting weaker",
+        "PC Monitor — yeni uygulama internette" => "PC Monitor — new app online",
         "PC Monitor — gösterge görünmüyor" => "PC Monitor — overlay is hidden",
         _ => s,
     }

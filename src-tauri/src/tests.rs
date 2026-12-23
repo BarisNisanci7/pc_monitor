@@ -353,6 +353,15 @@ fn power_source_targets() {
 }
 
 #[test]
+fn new_installs_start_in_english_and_older_ones_stay_turkish() {
+    assert_eq!(state::Settings::default().language, "en");
+    let load = |json: &str| serde_json::from_str::<state::Settings>(json).unwrap().language;
+    assert_eq!(load(r#"{"autoOptimize":false}"#), "tr", "file from before the option existed");
+    assert_eq!(load(r#"{"language":"tr"}"#), "tr");
+    assert_eq!(load(r#"{"language":"en"}"#), "en");
+}
+
+#[test]
 fn power_source_settings_load_from_older_file() {
     // A settings.json written before this option existed must still load, with it off.
     let s: state::Settings = serde_json::from_str(r#"{"autoOptimize":false}"#).unwrap();
@@ -784,6 +793,8 @@ fn game_session_follows_the_game_in_front() {
         procs: Default::default(),
         overlay_size: Mutex::new((320.0, 200.0)),
         load_problems: Default::default(),
+        cooling: Default::default(),
+        new_apps: Default::default(),
     };
     // Process ids far above anything Windows hands out.
     let (always, played, other, desktop) = (4_000_000_001u32, 4_000_000_002u32, 4_000_000_003u32, 4_000_000_009u32);

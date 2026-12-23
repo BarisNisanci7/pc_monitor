@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Keyboard, Settings as SettingsIcon, ShieldCheck, Thermometer } from "lucide-react";
 import { t, tb } from "../lib/i18n";
-import { checkForUpdate, useHardware, useSettings, useUpdate } from "../lib/store";
+import { api } from "../lib/api";
+import { call, checkForUpdate, useHardware, useSettings, useUpdate } from "../lib/store";
 import { Btn, Card, Empty, Field, Input, PageHeader, Select, Toggle } from "../components/ui";
 import { PowerSourceCard } from "../components/PowerSourceCard";
 import { KeysCard } from "../components/KeysCard";
@@ -110,18 +111,6 @@ export default function SettingsPage() {
             label={t("Otomatik oyun modu")}
             hint={t("Ayrıntılı ayarlar Oyunlar sayfasındadır.")}
           />
-          {/* Shown in both languages on purpose, so it can always be found. */}
-          <Field label="Dil / Language">
-            <Select
-              className="w-36"
-              value={settings.language ?? "tr"}
-              onChange={(v) => update({ language: v as "tr" | "en" })}
-              options={[
-                { value: "tr", label: "Türkçe" },
-                { value: "en", label: "English" },
-              ]}
-            />
-          </Field>
         </Card>
 
         <Card title={t("Sensör Köprüsü")} icon={<ShieldCheck />} className="col-span-12 lg:col-span-6">
@@ -161,6 +150,24 @@ export default function SettingsPage() {
             onChange={(v) => update({ throttleAlert: v })}
             label={t("Oyunda işlemci kısılınca bildir")}
             hint={t("Oyun sırasında işlemci 1 dakikanın en az 40 saniyesinde güç, akım ya da sıcaklık limitine takılırsa her oyun oturumunda bir kez bildirim gösterir. Sensör köprüsü gerekir.")}
+          />
+          <Toggle
+            checked={settings.gameSummaryAlert ?? true}
+            onChange={(v) => update({ gameSummaryAlert: v })}
+            label={t("Oyun kapanınca özet göster")}
+            hint={t("Süre, FPS ve en yüksek sıcaklıklar bildirim olarak gelir. Kapalıyken de Oyun Geçmişi sayfasına kaydedilir.")}
+          />
+          <Toggle
+            checked={settings.coolingAlert ?? true}
+            onChange={(v) => update({ coolingAlert: v })}
+            label={t("Soğutma zayıflayınca bildir")}
+            hint={t("İşlemci ya da ekran kartı aynı yükte eskisinden en az 5°C daha sıcaksa ayda en çok bir kez bildirir. İlk üç hafta yalnızca veri toplar.")}
+          />
+          <Toggle
+            checked={settings.newAppAlert ?? true}
+            onChange={(v) => update({ newAppAlert: v })}
+            label={t("Yeni bir uygulama internete çıkınca bildir")}
+            hint={t("İlk üç gün bilgisayarınızdaki uygulamaları öğrenir. Windows'un kendi bileşenleri sayılmaz. Sensör köprüsü gerekir.")}
           />
         </Card>
 
@@ -209,6 +216,12 @@ export default function SettingsPage() {
                 </span>
               </>
             )}
+          </div>
+          <div className="mt-3 flex items-center gap-3">
+            <Btn small onClick={() => void call(api.openLogFolder())}>
+              {t("Hata kaydını aç")}
+            </Btn>
+            <span className="text-xs leading-snug text-dim">{t("Bir sorun bildirirken bu klasördeki son dosyayı ekleyin. Kayıtlar yalnızca bu bilgisayarda durur.")}</span>
           </div>
         </Card>
       </div>

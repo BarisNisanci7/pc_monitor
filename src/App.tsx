@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Activity, Cpu, Fan, Gamepad2, Gauge, Layers, LayoutDashboard, Lightbulb, ListTree, MonitorPlay, Network as NetworkIcon, Settings as SettingsIcon, Timer } from "lucide-react";
+import { Activity, Cpu, Fan, Gamepad2, Gauge, History, Layers, LayoutDashboard, Lightbulb, ListTree, MonitorPlay, Network as NetworkIcon, Settings as SettingsIcon, Timer } from "lucide-react";
 import { initTelemetry, useLatest, useSettings } from "./lib/store";
 import { getLang, setLang, t } from "./lib/i18n";
+import type { Lang } from "./lib/i18n";
 import { fmt, tempColor } from "./lib/format";
 import { TelemetryPanel } from "./components/TelemetryPanel";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoadProblemBanner } from "./components/LoadProblemBanner";
 import { OsdBlockedBanner } from "./components/OsdBlockedBanner";
 import { UpdateBanner } from "./components/UpdateBanner";
@@ -21,10 +23,11 @@ import Telemetry from "./pages/Telemetry";
 import Lighting from "./pages/Lighting";
 import Network from "./pages/Network";
 import Benchmark from "./pages/Benchmark";
+import Sessions from "./pages/Sessions";
 import OsdPage from "./pages/OsdPage";
 import SettingsPage from "./pages/SettingsPage";
 
-type PageId = "dashboard" | "hardware" | "sensors" | "network" | "games" | "processes" | "profiles" | "telemetry" | "lighting" | "benchmark" | "osd" | "settings";
+type PageId = "dashboard" | "hardware" | "sensors" | "network" | "games" | "sessions" | "processes" | "profiles" | "telemetry" | "lighting" | "benchmark" | "osd" | "settings";
 
 const NAV: { id: PageId; label: string; icon: ReactNode; group: string }[] = [
   { id: "dashboard", label: t("Genel Bakış"), icon: <LayoutDashboard />, group: t("İzleme") },
@@ -34,6 +37,7 @@ const NAV: { id: PageId; label: string; icon: ReactNode; group: string }[] = [
   { id: "network", label: t("Ağ"), icon: <NetworkIcon />, group: t("İzleme") },
   { id: "lighting", label: t("Aydınlatma"), icon: <Lightbulb />, group: t("İzleme") },
   { id: "games", label: t("Oyunlar"), icon: <Gamepad2 />, group: t("Oyun") },
+  { id: "sessions", label: t("Oyun Geçmişi"), icon: <History />, group: t("Oyun") },
   { id: "processes", label: t("İşlemler"), icon: <ListTree />, group: t("Oyun") },
   { id: "profiles", label: t("Mod Profilleri"), icon: <Layers />, group: t("Oyun") },
   { id: "benchmark", label: t("Benchmark"), icon: <Timer />, group: t("Oyun") },
@@ -83,6 +87,40 @@ function SidebarStatus() {
   );
 }
 
+const LANGS: { id: Lang; short: string; name: string }[] = [
+  { id: "en", short: "EN", name: "English" },
+  { id: "tr", short: "TR", name: "Türkçe" },
+];
+
+/** Always in view, and named in its own language so it can be found from either one. */
+function LanguageSwitch() {
+  const [settings, update] = useSettings();
+  return (
+    <div role="group" aria-label="Language / Dil" className="ml-auto flex shrink-0 rounded-md border border-line bg-bg/60 p-0.5">
+      {LANGS.map((l) => {
+        const active = getLang() === l.id;
+        return (
+          <button
+            key={l.id}
+            type="button"
+            title={l.name}
+            aria-label={l.name}
+            aria-pressed={active}
+            disabled={!settings}
+            onClick={() => !active && update({ language: l.id })}
+            className={cx(
+              "h-5 cursor-pointer rounded px-1.5 text-[10px] font-semibold transition-colors duration-150",
+              active ? "bg-accent/15 text-accent" : "text-faint hover:bg-panel2 hover:text-text",
+            )}
+          >
+            {l.short}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function MainApp() {
   const [page, setPage] = useState<PageId>(loadPage);
   const go = (p: PageId) => {
@@ -98,16 +136,17 @@ function MainApp() {
   return (
     <div className="app-bg flex h-full">
       <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-panel/80">
-        <div className="flex h-16 shrink-0 items-center gap-3 px-5">
-          <span className="flex size-9 items-center justify-center rounded-xl bg-linear-to-br from-accent to-accent2 text-bg shadow-[0_6px_18px_-6px_var(--color-accent)]">
+        <div className="flex h-16 shrink-0 items-center gap-2.5 px-4">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-accent to-accent2 text-bg shadow-[0_6px_18px_-6px_var(--color-accent)]">
             <Gauge className="size-5" strokeWidth={2.4} />
           </span>
           <div className="min-w-0 leading-tight">
             <div className="text-[15px] font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
               PC Monitor
             </div>
-            <div className="text-[11px] text-faint">{t("Performans merkezi")}</div>
+            <div className="truncate text-[11px] text-faint">{t("Performans merkezi")}</div>
           </div>
+          <LanguageSwitch />
         </div>
         <nav className="min-h-0 flex-1 overflow-auto px-3 pb-2">
           {groups.map((g) => (
@@ -144,18 +183,21 @@ function MainApp() {
         <OsdBlockedBanner />
         <UpdateBanner />
         <div key={page} className="page-in flex min-h-0 flex-1 flex-col px-7 pb-6 pt-6">
-          {page === "dashboard" && <Dashboard />}
-          {page === "network" && <Network />}
-          {page === "hardware" && <Hardware />}
-          {page === "sensors" && <Sensors />}
-          {page === "telemetry" && <Telemetry />}
-          {page === "lighting" && <Lighting />}
-          {page === "games" && <Games />}
-          {page === "processes" && <Processes />}
-          {page === "profiles" && <Profiles />}
-          {page === "benchmark" && <Benchmark />}
-          {page === "osd" && <OsdPage />}
-          {page === "settings" && <SettingsPage />}
+          <ErrorBoundary>
+            {page === "dashboard" && <Dashboard />}
+            {page === "network" && <Network />}
+            {page === "hardware" && <Hardware />}
+            {page === "sensors" && <Sensors />}
+            {page === "telemetry" && <Telemetry />}
+            {page === "lighting" && <Lighting />}
+            {page === "games" && <Games />}
+            {page === "sessions" && <Sessions />}
+            {page === "processes" && <Processes />}
+            {page === "profiles" && <Profiles />}
+            {page === "benchmark" && <Benchmark />}
+            {page === "osd" && <OsdPage />}
+            {page === "settings" && <SettingsPage />}
+          </ErrorBoundary>
         </div>
       </main>
     </div>

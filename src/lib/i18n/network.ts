@@ -6,6 +6,15 @@ const en: Record<string, string> = {
   "Bant / kanal": "Band / channel",
   "kanal {n}": "channel {n}",
   "Ağ adı": "Network name",
+  "İnternete ilk kez çıkanlar": "New to the internet",
+  "Tümünü tanıyorum": "I know them all",
+  "Tanıyorum": "I know it",
+  "Bilgisayarınızdaki uygulamalar, ağ trafiği görülünce öğrenilmeye başlanacak.": "Learning the apps on your computer starts with the first network traffic.",
+  "Uygulamalarınız öğreniliyor. {date} tarihinden sonra internete ilk kez çıkanlar burada listelenir ve bildirilir.":
+    "Learning your apps. From {date} on, apps that go on the internet for the first time are listed here and you get a notification.",
+  "Son iki haftada yeni bir uygulama internete çıkmadı.": "No new app went on the internet in the last two weeks.",
+  "Son iki haftanın listesi. “Tanıyorum” yalnızca listeden kaldırır, bir şeyi engellemez ya da izin vermez.":
+    "The last two weeks. “I know it” only takes the app off this list; it does not block or allow anything.",
   "Ağ adını göster": "Show network name",
   "Ağ adını gizle": "Hide network name",
   "Ağ adını okumak için Windows konum izni ister. Uygulama konumunuza bakmaz.":

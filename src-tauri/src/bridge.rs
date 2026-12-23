@@ -379,6 +379,12 @@ impl Bridge {
         self.inner.lock().unwrap().conn.is_some()
     }
 
+    /// Why the bridge is not working, while it is in the error state.
+    pub fn failure(&self) -> Option<String> {
+        let g = self.inner.lock().unwrap();
+        (g.status == "error").then(|| g.message.clone().unwrap_or_else(|| "?".into()))
+    }
+
     pub fn state(&self) -> BridgeState {
         let g = self.inner.lock().unwrap();
         BridgeState {

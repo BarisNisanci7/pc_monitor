@@ -1,10 +1,10 @@
-import { useMemo, useState } from "react";
-import { ArrowLeftRight, Ban, Gamepad2, Gauge, Play, Search, Trash2, Wifi } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { ArrowLeftRight, Ban, Gamepad2, Gauge, Play, Search, Sparkles, Trash2, Wifi } from "lucide-react";
 import { api } from "../lib/api";
 import { call, usePoll, useSettings } from "../lib/store";
-import { DASH } from "../lib/format";
+import { DASH, fmtTime } from "../lib/format";
 import { t, tb } from "../lib/i18n";
-import type { BridgeState, NetApp, NetConn, NetRule, NetSnapshot, NetView } from "../lib/types";
+import type { BridgeState, NetApp, NetConn, NetRule, NetSnapshot, NetView, NewAppsView } from "../lib/types";
 import { NetworkCard, fmtRate } from "../components/NetworkCard";
 import { Badge, Btn, Card, Empty, Field, Input, Modal, Notice, PageHeader, Stat, Toggle, cx } from "../components/ui";
 
@@ -88,6 +88,25 @@ function GameServerCard({ snap, view }: { snap: NetSnapshot | null; view: NetVie
       )}
     </Card>
   );
+}
+
+/**
+ * The rows in the given order, except while `held` (pointer over the list): then every row keeps
+ * its place, so the one being aimed at does not move. New rows join at the end.
+ */
+function useHeldOrder<T>(rows: T[], keyOf: (row: T) => string, held: boolean): T[] {
+  const order = useRef<string[]>([]);
+  let out = rows;
+  if (held) {
+    const at = new Map(order.current.map((k, i) => [k, i]));
+    const place = (row: T) => at.get(keyOf(row)) ?? Infinity;
+    out = [...rows].sort((a, b) => {
+      const [x, y] = [place(a), place(b)];
+      return x === y ? 0 : x - y;
+    });
+  }
+  order.current = out.map(keyOf);
+  return out;
 }
 
 function RuleModal({ app, path, rule, onClose }: { app: string; path: string; rule: NetRule | undefined; onClose: () => void }) {
@@ -176,6 +195,63 @@ function RuleBadges({ rule }: { rule: NetRule | undefined }) {
   );
 }
 
+/** Programs that went on the internet for the first time lately. */
+function NewAppsCard({ onRule }: { onRule: (app: string, path: string) => void }) {
+  const view = usePoll<NewAppsView>(() => api.getNewApps(), 5000);
+  const v = view.data;
+  if (!v) return null;
+  const dismiss = async (name: string | null) => {
+    await call(api.dismissNewApps(name));
+    void view.refresh();
+  };
+  return (
+    <Card
+      title={t("İnternete ilk kez çıkanlar")}
+      icon={<Sparkles />}
+      bodyClass="flex flex-col gap-2"
+      right={
+        v.apps.length > 1 && (
+          <Btn small variant="ghost" onClick={() => void dismiss(null)}>
+            {t("Tümünü tanıyorum")}
+          </Btn>
+        )
+      }
+    >
+      {v.apps.length > 0 && (
+        <div className="flex flex-col divide-y divide-line/60">
+          {v.apps.map((a) => (
+            <div key={`${a.name}|${a.at}`} className="flex items-center gap-3 py-2 text-[13px]">
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-medium">{a.name}</div>
+                <div className="truncate text-[11px] text-faint" title={a.path ?? undefined}>
+                  {[fmtTime(a.at), a.remote, a.path].filter(Boolean).join(" · ")}
+                </div>
+              </div>
+              {ruleable(a.name) && (
+                <Btn small onClick={() => onRule(a.name, a.path ?? "")}>
+                  {t("Kural ekle")}
+                </Btn>
+              )}
+              <Btn small variant="ghost" onClick={() => void dismiss(a.name)}>
+                {t("Tanıyorum")}
+              </Btn>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="text-[11px] leading-snug text-faint">
+        {v.learningUntil === 0
+          ? t("Bilgisayarınızdaki uygulamalar, ağ trafiği görülünce öğrenilmeye başlanacak.")
+          : v.learningUntil != null
+            ? t("Uygulamalarınız öğreniliyor. {date} tarihinden sonra internete ilk kez çıkanlar burada listelenir ve bildirilir.", { date: fmtTime(v.learningUntil) })
+            : v.apps.length === 0
+              ? t("Son iki haftada yeni bir uygulama internete çıkmadı.")
+              : t("Son iki haftanın listesi. “Tanıyorum” yalnızca listeden kaldırır, bir şeyi engellemez ya da izin vermez.")}
+      </p>
+    </Card>
+  );
+}
+
 /** Every remote address the apps talk to, one row per app + address + port. */
 function ConnectionsCard({ apps }: { apps: NetApp[] }) {
   const [query, setQuery] = useState("");
@@ -200,8 +276,10 @@ function ConnectionsCard({ apps }: { apps: NetApp[] }) {
     const rows = [...by.values()].sort((a, b) => b.rxTotal + b.txTotal - (a.rxTotal + a.txTotal) || a.key.localeCompare(b.key));
     return { rows, hidden };
   }, [apps]);
+  const [held, setHeld] = useState(false);
+  const ordered = useHeldOrder(rows, (c) => c.key, held);
   const q = query.trim().toLowerCase();
-  const found = rows.filter((c) => !q || `${c.app} ${c.proto} ${c.host ?? ""}:${c.port} ${fmtEndpoint(c)}`.toLowerCase().includes(q));
+  const found = ordered.filter((c) => !q || `${c.app} ${c.proto} ${c.host ?? ""}:${c.port} ${fmtEndpoint(c)}`.toLowerCase().includes(q));
   const shown = showAll ? found : found.slice(0, 15);
 
   return (
@@ -219,7 +297,7 @@ function ConnectionsCard({ apps }: { apps: NetApp[] }) {
       {!found.length ? (
         <Empty>{q ? t("Eşleşen bağlantı yok") : t("Son bir dakikada bağlantı görülmedi")}</Empty>
       ) : (
-        <table className="w-full table-fixed text-[13px]">
+        <table className="w-full table-fixed text-[13px]" onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)}>
           <thead>
             <tr className="border-b border-line text-left text-[11px] text-faint">
               <th className="w-[20%] px-4 py-2 font-medium">{t("Uygulama")}</th>
@@ -288,7 +366,7 @@ export default function Network() {
   const ruleFor = (name: string) => rules.find((r) => r.app.toLowerCase() === name.toLowerCase());
 
   // One row per program: a browser's many processes add up.
-  const apps = useMemo(() => {
+  const all = useMemo(() => {
     const by = new Map<string, NetApp & { pids: number }>();
     for (const a of view.data?.apps ?? []) {
       const k = a.name.toLowerCase();
@@ -312,9 +390,13 @@ export default function Network() {
         });
       }
     }
-    const q = query.trim().toLowerCase();
-    return [...by.values()].filter((a) => !q || a.name.toLowerCase().includes(q) || (a.remote ?? "").includes(q) || (a.remoteHost ?? "").toLowerCase().includes(q));
-  }, [view.data, query]);
+    // By total rather than current speed, so rows do not jump around every second.
+    return [...by.values()].sort((a, b) => b.rxTotal + b.txTotal - (a.rxTotal + a.txTotal) || a.name.localeCompare(b.name));
+  }, [view.data]);
+  const [held, setHeld] = useState(false);
+  const ordered = useHeldOrder(all, (a) => a.name.toLowerCase(), held);
+  const q = query.trim().toLowerCase();
+  const apps = ordered.filter((a) => !q || a.name.toLowerCase().includes(q) || (a.remote ?? "").includes(q) || (a.remoteHost ?? "").toLowerCase().includes(q));
   const shown = showAll ? apps : apps.slice(0, 15);
   const running = bridge?.status === "running";
   const status = view.data?.rules;
@@ -360,7 +442,7 @@ export default function Network() {
             <Empty>{query ? t("Eşleşen uygulama yok") : t("Henüz ağ trafiği görülmedi…")}</Empty>
           ) : (
             <>
-              <table className="w-full table-fixed text-[13px]">
+              <table className="w-full table-fixed text-[13px]" onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)}>
                 <thead>
                   <tr className="border-b border-line text-left text-[11px] text-faint">
                     <th className="px-4 py-2 font-medium">{t("Uygulama")}</th>
@@ -397,7 +479,7 @@ export default function Network() {
                         </td>
                         <td className="px-4 py-1.5 text-right">
                           {ruleable(a.name) && (
-                            <Btn small variant={rule ? "default" : "ghost"} className={rule ? undefined : "opacity-0 group-hover:opacity-100"} onClick={() => setEditing({ app: a.name, path: a.path ?? "" })}>
+                            <Btn small variant={rule ? "default" : "ghost"} className={rule ? undefined : "opacity-60 group-hover:opacity-100"} onClick={() => setEditing({ app: a.name, path: a.path ?? "" })}>
                               {rule ? t("Düzenle") : t("Kural ekle")}
                             </Btn>
                           )}
@@ -415,6 +497,8 @@ export default function Network() {
             </>
           )}
         </Card>
+
+        {view.data?.running && view.data.available && <NewAppsCard onRule={(app, path) => setEditing({ app, path })} />}
 
         {view.data?.running && view.data.available && <ConnectionsCard apps={view.data.apps} />}
 

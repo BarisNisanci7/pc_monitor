@@ -38,7 +38,7 @@ fn backup_path(path: &Path) -> PathBuf {
 pub fn save_json_backed<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     save_json(path, value)?;
     if let Err(e) = save_json(&backup_path(path), value) {
-        eprintln!("yedek yazılamadı: {e}");
+        crate::errlog::error(format!("yedek yazılamadı: {e}"));
     }
     Ok(())
 }

@@ -101,7 +101,7 @@ pub fn sync(app: &AppHandle, state: &AppState, in_game: bool, tick: u64) {
         None => match create(app) {
             Ok(w) => w,
             Err(e) => {
-                eprintln!("OSD penceresi açılamadı: {e}");
+                crate::errlog::error(format!("OSD penceresi açılamadı: {e}"));
                 return;
             }
         },

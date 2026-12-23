@@ -42,6 +42,12 @@ pub struct Settings {
     pub sensor_log: bool,
     /// Notify once per game session when the CPU stays throttled (power, current or heat).
     pub throttle_alert: bool,
+    /// Notify with a summary when a game closes (sessions are recorded either way).
+    pub game_summary_alert: bool,
+    /// Notify when a part runs warmer than before at the same load.
+    pub cooling_alert: bool,
+    /// Notify when a program goes on the internet for the first time.
+    pub new_app_alert: bool,
     /// Host the network card pings (empty = no ping).
     pub ping_host: String,
     /// Read the Wi-Fi network name, standard and rates (Windows asks for location access).
@@ -54,7 +60,9 @@ pub struct Settings {
     pub keys: crate::keyhook::KeysConfig,
     /// Telemetry panel widgets and their sizes.
     pub panel_layout: PanelLayout,
-    /// UI language: "tr" | "en".
+    /// UI language: "tr" | "en". New installs start in English; a settings file from before
+    /// this option existed belongs to someone who has been using the Turkish interface.
+    #[serde(default = "turkish")]
     pub language: String,
     /// Swallow the Windows keys while a game is in front.
     pub block_win_key_in_game: bool,
@@ -226,13 +234,16 @@ impl Default for Settings {
             skipped_update: String::new(),
             sensor_log: false,
             throttle_alert: true,
+            game_summary_alert: true,
+            cooling_alert: true,
+            new_app_alert: true,
             ping_host: "1.1.1.1".into(),
             wifi_details: false,
             net_rules: Vec::new(),
             display_color_mode: "standard".into(),
             keys: Default::default(),
             panel_layout: Default::default(),
-            language: "tr".into(),
+            language: "en".into(),
             block_win_key_in_game: false,
             mute_notifications_in_game: false,
             power_source: PowerSourceConfig::default(),
@@ -305,6 +316,8 @@ pub struct AppState {
     pub overlay_size: Mutex<(f64, f64)>,
     /// State files that were unreadable at startup, until the user closes the banner.
     pub load_problems: Mutex<Vec<LoadProblem>>,
+    pub cooling: Mutex<crate::cooling::Cooling>,
+    pub new_apps: Mutex<crate::newapps::NewApps>,
 }
 
 impl AppState {
@@ -329,6 +342,10 @@ impl AppState {
             .cloned()
             .ok_or_else(|| format!("Oyun bulunamadı: {id}"))
     }
+}
+
+fn turkish() -> String {
+    "tr".into()
 }
 
 /// Which widgets the telemetry panel shows, in order, and how big (grid cells).

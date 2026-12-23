@@ -78,23 +78,22 @@ function Compare({ a, b }: { a: BenchmarkResult; b: BenchmarkResult | null }) {
 
       <Card
         title={t("Kare Süreleri")}
-        bodyClass="flex h-52 flex-col gap-1.5"
         right={<Legend items={[{ color: CA, label: `A · ${a.label}` }, ...(b ? [{ color: CB, label: `B · ${b.label}` }] : [])]} />}
       >
-        <FrametimeChart className="flex-1" runs={[{ data: a.frametimes, color: CA }, ...(b ? [{ data: b.frametimes, color: CB }] : [])]} />
+        <FrametimeChart className="h-44" runs={[{ data: a.frametimes, color: CA }, ...(b ? [{ data: b.frametimes, color: CB }] : [])]} />
       </Card>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Card title={t("FPS (saniyelik)")} bodyClass="flex h-40 flex-col">
+        <Card title={t("FPS (saniyelik)")}>
           <LineChart
-            className="flex-1"
+            className="h-32"
             stretch
             series={[{ data: a.samples.map((s) => s.fps), color: CA, fill: !b }, ...(b ? [{ data: b.samples.map((s) => s.fps), color: CB }] : [])]}
           />
         </Card>
-        <Card title={t("GPU / CPU kullanımı")} bodyClass="flex h-40 flex-col" right={<Legend items={[{ color: CA, label: "A GPU" }, ...(b ? [{ color: CB, label: "B GPU" }] : []), { color: "var(--color-dim)", label: t("CPU (ince)") }]} />}>
+        <Card title={t("GPU / CPU kullanımı")} right={<Legend items={[{ color: CA, label: "A GPU" }, ...(b ? [{ color: CB, label: "B GPU" }] : []), { color: "var(--color-dim)", label: t("CPU (ince)") }]} />}>
           <LineChart
-            className="flex-1"
+            className="h-32"
             stretch
             max={100}
             unit="%"

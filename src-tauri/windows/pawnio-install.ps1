@@ -14,20 +14,20 @@ try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     Invoke-WebRequest -Uri $url -OutFile $file -UseBasicParsing
 } catch {
-    Write-Output "PawnIO indirilemedi: $($_.Exception.Message)"
+    Write-Output "PawnIO could not be downloaded: $($_.Exception.Message)"
     exit 10
 }
 
 if ((Get-FileHash -Path $file -Algorithm SHA256).Hash -ne $sha256) {
     Remove-Item $file -Force -ErrorAction SilentlyContinue
-    Write-Output 'PawnIO kurulum dosyasinin ozeti beklenenle eslesmiyor; kurulmadi.'
+    Write-Output 'The PawnIO setup file does not match the expected checksum; it was not installed.'
     exit 11
 }
 
 try {
     $p = Start-Process -FilePath $file -ArgumentList '-install', '-silent' -Verb RunAs -Wait -PassThru
 } catch {
-    Write-Output "PawnIO kurulumu baslatilamadi: $($_.Exception.Message)"
+    Write-Output "PawnIO setup could not be started: $($_.Exception.Message)"
     exit 12
 }
 exit $p.ExitCode

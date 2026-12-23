@@ -12,6 +12,15 @@ export const api = {
   exportTelemetry: () => invoke<string>("export_telemetry"),
 
   // update check (GitHub releases; read-only)
+  logUiError: (message: string) => invoke<void>("log_ui_error", { message }),
+  openLogFolder: () => invoke<void>("open_log_folder"),
+  listSessions: () => invoke<T.GameSessionSummary[]>("list_sessions"),
+  getSession: (id: string) => invoke<T.GameSession>("get_session", { id }),
+  deleteSession: (id: string) => invoke<void>("delete_session", { id }),
+  getCooling: () => invoke<T.CoolingHealth[]>("get_cooling"),
+  restartCooling: (part: T.CoolingHealth["part"]) => invoke<void>("restart_cooling", { part }),
+  getNewApps: () => invoke<T.NewAppsView>("get_new_apps"),
+  dismissNewApps: (name: string | null) => invoke<void>("dismiss_new_apps", { name }),
   getOsdBlocked: () => invoke<string | null>("get_osd_blocked"),
   dismissOsdBlocked: () => invoke<void>("dismiss_osd_blocked"),
   getLoadProblems: () => invoke<T.LoadProblem[]>("get_load_problems"),
@@ -134,6 +143,8 @@ export const events = {
   /** Settings changed outside the UI (tray menu, fan preset, RGB). */
   settings: (cb: (s: T.Settings) => void): Promise<UnlistenFn> =>
     listen<T.Settings>("settings", (e) => cb(e.payload)),
+  /** A game session was saved. */
+  sessions: (cb: () => void): Promise<UnlistenFn> => listen("sessions", () => cb()),
   osdBlocked: (cb: (game: string | null) => void): Promise<UnlistenFn> =>
     listen<string | null>("osd-blocked", (e) => cb(e.payload)),
   colorMode: (cb: (s: T.ColorModeStatus) => void): Promise<UnlistenFn> =>

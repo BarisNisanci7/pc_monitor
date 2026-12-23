@@ -2,8 +2,10 @@ mod automation;
 mod battery;
 mod disks;
 mod drivers;
+mod errlog;
 mod benchmark;
 mod bridge;
+mod cooling;
 mod colorramp;
 mod fade;
 mod games;
@@ -15,11 +17,13 @@ mod lightsched;
 mod logs;
 mod net;
 mod netrules;
+mod newapps;
 mod optimizer;
 mod overlay;
 mod powersource;
 mod profiles;
 mod sensorlog;
+mod sessions;
 mod state;
 mod telemetry;
 mod toasts;
@@ -46,6 +50,65 @@ type S<'a> = State<'a, Arc<AppState>>;
 type R<T> = Result<T, String>;
 
 // ---------- hardware + telemetry ----------
+
+// ---------- error log ----------
+
+/// An error in one of the windows, for the log file.
+#[tauri::command]
+fn log_ui_error(message: String) {
+    errlog::error(format!("arayüz: {message}"));
+}
+
+#[tauri::command]
+fn open_log_folder(state: S) -> R<()> {
+    let dir = errlog::dir(&state.data_dir);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    util::open_in_explorer(&dir)
+}
+
+// ---------- play history, cooling health, new apps ----------
+
+#[tauri::command]
+async fn list_sessions(state: S<'_>) -> R<Vec<sessions::Listed>> {
+    let dir = state.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || sessions::list(&dir)).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_session(state: S, id: String) -> R<sessions::Session> {
+    sessions::get(&state.data_dir, &id)
+}
+
+#[tauri::command]
+fn delete_session(state: S, id: String) -> R<()> {
+    sessions::delete(&state.data_dir, &id)
+}
+
+fn today() -> u32 {
+    cooling::day_of(util::now_ms(), sensorlog::local_offset_ms())
+}
+
+#[tauri::command]
+fn get_cooling(state: S) -> Vec<cooling::PartHealth> {
+    let c = state.cooling.lock().unwrap();
+    [cooling::Part::Cpu, cooling::Part::Gpu].map(|p| c.health(p, today())).to_vec()
+}
+
+/// The user cleaned the cooler: start over with a new normal.
+#[tauri::command]
+fn restart_cooling(state: S, part: cooling::Part) {
+    state.cooling.lock().unwrap().restart(part, today());
+}
+
+#[tauri::command]
+fn get_new_apps(state: S) -> newapps::NewAppsView {
+    state.new_apps.lock().unwrap().view(util::now_ms())
+}
+
+#[tauri::command]
+fn dismiss_new_apps(state: S, name: Option<String>) {
+    state.new_apps.lock().unwrap().dismiss(name.as_deref());
+}
 
 // ---------- sensor log ----------
 
@@ -665,7 +728,7 @@ fn toggle_benchmark(app: &AppHandle) {
         begin_benchmark(app, &state, seconds, "Kısayol")
     };
     if let Err(e) = result {
-        eprintln!("benchmark: {e}");
+        crate::errlog::error(format!("benchmark: {e}"));
     }
 }
 
@@ -773,7 +836,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             id => {
                 if let Some(preset) = id.strip_prefix("fan:") {
                     if let Err(e) = apply_fan_preset(app, preset) {
-                        eprintln!("{e}");
+                        crate::errlog::error(&e);
                     }
                 }
             }
@@ -818,6 +881,7 @@ pub fn run() {
             let handle = app.handle().clone();
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
+            errlog::init(&data_dir);
             optimizer::recover(&data_dir);
 
             let mut hw = hardware::detect();
@@ -845,6 +909,8 @@ pub fn run() {
                 bridge_exe: find_bridge_exe(&handle),
                 games: Mutex::new(games::scan_all(&data_dir)),
                 fan_curves: Mutex::new(AppState::load_curves(&data_dir)),
+                cooling: Mutex::new(cooling::Cooling::load(&data_dir)),
+                new_apps: Mutex::new(newapps::NewApps::load(&data_dir)),
                 hardware: hw,
                 data_dir,
                 settings: Mutex::new(settings.clone()),
@@ -865,7 +931,7 @@ pub fn run() {
                 show_main(&handle);
             }
             if let Err(e) = register_hotkeys(&handle, &settings) {
-                eprintln!("{e}");
+                crate::errlog::error(&e);
             }
             if settings.start_bridge_on_launch {
                 let _ = state.bridge.start(state.bridge_exe.clone(), settings.bridge_elevated, settings.ec_fan_control);
@@ -890,6 +956,15 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             check_update,
+            log_ui_error,
+            open_log_folder,
+            list_sessions,
+            get_session,
+            delete_session,
+            get_cooling,
+            restart_cooling,
+            get_new_apps,
+            dismiss_new_apps,
             get_osd_blocked,
             dismiss_osd_blocked,
             get_load_problems,

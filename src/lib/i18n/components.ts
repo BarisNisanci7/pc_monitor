@@ -170,6 +170,27 @@ const en: Record<string, string> = {
   "Oyun içi gösterge {game} üzerinde görünmüyor.": "The in-game overlay is hidden over {game}.",
   "Oyun tam ekran modunda çalışıyor. Görüntü ayarlarından Çerçevesiz modu seçin.":
     "The game runs in exclusive fullscreen. Choose Borderless in its video settings.",
+  // error screen
+  "Bu bölüm açılırken bir hata oluştu": "Something went wrong while opening this section",
+  "İzleme ve fan kontrolü arka planda çalışmaya devam eder. Hata, hata kaydına yazıldı; bildirirken bu dosyayı ekleyebilirsiniz.":
+    "Monitoring and fan control keep running in the background. The error was written to the error log; you can attach that file when you report it.",
+  "Yeniden yükle": "Reload",
+  "Hata kaydını aç": "Open error log",
+  // cooling health
+  "Soğutma sağlığı": "Cooling health",
+  "Veri toplanıyor": "Collecting data",
+  "Normal@@soğutma": "Normal",
+  "Eskisinden sıcak": "Warmer than before",
+  "Şimdiki sıcaklıkları yeni normal kabul eder": "Takes today's temperatures as the new normal",
+  "Temizledim, baştan başla": "I cleaned it, start over",
+  "Aynı yükte ilk günlere göre": "At the same load, compared with the first days",
+  "Henüz ölçüm yok. Bir dakika boyunca sabit yük altında kalınca ilk ölçüm alınır.": "No readings yet. The first one is taken after a minute of steady load.",
+  "{days}. gün, {n} ölçüm. Karşılaştırma en erken {need}. günde başlar.": "Day {days}, {n} readings. Comparison starts on day {need} at the earliest.",
+  "{n} ölçüm var ama son bir haftada benzer yükte yeterli ölçüm yok.": "{n} readings, but not enough at a similar load in the last week.",
+  "Önceki ölçümler artık karşılaştırılmayacak ve yeni normal bugünden itibaren öğrenilecek. Devam edilsin mi?":
+    "Earlier readings will no longer be compared, and the new normal is learned from today on. Continue?",
+  "Yalnızca aynı güç tüketimi ve aynı fan ayarındaki sıcaklıklar karşılaştırılır. Oda sıcaklığı da sonucu etkiler: yazın birkaç derece artış normaldir. İşlemci için sensör köprüsü gerekir.":
+    "Only temperatures at the same power draw and the same fan settings are compared. Room temperature matters too: a few degrees more in summer is normal. The CPU needs the sensor bridge.",
   // unreadable settings file at startup
   "Fan eğrileri": "Fan curves",
   "Elle eklenen oyunlar": "Manually added games",

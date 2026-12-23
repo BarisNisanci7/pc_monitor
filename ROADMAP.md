@@ -80,16 +80,20 @@ Kaynak: MSI Center / Afterburner, ASUS Armoury Crate, Gigabyte Control Center, L
 9. ~~RGB nefes alma efekti~~ — yapıldı: "Nefes" modu, yumuşak geçiş altyapısıyla.
 10. ~~Disk sağlığı kartı~~ — yapıldı: NVMe sağlık günlüğü yönetici izni olmadan (kalan ömür, sıcaklık, yazılan veri, hatalar). SATA SMART için köprü gerekir.
 11. ~~Ağ ve ping izleme~~ — yapıldı: Ağ sayfası; bağdaştırıcı hızları, ping, dalgalanma, kayıp, Wi-Fi ayrıntıları, uygulama başına trafik (köprüde ETW), oyun sunucusunun adresi ve pingi.
-11c. ~~Canlı bağlantı listesi~~ — yapıldı: Ağ sayfasında son bir dakikada veri aktaran bağlantılar (uygulama, uzak adres, port, TCP/UDP, hız, toplam) ve Windows DNS olaylarından alan adları. Sırada: ilk kez internete çıkan uygulama bildirimi, pktmon ile paket kaydı.
+11c. ~~Canlı bağlantı listesi~~ — yapıldı: Ağ sayfasında son bir dakikada veri aktaran bağlantılar (uygulama, uzak adres, port, TCP/UDP, hız, toplam) ve Windows DNS olaylarından alan adları. Sırada: pktmon ile paket kaydı.
 11a. ~~Ekran renk modları~~ — yapıldı: gamma rampasıyla standart / okuma / sıcak / gece; Windows çok güçlü tonu sınırlayınca en güçlü kabul edileni uygular, çıkışta geri alır.
 11b. ~~Yazılım makroları ve tuş atama~~ — yapıldı: Ayarlar > Makrolar ve Tuşlar; tuş yeniden atama / kapatma, kısayola tuş + metin + bekleme dizisi; hile koruması uyarısı.
 12. ~~Sürücü / BIOS sürüm bilgisi~~ — yapıldı: Donanım sayfasında BIOS tarihi, sürücü sürüm / tarih, üretici sayfası bağlantıları.
-13. ~~İngilizce arayüz~~ — yapıldı: Ayarlar > Dil / Language; tepsi menüsü ve bildirimler dahil.
+13. ~~İngilizce arayüz~~ — yapıldı: sol üstteki EN / TR düğmesi, yeni kurulumlar İngilizce başlar; tepsi menüsü ve bildirimler dahil.
 14. ~~Özelleştirilebilir sensör paneli~~ — yapıldı: Telemetri > Düzeni düzenle; bileşen seçme, sıralama, boyut, sütun sayısı, hazır düzenler (ağ ve saat bileşenleri eklendi).
+
+14a. ~~Oyun özeti ve geçmişi~~ — yapıldı: oyun kapanınca süre, FPS, sıcaklık ve kısılma özeti; önceki oturumlarla karşılaştırma.
+14b. ~~Soğutma sağlığı~~ — yapıldı: aynı güç ve fan ayarındaki sıcaklığı haftalarca izler, 5°C artışta uyarır (Donanım sayfası).
+14c. ~~İnternete ilk kez çıkan uygulama bildirimi~~ — yapıldı: 3 gün öğrenir, sonra bildirir (Ağ sayfası).
 
 ### Sağlamlık ve yayın (sıradaki, Aşama C'den önce)
 S1. ~~Geçici ağ kuralları ve ayar yedeği~~ — yapıldı: köprü çökse de internet kesme kalkar; bozuk ayar dosyası yedekten geri gelir ve üstte uyarı çıkar.
-S2. Hata kaydı: arka plan hatalarını günlük dosyasına yazma, klasörü açma düğmesi; arayüz çökerse boş ekran yerine hata ekranı.
+S2. ~~Hata kaydı~~ — yapıldı: arka plan, arayüz ve çökme hataları günlük dosyada (14 gün), Ayarlar > Hakkında'dan açılır; arayüz çökerse hata ekranı.
 S3. Gerçek kullanım testleri (henüz denenmedi):
     - Ağ kuralları kurulu uygulamada uçtan uca (kes, geri aç, yükleme sınırı) ve "yalnızca oyun oynarken" seçeneği.
     - Oyun sunucusunun adresi ve pingi, çevrimiçi bir oyunla.

@@ -338,7 +338,7 @@ fn ensure_started() {
             .spawn(|| unsafe {
                 let h = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), GetModuleHandleW(std::ptr::null()), 0);
                 if h.is_null() {
-                    eprintln!("keyboard hook could not be installed");
+                    crate::errlog::error("keyboard hook could not be installed");
                     return;
                 }
                 // A low-level hook is called on this thread, so it needs a message loop.

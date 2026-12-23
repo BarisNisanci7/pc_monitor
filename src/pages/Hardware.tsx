@@ -4,6 +4,7 @@ import { useHardware } from "../lib/store";
 import { fmtMb, maskCount } from "../lib/format";
 import { Bar } from "../components/charts";
 import { BatteryCard } from "../components/BatteryCard";
+import { CoolingCard } from "../components/CoolingCard";
 import { DiskHealthCard } from "../components/DiskHealthCard";
 import { DriversCard } from "../components/DriversCard";
 import { Badge, Card, Empty, PageHeader } from "../components/ui";
@@ -140,6 +141,8 @@ export default function Hardware() {
             <Empty>{t("Monitör algılanmadı")}</Empty>
           )}
         </Card>
+
+        <CoolingCard />
 
         <DiskHealthCard />
 

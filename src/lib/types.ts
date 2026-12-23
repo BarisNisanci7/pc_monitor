@@ -356,6 +356,9 @@ export interface Settings {
   sensorLog: boolean;
   /** Notify once per game session when the CPU stays throttled. */
   throttleAlert: boolean;
+  gameSummaryAlert: boolean;
+  coolingAlert: boolean;
+  newAppAlert: boolean;
   /** Host the network card pings; empty = no ping. */
   pingHost: string;
   /** Read the Wi-Fi name, standard and rates; Windows asks for location access. */
@@ -669,6 +672,51 @@ export interface NetAdapter {
   txBps: number | null;
   rxTotal: number;
   txTotal: number;
+}
+
+/** One played session, as listed; compared with the game's earlier sessions. */
+export interface GameSessionSummary {
+  id: string;
+  gameId: string;
+  game: string;
+  startedAt: number;
+  endedAt: number;
+  playedS: number;
+  fps: { avg: number; low1: number } | null;
+  avgCpu: number | null;
+  avgGpu: number | null;
+  avgCpuTempC: number | null;
+  maxCpuTempC: number | null;
+  avgGpuTempC: number | null;
+  maxGpuTempC: number | null;
+  avgCpuPowerW: number | null;
+  avgGpuPowerW: number | null;
+  /** Seconds the CPU was held back; null when the limits could not be read. */
+  limited: { thermal: number; power: number; current: number } | null;
+  fpsDelta: number | null;
+  usualFps: number | null;
+}
+
+export interface GameSession extends Omit<GameSessionSummary, "fpsDelta" | "usualFps"> {
+  /** One point per minute. */
+  series: { fps: number | null; cpuTempC: number | null; gpuTempC: number | null }[];
+}
+
+export interface CoolingHealth {
+  part: "cpu" | "gpu";
+  state: "collecting" | "ok" | "warmer";
+  /** Now minus the first weeks, at the same load. */
+  diffC: number | null;
+  days: number;
+  needDays: number;
+  readings: number;
+  trend: { day: number; diffC: number }[];
+}
+
+export interface NewAppsView {
+  /** Unix ms; 0 = no traffic seen yet, null = learning is over. */
+  learningUntil: number | null;
+  apps: { name: string; path: string | null; at: number; remote: string | null }[];
 }
 
 export interface NetSnapshot {

@@ -17,7 +17,7 @@
   ${EndIf}
   SetRegView lastused
   ${If} $R0 < ${PCM_NET48_RELEASE}
-    MessageBox MB_YESNO|MB_ICONEXCLAMATION "Bu bilgisayarda .NET Framework 4.8 bulunamadı.$\r$\n$\r$\nPC Monitor kurulacak ve temel izleme çalışacak; ancak gelişmiş sensörler, fan kontrolü, FPS ölçümü ve RGB aydınlatma için .NET Framework 4.8 gerekir.$\r$\n$\r$\nİndirme sayfası şimdi açılsın mı?" /SD IDNO IDNO pcm_net48_done
+    MessageBox MB_YESNO|MB_ICONEXCLAMATION ".NET Framework 4.8 was not found on this computer.$\r$\n$\r$\nPC Monitor will be installed and basic monitoring will work, but advanced sensors, fan control, FPS measurement and RGB lighting need .NET Framework 4.8.$\r$\n$\r$\nOpen the download page now?" /SD IDNO IDNO pcm_net48_done
     ExecShell "open" "${PCM_NET48_URL}"
     pcm_net48_done:
   ${EndIf}
@@ -32,22 +32,22 @@
   ${EndIf}
   SetRegView lastused
   ${If} $R0 == ""
-    MessageBox MB_YESNO|MB_ICONQUESTION "Gelişmiş sensörler (CPU çekirdek sıcaklıkları, anakart fan kontrolü) için PawnIO sürücüsü gerekir.$\r$\n$\r$\nPawnIO, yazarının resmi sürümünden (github.com/namazso/PawnIO.Setup) indirilip kurulsun mu? Yönetici izni (UAC) istenecek.$\r$\n$\r$\nİstemezseniz daha sonra ${PCM_PAWNIO_URL} adresinden kurabilirsiniz." /SD IDNO IDNO pcm_pawnio_done
-    DetailPrint "PawnIO indiriliyor ve kuruluyor..."
+    MessageBox MB_YESNO|MB_ICONQUESTION "Advanced sensors (CPU core temperatures, motherboard fan control) need the PawnIO driver.$\r$\n$\r$\nDownload PawnIO from its author's official release (github.com/namazso/PawnIO.Setup) and install it? Windows will ask for administrator permission (UAC).$\r$\n$\r$\nIf not, you can install it later from ${PCM_PAWNIO_URL}." /SD IDNO IDNO pcm_pawnio_done
+    DetailPrint "Downloading and installing PawnIO..."
     InitPluginsDir
     File "/oname=$PLUGINSDIR\pawnio-install.ps1" "${PCM_HOOKS_DIR}\pawnio-install.ps1"
     nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\pawnio-install.ps1" -Dir "$PLUGINSDIR"'
     Pop $R1
     ${If} $R1 == 0
-      DetailPrint "PawnIO kuruldu."
+      DetailPrint "PawnIO installed."
     ${ElseIf} $R1 == 183
-      DetailPrint "PawnIO zaten kurulu."
+      DetailPrint "PawnIO is already installed."
     ${ElseIf} $R1 == 3010
-      DetailPrint "PawnIO kuruldu; etkinleşmesi için bilgisayarı yeniden başlatın."
-      MessageBox MB_OK|MB_ICONINFORMATION "PawnIO kuruldu. Etkinleşmesi için bilgisayarı yeniden başlatmanız gerekiyor." /SD IDOK
+      DetailPrint "PawnIO installed; restart the computer to activate it."
+      MessageBox MB_OK|MB_ICONINFORMATION "PawnIO is installed. Restart the computer to activate it." /SD IDOK
     ${Else}
-      DetailPrint "PawnIO kurulamadı (kod $R1)."
-      MessageBox MB_OK|MB_ICONEXCLAMATION "PawnIO kurulamadı (kod $R1).$\r$\nPC Monitor çalışır, ancak gelişmiş sensörler gelmez. PawnIO'yu daha sonra ${PCM_PAWNIO_URL} adresinden kurabilirsiniz." /SD IDOK
+      DetailPrint "PawnIO could not be installed (code $R1)."
+      MessageBox MB_OK|MB_ICONEXCLAMATION "PawnIO could not be installed (code $R1).$\r$\nPC Monitor will work, but without advanced sensors. You can install PawnIO later from ${PCM_PAWNIO_URL}." /SD IDOK
     ${EndIf}
     pcm_pawnio_done:
   ${EndIf}

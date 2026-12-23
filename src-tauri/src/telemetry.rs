@@ -295,6 +295,55 @@ pub fn spawn(app: AppHandle, state: Arc<AppState>) {
         .expect("telemetry thread");
 }
 
+/// Fan setup in force, so cooling is only compared under the same one.
+fn fan_setup(state: &AppState, game: Option<&str>) -> u32 {
+    let preset = {
+        let s = state.settings.lock().unwrap();
+        let look = game.and_then(|id| s.game_looks.get(id)).map(|l| l.fan_preset.clone()).filter(|p| p != "none");
+        look.or_else(|| (game.is_some() && s.game_fan_preset != "none").then(|| s.game_fan_preset.clone())).unwrap_or_else(|| s.fan_preset.clone())
+    };
+    let curves: Vec<_> = if preset == "custom" {
+        state.fan_curves.lock().unwrap().iter().map(|c| format!("{}{}{}{:?}", c.control_id, c.enabled, c.source_sensor_id, c.points)).collect()
+    } else {
+        vec![]
+    };
+    crate::cooling::setup_id(&format!("{preset}|{}", curves.join("|")))
+}
+
+/// Cooling health and programs new to the internet.
+fn watch_health(state: &AppState, s: &TelemetrySample, tick: u64, bridge: bool, notify: &mut dyn FnMut(&str, String)) {
+    use crate::cooling::{self, Part};
+    let in_game = s.game.is_some();
+    let (cooling_alert, new_app_alert) = {
+        let s = state.settings.lock().unwrap();
+        (s.cooling_alert, s.new_app_alert)
+    };
+    let day = cooling::day_of(s.t, crate::sensorlog::local_offset_ms());
+    let setup = fan_setup(state, s.game.as_ref().map(|g| g.id.as_str()));
+    {
+        let mut c = state.cooling.lock().unwrap();
+        c.feed(Part::Cpu, s.cpu.power_w, s.cpu.temp_c, setup, day);
+        let g = s.gpu.as_ref();
+        c.feed(Part::Gpu, g.and_then(|g| g.power_w), g.and_then(|g| g.temp_c), setup, day);
+        // Every half hour, never over a game.
+        if cooling_alert && !in_game && tick % 1800 == 120 {
+            for (part, diff) in c.due_alerts(day) {
+                notify(cooling::TITLE, cooling::body(part, diff));
+            }
+        }
+    }
+    if bridge && tick % 3 == 0 {
+        let apps = state.bridge.net().apps;
+        let mut n = state.new_apps.lock().unwrap();
+        n.feed(&apps, s.t);
+        if !in_game && crate::toasts::get() != 0 {
+            if let Some(text) = n.take_notice().filter(|_| new_app_alert) {
+                notify(crate::newapps::TITLE, text);
+            }
+        }
+    }
+}
+
 fn run(app: AppHandle, state: Arc<AppState>) {
     let mut sys = System::new();
     let mut gpu = GpuReader::new(&state.hardware.gpus);
@@ -308,6 +357,8 @@ fn run(app: AppHandle, state: Arc<AppState>) {
     let mut power_source = crate::powersource::PowerSourceWatch::default();
     let mut sensor_log = crate::sensorlog::SensorLog::new(&state.data_dir);
     let mut sensor_log_failed = false;
+    let mut sessions = crate::sessions::Tracker::new(&state.data_dir, now_ms());
+    let mut bridge_failure: Option<String> = None;
     sys.refresh_cpu_all();
 
     loop {
@@ -382,7 +433,7 @@ fn run(app: AppHandle, state: Arc<AppState>) {
         if poll.is_some() {
             let rules = state.settings.lock().unwrap().net_rules.clone();
             if let Some(e) = crate::netrules::sync(&state.bridge, &state.data_dir, &rules, game.is_some()) {
-                eprintln!("net rules: {e}");
+                crate::errlog::error(format!("net rules: {e}"));
             }
         }
 
@@ -491,6 +542,32 @@ fn run(app: AppHandle, state: Arc<AppState>) {
         let in_front = crate::winproc::foreground_pid().is_some_and(|p| running_game_pids.contains(&p));
         let playing = sample.game.as_ref().map(|g| (g.id.as_str(), g.name.as_str()));
         crate::overlay::watch_fullscreen(&app, &state, &mut fullscreen, playing, in_front, &mut notify);
+
+        let failure = state.bridge.failure();
+        if failure != bridge_failure {
+            if let Some(e) = &failure {
+                crate::errlog::error(format!("sensör köprüsü: {e}"));
+            }
+            bridge_failure = failure;
+        }
+
+        // Play history: the game's own frames, and only while it is in front.
+        let frames: &[f32] = if in_front && sample.fps.as_ref().is_some_and(|f| running_game_pids.contains(&f.pid)) { &bench_frames } else { &[] };
+        let ended = sessions.tick(playing, &sample, frames, sample.t);
+        if !ended.is_empty() {
+            let _ = app.emit("sessions", ());
+            if state.settings.lock().unwrap().game_summary_alert {
+                let all = crate::sessions::list(&state.data_dir);
+                // One left over from before a restart is saved quietly.
+                for s in ended.iter().filter(|s| sample.t.saturating_sub(s.ended_at) < 600_000) {
+                    if let Some(l) = all.iter().find(|l| l.summary.id == s.id) {
+                        notify(crate::sessions::TITLE, crate::sessions::body(l));
+                    }
+                }
+            }
+        }
+
+        watch_health(&state, &sample, tick, poll.is_some(), &mut notify);
         crate::overlay::sync(&app, &state, sample.game.is_some() || sample.fps.is_some(), tick);
 
         if state.settings.lock().unwrap().sensor_log {
@@ -498,7 +575,7 @@ fn run(app: AppHandle, state: Arc<AppState>) {
                 Ok(()) => sensor_log_failed = false,
                 Err(e) if !sensor_log_failed => {
                     sensor_log_failed = true;
-                    eprintln!("sensor log: {e}");
+                    crate::errlog::error(format!("sensor log: {e}"));
                 }
                 Err(_) => {}
             }
@@ -533,7 +610,7 @@ fn run(app: AppHandle, state: Arc<AppState>) {
                 Ok(id) => {
                     let _ = app.emit("benchmark-done", id);
                 }
-                Err(e) => eprintln!("benchmark save failed: {e}"),
+                Err(e) => crate::errlog::error(format!("benchmark save failed: {e}")),
             }
         }
 

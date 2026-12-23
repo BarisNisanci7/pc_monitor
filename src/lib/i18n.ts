@@ -24,7 +24,7 @@ function initial(): Lang {
   } catch {
     /* storage unavailable */
   }
-  return "tr";
+  return "en"; // new installs start in English, like Settings.language
 }
 
 const lang: Lang = initial();
