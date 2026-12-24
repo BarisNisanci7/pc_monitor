@@ -1,6 +1,6 @@
 # PC Monitor — Yol haritası
 
-Son güncelleme: 24 Aralık 2026 (sürüm 0.4.0).
+Son güncelleme: 24 Aralık 2026 (sürüm 0.5.0).
 
 Risk sınıfları:
 - **Risksiz** — yalnızca okur ya da Windows'un kendi ayarlarını değiştirir; geri alınabilir, donanıma yazmaz.
