@@ -12,7 +12,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -650,6 +650,16 @@ fn run(app: AppHandle, state: Arc<AppState>) {
         }
 
         watch_health(&state, &sample, tick, poll.is_some(), &mut notify);
+        let check_updates = state.settings.lock().unwrap().check_updates;
+        let (due, installing) = {
+            let updates = app.state::<crate::update::Updates>();
+            let mut watch = updates.0.lock().unwrap();
+            (watch.due(Instant::now(), check_updates), watch.view.installing.is_some())
+        };
+        if due {
+            crate::look_for_update(&app);
+        }
+        crate::window::tidy(&app, installing);
         crate::overlay::sync(&app, &state, sample.game.is_some() || sample.fps.is_some(), tick);
 
         if state.settings.lock().unwrap().sensor_log {

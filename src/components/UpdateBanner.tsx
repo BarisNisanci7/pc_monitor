@@ -1,28 +1,14 @@
 import { useEffect } from "react";
 import { Download, X } from "lucide-react";
 import { api, errText } from "../lib/api";
-import { checkForUpdate, dismissUpdate, installUpdate, toast, useSettings, useUpdate } from "../lib/store";
+import { dismissUpdate, installUpdate, toast, useSettings, useUpdate } from "../lib/store";
 import { Btn } from "./ui";
 import { t } from "../lib/i18n";
 
-const FIRST_CHECK_MS = 8_000;
-const RECHECK_MS = 12 * 60 * 60 * 1000; // the app lives in the tray for days
-
-/** Checks GitHub for a newer release (when enabled) and shows a strip above the page. */
+/** A strip above the page when there is a newer release. */
 export function UpdateBanner() {
   const [settings, update] = useSettings();
   const u = useUpdate();
-  const enabled = settings?.checkUpdates ?? false;
-
-  useEffect(() => {
-    if (!enabled) return;
-    const first = window.setTimeout(() => void checkForUpdate(), FIRST_CHECK_MS);
-    const again = window.setInterval(() => void checkForUpdate(), RECHECK_MS);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(again);
-    };
-  }, [enabled]);
 
   // After an update the app starts by itself; say how it went.
   useEffect(() => {
@@ -56,7 +42,7 @@ export function UpdateBanner() {
         </span>
       </div>
       {info.installMb != null && (
-        <Btn small variant="primary" disabled={busy} onClick={() => void installUpdate()}>
+        <Btn small variant="primary" disabled={busy} onClick={installUpdate}>
           {u.installing == null
             ? t("İndir ve kur ({mb} MB)", { mb: info.installMb.toFixed(1) })
             : u.installing < 100

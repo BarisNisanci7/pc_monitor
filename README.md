@@ -47,7 +47,7 @@ PC Monitor replaces the stack of vendor tools most PCs end up with (a sensor vie
 - Notification when the CPU throttles during a game.
 
 ### Everyday
-- Runs from the system tray, starts with Windows, temperature alerts.
+- Runs from the system tray, starts with Windows, temperature alerts. In the tray its interface leaves memory; the app itself (about 40 MB) and the sensor helper stay.
 - English and Turkish interface.
 - Update notification when a new release is out; download, verify and install it with one click.
 - Settings backup: fan curves, lighting, macros and rules in one file, restored part by part.
@@ -129,6 +129,7 @@ Tests (on real hardware and a temporary folder): `cargo test --lib -- --test-thr
 | `src-tauri/src/hardware.rs`, `gpu.rs`, `disks.rs`, `drivers.rs` | CPU topology, GPU (NVML / PDH), monitors, NVMe health, driver versions |
 | `src-tauri/src/battery.rs`, `powersource.rs` | Battery details, plug-in / unplug automation |
 | `src-tauri/src/quickprofile.rs` | One-click profiles: fans, power plan and lighting |
+| `src-tauri/src/window.rs` | The main window: really closed in the tray, made again in the same place when asked for |
 | `src-tauri/src/shortcuts.rs`, `turbo.rs` | What the tray menu and global shortcuts do, turbo cooling |
 | `src-tauri/src/health.rs`, `whea.rs` | System health (memory speed, ReBAR, PCIe, Secure Boot, TPM); the hardware errors Windows recorded |
 | `src-tauri/src/brightness.rs`, `ddc.rs` | Monitor brightness; talking to the monitors over DDC/CI |

@@ -3,6 +3,8 @@
 //! the trade-off is that it only shows over borderless / windowed-fullscreen games.
 
 use crate::state::AppState;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetWindowLongPtrW};
 
@@ -46,9 +48,30 @@ fn harden(window: &WebviewWindow) {
     }
 }
 
+/// A hidden window holds on to its memory, so it is closed when it stays hidden.
+const GRACE: Duration = Duration::from_secs(60);
+
+/// Since when the window is there for nothing.
+struct Idle(Option<Instant>);
+
+impl Idle {
+    /// Whether to close the hidden window now.
+    fn close(&mut self, wanted: bool, now: Instant) -> bool {
+        if wanted {
+            self.0 = None;
+            return false;
+        }
+        let close = now.saturating_duration_since(*self.0.get_or_insert(now)) >= GRACE;
+        if close {
+            self.0 = None;
+        }
+        close
+    }
+}
+
 /// The telemetry thread and settings saves both call `sync`; creating the window twice
 /// would leave an orphan behind.
-static SYNC_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static SYNC: Mutex<Idle> = Mutex::new(Idle(None));
 
 /// Sizes the window to the reported content and anchors it to the configured corner.
 pub fn place(app: &AppHandle, state: &AppState) {
@@ -83,14 +106,17 @@ pub fn place(app: &AppHandle, state: &AppState) {
 /// Shows / hides the OSD according to the settings and what is running. Cheap enough to
 /// call every telemetry tick.
 pub fn sync(app: &AppHandle, state: &AppState, in_game: bool, tick: u64) {
-    let _guard = SYNC_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut idle = SYNC.lock().unwrap_or_else(|e| e.into_inner());
     let cfg = state.settings.lock().unwrap().overlay.clone();
     // Nothing to draw (every item switched off) counts as hidden.
     let want = cfg.enabled && cfg.items.iter().any(|i| i.enabled) && (!cfg.only_in_game || in_game);
     let existing = app.get_webview_window(LABEL);
+    let close = idle.close(want || existing.is_none(), Instant::now());
     if !want {
         if let Some(w) = existing {
-            if w.is_visible().unwrap_or(false) {
+            if close {
+                let _ = w.destroy();
+            } else if w.is_visible().unwrap_or(false) {
                 let _ = w.hide();
             }
         }
@@ -243,6 +269,18 @@ pub fn watch_fullscreen(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hidden_display_is_closed_a_while_after_the_game() {
+        let t = Instant::now();
+        let mut idle = Idle(None);
+        assert!(!idle.close(true, t) && !idle.close(false, t));
+        assert!(!idle.close(false, t + GRACE / 2));
+        assert!(!idle.close(true, t + GRACE), "the next game has begun");
+        assert!(!idle.close(false, t + GRACE + GRACE / 2));
+        assert!(idle.close(false, t + GRACE * 3));
+        assert!(!idle.close(false, t + GRACE * 3), "once");
+    }
 
     #[test]
     fn exclusive_fullscreen_is_reported_once_and_cleared_by_borderless() {

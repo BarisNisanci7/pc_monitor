@@ -4,7 +4,7 @@ const en: Record<string, string> = {
   "Değişiklikler anında kaydedilir": "Changes are saved instantly",
   "Genel": "General",
   "Kapatınca sistem tepsisine küçült": "Minimize to the system tray on close",
-  "Pencere kapatıldığında uygulama arka planda çalışmaya ve oyunları izlemeye devam eder.": "When the window is closed, the app keeps running in the background and keeps watching for games.",
+  "Pencere kapatıldığında uygulama arka planda çalışmaya ve oyunları izlemeye devam eder; arayüz bellekten çıkar, simgeye tıklayınca yeniden açılır.": "When the window is closed, the app keeps running in the background and keeps watching for games; the interface leaves memory and opens again when you click the icon.",
   "Windows ile başlat (tepside)": "Start with Windows (in the tray)",
   "Oturum açıldığında uygulama simge durumunda sistem tepsisinde başlar.": "The app starts minimized in the system tray when you sign in.",
   "Yeni sürümleri denetle": "Check for new versions",

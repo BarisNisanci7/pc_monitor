@@ -47,7 +47,7 @@ PC Monitor, çoğu bilgisayarda birikmiş üretici araçlarının (sensör izley
 - Oyun sırasında işlemci kısılınca bildirim.
 
 ### Günlük kullanım
-- Sistem tepsisinde çalışır, Windows ile başlar, sıcaklık uyarıları verir.
+- Sistem tepsisinde çalışır, Windows ile başlar, sıcaklık uyarıları verir. Tepsideyken arayüzü bellekten çıkar; geriye uygulamanın kendisi (40 MB dolayında) ve sensör yardımcısı kalır.
 - Türkçe ve İngilizce arayüz.
 - Yeni sürüm çıkınca bildirim; tek tıkla indirme, doğrulama ve kurulum.
 - Ayar yedeği: fan eğrileri, aydınlatma, makrolar ve kurallar tek dosyada, bölüm bölüm geri yüklenir.
@@ -129,6 +129,7 @@ Testler (gerçek donanım + geçici klasör üzerinde): `src-tauri` içinde `car
 | `src-tauri/src/hardware.rs`, `gpu.rs`, `disks.rs`, `drivers.rs` | CPU topolojisi, GPU (NVML / PDH), monitörler, NVMe sağlığı, sürücü sürümleri |
 | `src-tauri/src/battery.rs`, `powersource.rs` | Pil bilgileri, prize takma / çekme otomasyonu |
 | `src-tauri/src/quickprofile.rs` | Tek tık profiller: fan, güç planı, aydınlatma |
+| `src-tauri/src/window.rs` | Ana pencere: tepside gerçekten kapanır, istenince aynı yerde yeniden açılır |
 | `src-tauri/src/shortcuts.rs`, `turbo.rs` | Tepsi menüsü ve kısayolların yaptığı işler, turbo soğutma |
 | `src-tauri/src/health.rs`, `whea.rs` | Sistem sağlığı (bellek hızı, ReBAR, PCIe, Secure Boot, TPM); Windows'un donanım hatası kayıtları |
 | `src-tauri/src/brightness.rs`, `ddc.rs` | Monitör parlaklığı; monitörlerle DDC/CI üzerinden konuşma |

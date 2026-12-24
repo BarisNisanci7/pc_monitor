@@ -89,7 +89,7 @@ Y6. ~~**Monitör parlaklığı**~~ — yapıldı: Aydınlatma sayfasında monit�
 
 Y7. ~~**Sistem sağlığı kartı ve WHEA uyarısı**~~ — yapıldı: Donanım sayfasında bellek hızı (EXPO / XMP), Resizable BAR, ekran kartı ve SSD'lerin PCIe bağlantısı, Secure Boot, TPM ve son 30 günün donanım hataları; yeni WHEA kaydında bildirim (Ayarlar > Uyarılar'dan kapanır, düzeltilen hatalarda parça başına günde bir). Yalnızca okur, yönetici izni istemez. Sınırları: modülün satıldığı hız parça numarasından çıkarılır (bilinen markalar), ekran kartının PCIe hızı yalnızca NVIDIA'da, boşta düşen bağlantı hızı ancak yük altında görülünce yargılanır.
 
-Y8. **Tepsideyken arayüzü kapatma** — bugün pencere yalnızca gizleniyor, WebView2 bellekte kalıyor. Kapatıp istenince yeniden açma. En sonda, çünkü Y5'teki her şey arayüz olmadan da çalışmalı. Sürüm denetimi şu an arayüzde (`UpdateBanner.tsx`), arka uca taşınması gerekir.
+Y8. ~~**Tepsideyken arayüzü kapatma**~~ — yapıldı: pencere kapatılınca önce gizlenir, 10 saniye sonra gerçekten kapanır ve WebView2 süreçleri biter; simgeye tıklayınca aynı yer ve boyutta yeniden açılır (~0,4 saniye). Windows ile tepside başlarken pencere hiç oluşturulmaz. Ölçüm (geliştirme derlemesi, sensör yardımcısı hariç): tepside 210 MB yerine 35–40 MB. Oyun içi gösterge de gizlendikten bir dakika sonra kapanır. Sürüm denetimi arka uçta (`update.rs`), "sonra hatırlat" ve indirme durumu da orada tutulur; indirme sürerken pencere kapatılmaz.
 
 ### Aşama A — risksiz, yüksek fayda
 1. ~~**Limit / kısılma geçmişi**~~ — yapıldı: güç grafiğinde limit çizgisi ve kısılma şeridi.

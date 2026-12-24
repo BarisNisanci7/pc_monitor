@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, errText, events } from "./api";
 import { t } from "./i18n";
-import type { HardwareProfile, Settings, TelemetrySample, UpdateInfo } from "./types";
+import type { HardwareProfile, Settings, TelemetrySample, UpdateState } from "./types";
 
 function createStore<T>(initial: T) {
   let value = initial;
@@ -226,49 +226,24 @@ export function useEvent<T>(subscribe: (cb: (v: T) => void) => Promise<() => voi
 
 // ---------- update check ----------
 
-export interface UpdateState {
-  info: UpdateInfo | null;
-  checking: boolean;
-  /** Result of the last manual check, for the settings page. */
-  lastResult: "none" | "upToDate" | "found" | "error";
-  error: string | null;
-  /** Hidden for this run ("Sonra"). */
-  dismissed: boolean;
-  /** Percent downloaded while a new version is being installed. */
-  installing: number | null;
-}
-
+/** The backend looks for new versions, also while there is no window. */
 const updateStore = createStore<UpdateState>({ info: null, checking: false, lastResult: "none", error: null, dismissed: false, installing: null });
-export const useUpdate = () => useStore(updateStore);
+let updateStarted = false;
 
-export async function checkForUpdate(): Promise<void> {
-  const cur = updateStore.get();
-  if (cur.checking) return;
-  updateStore.set({ ...cur, checking: true, error: null });
-  try {
-    const info = await api.checkUpdate();
-    updateStore.set({ ...updateStore.get(), info, checking: false, lastResult: info ? "found" : "upToDate" });
-  } catch (e) {
-    updateStore.set({ ...updateStore.get(), checking: false, lastResult: "error", error: errText(e) });
-  }
+export function useUpdate(): UpdateState {
+  useEffect(() => {
+    if (updateStarted) return;
+    updateStarted = true;
+    events.update((u) => updateStore.set(u)).catch(() => {});
+    api
+      .getUpdate()
+      .then((u) => updateStore.set(u))
+      .catch(() => {});
+  }, []);
+  return useStore(updateStore);
 }
 
-/** Ends with the app closing for the installer; comes back here only when something went wrong. */
-export async function installUpdate(): Promise<void> {
-  if (updateStore.get().installing !== null) return;
-  const progress = (n: number | null) => updateStore.set({ ...updateStore.get(), installing: n });
-  progress(0);
-  const off = await events.updateProgress(progress);
-  try {
-    await api.installUpdate();
-  } catch (e) {
-    toast(errText(e), "error");
-    progress(null);
-  } finally {
-    off();
-  }
-}
-
-export function dismissUpdate() {
-  updateStore.set({ ...updateStore.get(), dismissed: true });
-}
+export const checkForUpdate = () => void call(api.checkUpdate());
+export const dismissUpdate = () => void call(api.dismissUpdate());
+/** Ends with the app closing for the installer; comes back only when something went wrong. */
+export const installUpdate = () => void call(api.installUpdate());

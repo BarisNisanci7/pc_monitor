@@ -531,6 +531,18 @@ export interface UpdateInfo {
   installMb: number | null;
 }
 
+export interface UpdateState {
+  info: UpdateInfo | null;
+  checking: boolean;
+  /** How the last check went. */
+  lastResult: "none" | "upToDate" | "found" | "error";
+  error: string | null;
+  /** Put aside ("Sonra") until the next start or a newer version. */
+  dismissed: boolean;
+  /** Percent downloaded while a new version is being installed. */
+  installing: number | null;
+}
+
 /** How the update that restarted the app went. */
 export interface UpdateOutcome {
   version: string;

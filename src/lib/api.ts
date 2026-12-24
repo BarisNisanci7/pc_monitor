@@ -25,7 +25,10 @@ export const api = {
   dismissOsdBlocked: () => invoke<void>("dismiss_osd_blocked"),
   getLoadProblems: () => invoke<T.LoadProblem[]>("get_load_problems"),
   dismissLoadProblems: () => invoke<void>("dismiss_load_problems"),
-  checkUpdate: () => invoke<T.UpdateInfo | null>("check_update"),
+  getUpdate: () => invoke<T.UpdateState>("get_update"),
+  /** Asks GitHub in the background; the answer comes as an "update" event. */
+  checkUpdate: () => invoke<void>("check_update"),
+  dismissUpdate: () => invoke<void>("dismiss_update"),
   openReleasePage: (url: string) => invoke<void>("open_release_page", { url }),
   /** Downloads and checks the newest release, then closes the app for its installer. */
   installUpdate: () => invoke<void>("install_update"),
@@ -185,7 +188,7 @@ export const events = {
   turbo: (cb: (left: number | null) => void): Promise<UnlistenFn> => listen<number | null>("turbo", (e) => cb(e.payload)),
   guard: (cb: (g: T.GuardView) => void): Promise<UnlistenFn> => listen<T.GuardView>("guard", (e) => cb(e.payload)),
   /** Download of a new version, 0–100. */
-  updateProgress: (cb: (percent: number) => void): Promise<UnlistenFn> => listen<number>("update-progress", (e) => cb(e.payload)),
+  update: (cb: (u: T.UpdateState) => void): Promise<UnlistenFn> => listen<T.UpdateState>("update", (e) => cb(e.payload)),
   colorMode: (cb: (s: T.ColorModeStatus) => void): Promise<UnlistenFn> =>
     listen<T.ColorModeStatus>("color-mode", (e) => cb(e.payload)),
   games: (cb: (g: T.Game[]) => void): Promise<UnlistenFn> =>

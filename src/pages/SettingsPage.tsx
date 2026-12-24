@@ -62,7 +62,7 @@ export default function SettingsPage() {
             checked={settings.minimizeToTray}
             onChange={(v) => update({ minimizeToTray: v })}
             label={t("Kapatınca sistem tepsisine küçült")}
-            hint={t("Pencere kapatıldığında uygulama arka planda çalışmaya ve oyunları izlemeye devam eder.")}
+            hint={t("Pencere kapatıldığında uygulama arka planda çalışmaya ve oyunları izlemeye devam eder; arayüz bellekten çıkar, simgeye tıklayınca yeniden açılır.")}
           />
           <Toggle
             checked={settings.autostart ?? false}
@@ -77,7 +77,7 @@ export default function SettingsPage() {
             hint={t("Açılışta ve 12 saatte bir GitHub'daki son sürüme bakar; yeni sürüm varsa üstte bildirir. Siz istemeden hiçbir şey indirilmez.")}
           />
           <div className="flex items-center gap-3 text-xs text-dim">
-            <Btn small onClick={() => void checkForUpdate()} disabled={upd.checking}>
+            <Btn small onClick={checkForUpdate} disabled={upd.checking}>
               {upd.checking ? t("Denetleniyor…") : t("Şimdi denetle")}
             </Btn>
             <span>

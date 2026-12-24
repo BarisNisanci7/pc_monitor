@@ -12,7 +12,7 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const REPO: &str = "BarisNisanci7/pc_monitor";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -297,9 +297,128 @@ pub fn open_release_page(url: &str) -> Result<(), String> {
     Command::new("explorer.exe").arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+// ---------- the watch ----------
+
+const FIRST_CHECK: Duration = Duration::from_secs(8);
+/// The app lives in the tray for days.
+const RECHECK: Duration = Duration::from_secs(12 * 3600);
+
+/// How the last check went.
+#[derive(Serialize, Clone, Copy, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Checked {
+    #[default]
+    None,
+    UpToDate,
+    Found,
+    Error,
+}
+
+/// What the window shows of it.
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    pub info: Option<UpdateInfo>,
+    pub checking: bool,
+    pub last_result: Checked,
+    pub error: Option<String>,
+    /// Put aside until the next start, or a newer version.
+    pub dismissed: bool,
+    /// Percent downloaded while a new version is being installed.
+    pub installing: Option<u8>,
+}
+
+#[derive(Default)]
+pub struct Updates(pub Mutex<Watch>);
+
+/// Looks for a new version now and then, window or not.
+#[derive(Default)]
+pub struct Watch {
+    pub view: View,
+    next: Option<Instant>,
+}
+
+impl Watch {
+    pub fn due(&mut self, now: Instant, enabled: bool) -> bool {
+        if !enabled {
+            self.next = None;
+            return false;
+        }
+        let due = now >= *self.next.get_or_insert(now + FIRST_CHECK);
+        if due {
+            self.next = Some(now + RECHECK);
+        }
+        due
+    }
+
+    /// False when a check is running already.
+    pub fn begin(&mut self) -> bool {
+        self.view.error = None;
+        !std::mem::replace(&mut self.view.checking, true)
+    }
+
+    pub fn done(&mut self, found: Result<Option<UpdateInfo>, String>) {
+        let v = &mut self.view;
+        v.checking = false;
+        match found {
+            Ok(info) => {
+                v.last_result = if info.is_some() { Checked::Found } else { Checked::UpToDate };
+                let version = |i: &Option<UpdateInfo>| i.as_ref().map(|i| i.version.clone());
+                v.dismissed &= version(&info) == version(&v.info);
+                v.info = info;
+            }
+            Err(e) => {
+                v.last_result = Checked::Error;
+                v.error = Some(e);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn found(version: &str) -> UpdateInfo {
+        UpdateInfo { version: version.into(), current: "0.4.0".into(), url: String::new(), notes: String::new(), install_mb: None }
+    }
+
+    #[test]
+    fn a_new_version_is_looked_for_soon_after_the_start_and_twice_a_day() {
+        let t = Instant::now();
+        let mut w = Watch::default();
+        assert!(!w.due(t, true) && !w.due(t + FIRST_CHECK / 2, true));
+        assert!(w.due(t + FIRST_CHECK, true));
+        assert!(!w.due(t + FIRST_CHECK * 2, true));
+        let next = t + FIRST_CHECK + RECHECK;
+        assert!(w.due(next, true));
+        // Switched off, and on again.
+        assert!(!w.due(next + RECHECK * 2, false));
+        assert!(!w.due(next + RECHECK * 3, true));
+        assert!(w.due(next + RECHECK * 3 + FIRST_CHECK, true));
+    }
+
+    #[test]
+    fn what_was_found_is_kept_for_the_window() {
+        let mut w = Watch::default();
+        assert!(w.begin() && w.view.checking);
+        assert!(!w.begin(), "one at a time");
+        w.done(Ok(Some(found("0.5.0"))));
+        assert_eq!((w.view.last_result, w.view.checking), (Checked::Found, false));
+        w.view.dismissed = true;
+        w.begin();
+        w.done(Err("no network".into()));
+        assert_eq!((w.view.last_result, w.view.error.as_deref()), (Checked::Error, Some("no network")));
+        assert!(w.view.info.is_some() && w.view.dismissed, "still the last thing known");
+        w.begin();
+        assert_eq!(w.view.error, None);
+        w.done(Ok(Some(found("0.5.0"))));
+        assert!(w.view.dismissed);
+        w.done(Ok(Some(found("0.6.0"))));
+        assert!(!w.view.dismissed, "a newer one is news");
+        w.done(Ok(None));
+        assert_eq!((w.view.last_result, w.view.info.is_none()), (Checked::UpToDate, true));
+    }
 
     #[test]
     fn version_compare() {

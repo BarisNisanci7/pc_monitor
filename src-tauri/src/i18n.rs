@@ -55,6 +55,7 @@ pub fn tr<'a>(s: &'a str) -> &'a str {
         "PC Monitor — donanım hatası" => "PC Monitor — hardware error",
         "PC Monitor — yeni uygulama internette" => "PC Monitor — new app online",
         "PC Monitor — gösterge görünmüyor" => "PC Monitor — overlay is hidden",
+        "Pencere açılamadı; nedeni hata kaydında" => "The window could not be opened; the error log says why",
         "Sensör köprüsü çalışmıyor" => "The sensor bridge is not running",
         "Denetlenebilen fan bulunamadı" => "No fan that can be controlled was found",
         "Önce Aydınlatma sayfasından bir ışık seçin" => "Pick a light on the Lighting page first",

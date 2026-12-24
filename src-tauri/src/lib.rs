@@ -42,6 +42,7 @@ mod turbo;
 mod update;
 mod util;
 mod whea;
+mod window;
 mod winproc;
 
 #[cfg(test)]
@@ -56,7 +57,7 @@ use std::sync::{Arc, Mutex};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri_plugin_autostart::ManagerExt;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 type S<'a> = State<'a, Arc<AppState>>;
@@ -163,22 +164,59 @@ fn dismiss_load_problems(state: S) {
 }
 
 #[tauri::command]
-async fn check_update() -> R<Option<update::UpdateInfo>> {
-    tauri::async_runtime::spawn_blocking(update::check).await.map_err(|e| e.to_string())?
+fn get_update(updates: State<update::Updates>) -> update::View {
+    updates.0.lock().unwrap().view.clone()
+}
+
+#[tauri::command]
+fn check_update(app: AppHandle) {
+    look_for_update(&app);
+}
+
+#[tauri::command]
+fn dismiss_update(app: AppHandle) {
+    change_update(&app, |w| w.view.dismissed = true);
+}
+
+/// Changes what is known about updates and tells the window.
+fn change_update<T>(app: &AppHandle, f: impl FnOnce(&mut update::Watch) -> T) -> T {
+    let (done, view) = {
+        let updates = app.state::<update::Updates>();
+        let mut watch = updates.0.lock().unwrap();
+        (f(&mut watch), watch.view.clone())
+    };
+    let _ = app.emit("update", view);
+    done
+}
+
+/// Asks GitHub in the background.
+pub(crate) fn look_for_update(app: &AppHandle) {
+    if !change_update(app, |w| w.begin()) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let found = update::check();
+        change_update(&app, |w| w.done(found));
+    });
 }
 
 /// Downloads the newest release, checks it, hands over to its installer and closes the app;
 /// the new version starts by itself.
 #[tauri::command]
 async fn install_update(app: AppHandle) -> R<()> {
-    tauri::async_runtime::spawn_blocking(move || {
+    if change_update(&app, |w| w.view.installing.replace(0)).is_some() {
+        return Ok(());
+    }
+    let handle = app.clone();
+    let done = tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Arc<AppState>>().inner().clone();
         let busy = || state.optimizer.lock().unwrap().active_game().map(|(_, name, _)| format!("{name} açıkken güncelleme kurulmaz; önce oyunu kapatın"));
         if let Some(e) = busy() {
             return Err(e);
         }
         let ready = update::download(&state.data_dir, &|p| {
-            let _ = app.emit("update-progress", p);
+            change_update(&app, |w| w.view.installing = Some(p));
         })?;
         // The download may have taken a while.
         if let Some(e) = busy() {
@@ -193,7 +231,12 @@ async fn install_update(app: AppHandle) -> R<()> {
         Ok(())
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+    .and_then(|r| r);
+    if done.is_err() {
+        change_update(&handle, |w| w.view.installing = None);
+    }
+    done
 }
 
 #[tauri::command]
@@ -604,7 +647,7 @@ fn run_profile(app: &AppHandle, id: &str) {
     tell(app, done.map(|_| Some(shortcuts::profile_message(id, waits, i18n::en()))));
 }
 
-fn tell(app: &AppHandle, said: R<Option<String>>) {
+pub(crate) fn tell(app: &AppHandle, said: R<Option<String>>) {
     use tauri_plugin_notification::NotificationExt;
     let body = match said {
         Ok(None) => return,
@@ -1146,14 +1189,6 @@ fn find_bridge_exe(app: &AppHandle) -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.is_file())
 }
 
-fn show_main(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
-    }
-}
-
 /// Undo everything the app changed on the system, then exit.
 fn quit(app: &AppHandle) {
     shut_down(app);
@@ -1306,7 +1341,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => show_main(app),
+            "show" => window::show(app),
             "panel" => {
                 let _ = open_panel(app);
             }
@@ -1330,7 +1365,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .on_tray_icon_event(|tray, event| {
             match event {
-                TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => show_main(tray.app_handle()),
+                TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => window::show(tray.app_handle()),
                 // The menu may be next; by then the brightness set with the monitor's own buttons is known.
                 TrayIconEvent::Enter { .. } => tray.app_handle().state::<Arc<AppState>>().brightness.reread(),
                 _ => {}
@@ -1346,7 +1381,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| window::show(app)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
@@ -1421,11 +1456,13 @@ pub fn run() {
             app.manage(state.clone());
 
             app.manage(Tray::default());
+            app.manage(window::Main::default());
+            app.manage(update::Updates::default());
             build_tray(&handle)?;
             start_brightness(&handle);
             // Launched by Windows at sign-in: stay in the tray.
             if !std::env::args().any(|a| a == "--minimized") {
-                show_main(&handle);
+                window::show(&handle);
             }
             if let Err(e) = register_hotkeys(&handle, &settings) {
                 crate::errlog::error(&e);
@@ -1445,14 +1482,16 @@ pub fn run() {
                 let to_tray = app.state::<Arc<AppState>>().settings.lock().unwrap().minimize_to_tray;
                 if to_tray {
                     api.prevent_close();
-                    let _ = window.hide();
+                    window::hide(window);
                 } else {
                     quit(app);
                 }
             }
         })
         .invoke_handler(tauri::generate_handler![
+            get_update,
             check_update,
+            dismiss_update,
             install_update,
             take_update_outcome,
             get_rivals,
@@ -1551,6 +1590,12 @@ pub fn run() {
             delete_benchmark,
             open_benchmark_folder,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running PC Monitor");
+        .build(tauri::generate_context!())
+        .expect("error while running PC Monitor")
+        .run(|app, event| match event {
+            // Without a window the app lives on in the tray; quitting comes with a code.
+            RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+            RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } if label == window::LABEL => window::gone(app),
+            _ => {}
+        });
 }
