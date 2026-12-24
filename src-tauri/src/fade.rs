@@ -1,8 +1,8 @@
 //! The one way lighting commands reach the bridge. Fixed colours go out at once; the
-//! temperature mode glides: a small thread moves the colour toward its target ~20 times
-//! a second, a share of the remaining distance each step (exponential follow), so a
-//! target that keeps moving is chased without the stop-and-go of restarting a fade. Holding the lock while sending keeps a fixed colour from being
-//! overwritten by a fade step that was already on its way.
+//! temperature mode glides: a small thread moves the colour toward its target many times a
+//! second, speeding up and slowing down gently, so a target that moves a little every second
+//! is followed in one steady motion. Holding the lock while sending keeps a fixed colour from
+//! being overwritten by a fade step that was already on its way.
 
 use crate::bridge::Bridge;
 use std::sync::{Arc, Mutex};
@@ -10,16 +10,18 @@ use std::time::{Duration, Instant};
 
 /// How long a glide across the whole colour range takes to settle (tests wait this long).
 #[cfg_attr(not(test), allow(dead_code))]
-pub const GLIDE_SETTLE_MS: u64 = 3000;
-/// Time constant of the exponential follow.
-const GLIDE_TAU_S: f32 = 0.8;
-/// Least speed (colour units a second) so the last few units do not crawl.
-const GLIDE_MIN_SPEED: f32 = 40.0;
+pub const GLIDE_SETTLE_MS: u64 = 4500;
+/// How eagerly a glide follows its target, per second: it trails a moving one by 2 / this.
+const GLIDE_RATE: f32 = 2.0;
 /// One breath in or out (a full breath is twice this).
 pub const BREATH_MS: u64 = 2500;
 /// How far a breath dims: the colour drops to this share of itself.
 pub const BREATH_LOW: f32 = 0.06;
 const STEP: Duration = Duration::from_millis(50);
+/// Step on a controller with its own connection, as far as the controller keeps up.
+const FAST_STEP: Duration = Duration::from_millis(25);
+/// Least pause between two steps, so other lighting commands get their turn.
+const MIN_PAUSE: Duration = Duration::from_millis(5);
 
 /// A fade from `from` to `to` starting at `started` (pure; unit-tested).
 #[derive(Clone, Copy, Debug)]
@@ -43,20 +45,24 @@ impl Fade {
     }
 }
 
-/// One glide step of `dt` seconds from `from` toward `to` (pure; unit-tested). All channels
-/// move by the same share, so the colour travels in a straight line and keeps its hue path.
-pub fn chase(from: [f32; 3], to: [f32; 3], dt: f32) -> ([f32; 3], bool) {
-    let dist = (0..3).map(|i| (to[i] - from[i]).abs()).fold(0.0, f32::max);
-    if dist < 0.01 {
-        return (to, true);
-    }
-    let share = (1.0 - (-dt / GLIDE_TAU_S).exp()).max(GLIDE_MIN_SPEED * dt / dist);
-    if share >= 1.0 {
-        return (to, true);
-    }
-    let mut c = from;
+/// One glide step of `dt` seconds from `from` toward `to`, and whether it has arrived (pure;
+/// unit-tested). A critically damped spring: `speed` carries over from step to step, so a new
+/// target bends the motion instead of restarting it, and it does not swing past the target.
+pub fn chase(from: [f32; 3], speed: &mut [f32; 3], to: [f32; 3], dt: f32) -> ([f32; 3], bool) {
+    let decay = (-GLIDE_RATE * dt).exp();
+    let mut c = to;
+    let mut arrived = true;
     for i in 0..3 {
-        c[i] += (to[i] - from[i]) * share;
+        let off = from[i] - to[i];
+        let pull = speed[i] + GLIDE_RATE * off;
+        let left = (off + pull * dt) * decay;
+        speed[i] = (speed[i] - GLIDE_RATE * pull * dt) * decay;
+        c[i] = to[i] + left;
+        arrived &= left.abs() < 0.5 && speed[i].abs() < 1.0;
+    }
+    if arrived {
+        *speed = [0.0; 3];
+        return (to, true);
     }
     (c, false)
 }
@@ -72,6 +78,8 @@ struct Inner {
     fade: Option<Fade>,
     /// Target the lights are gliding toward (temperature mode).
     glide: Option<[f32; 3]>,
+    /// How fast the glide is moving, per channel (units a second).
+    speed: [f32; 3],
     brightness: u8,
     last_sent: Option<[u8; 3]>,
     thread: bool,
@@ -96,7 +104,7 @@ impl Lighting {
         g.fade = None;
         g.glide = None;
         g.breath = None;
-        let res = self.bridge.command(cmd);
+        let res = self.bridge.light(cmd);
         g.shown = if res.is_ok() { color.map(|c| c.map(f32::from)) } else { None };
         g.last_sent = None;
         res
@@ -106,7 +114,7 @@ impl Lighting {
     /// itself is the bridge's last one, so this never disturbs a fade.
     pub fn hold(&self) -> Result<(), String> {
         let _g = self.inner.lock().unwrap();
-        self.bridge.command("rgbhold")
+        self.bridge.light("rgbhold")
     }
 
     /// Glides to `rgb` at `brightness`. A new target mid-glide is chased from where the lights are.
@@ -122,7 +130,7 @@ impl Lighting {
         if g.shown.is_none() {
             // Nothing known to glide from: show the colour straight away.
             let cmd = format!("rgb {} {} {} {brightness} 0", rgb[0], rgb[1], rgb[2]);
-            if self.bridge.command(&cmd).is_ok() {
+            if self.bridge.light(&cmd).is_ok() {
                 g.shown = Some(to);
                 g.brightness = brightness;
                 g.last_sent = Some(rgb);
@@ -133,6 +141,9 @@ impl Lighting {
             g.last_sent = None; // the first step is always sent
         }
         g.brightness = brightness;
+        if g.glide.is_none() {
+            g.speed = [0.0; 3];
+        }
         g.glide = Some(to);
         self.ensure_thread(&mut g);
     }
@@ -176,13 +187,20 @@ impl Lighting {
     fn run(self) {
         let mut last = Instant::now();
         loop {
-            std::thread::sleep(STEP);
+            // Without a line of its own the controller shares one with the sensors: go easy on it.
+            let pause = if self.bridge.has_light_line() { FAST_STEP.saturating_sub(last.elapsed()).max(MIN_PAUSE) } else { STEP };
+            std::thread::sleep(pause);
             let dt = last.elapsed().as_secs_f32().min(0.25);
             last = Instant::now();
             let mut g = self.inner.lock().unwrap();
             let (c, done) = match (g.fade, g.glide, g.shown) {
                 (Some(fade), _, _) => fade.at(fade.started.elapsed()),
-                (None, Some(to), Some(from)) => chase(from, to, dt),
+                (None, Some(to), Some(from)) => {
+                    let mut speed = g.speed;
+                    let step = chase(from, &mut speed, to, dt);
+                    g.speed = speed;
+                    step
+                }
                 _ => {
                     g.glide = None;
                     g.thread = false;
@@ -192,8 +210,11 @@ impl Lighting {
             let rgb = to_u8(c);
             if g.last_sent != Some(rgb) {
                 let cmd = format!("rgb {} {} {} {} 0", rgb[0], rgb[1], rgb[2], g.brightness);
-                if self.bridge.command(&cmd).is_err() {
-                    // Bridge gone: drop everything; the next tick starts over from a known state.
+                if let Err(e) = self.bridge.light(&cmd) {
+                    // Refused or bridge gone: drop everything; the next tick starts over.
+                    if self.bridge.is_running() {
+                        crate::errlog::error(format!("aydınlatma: {e}"));
+                    }
                     g.fade = None;
                     g.glide = None;
                     g.breath = None;
@@ -240,15 +261,37 @@ mod tests {
     }
 
     #[test]
+    fn a_slowly_moving_target_is_followed_without_stopping() {
+        // The temperature mode: the target moves a few units once a second.
+        const DT: f32 = 0.025;
+        let mut c = [0.0; 3];
+        let mut to = [0.0; 3];
+        let mut speed = [0.0; 3];
+        let mut path = Vec::new();
+        for i in 0..(14.0 / DT) as usize {
+            if i % (1.0 / DT) as usize == 0 {
+                to[0] += 4.0;
+            }
+            c = chase(c, &mut speed, to, DT).0;
+            path.push(c[0]);
+        }
+        // Once it is under way, every tenth of a second moves it: on average 0.4 units.
+        let moved: Vec<f32> = path[(6.0 / DT) as usize..].windows(5).map(|w| w[4] - w[0]).collect();
+        let (least, most) = moved.iter().fold((f32::MAX, 0.0f32), |(l, m), v| (l.min(*v), m.max(*v)));
+        assert!(least > 0.2 && most < 0.7, "moves between {least} and {most} units in 0.1 s");
+    }
+
+    #[test]
     fn chase_follows_smoothly_and_arrives() {
         let (from, to) = ([0.0, 255.0, 0.0], [255.0, 0.0, 0.0]);
         let mut c = from;
+        let mut speed = [0.0; 3];
         let mut steps = Vec::new();
         for _ in 0..200 {
-            let (n, done) = chase(c, to, 0.05);
+            let (n, done) = chase(c, &mut speed, to, 0.05);
             steps.push((n[0] - c[0]).abs());
             // Straight line: red gained equals green lost.
-            assert!((n[0] + n[1] - 255.0).abs() < 0.01, "{n:?}");
+            assert!((n[0] + n[1] - 255.0).abs() < 0.01 && n[0] <= 255.0, "{n:?}");
             c = n;
             if done {
                 break;
@@ -259,8 +302,12 @@ mod tests {
         assert!(secs > 1.0 && secs * 1000.0 <= GLIDE_SETTLE_MS as f32, "{secs}s");
         // No jump: the first step is a small share of the way, never the whole range.
         assert!(steps[0] < 20.0, "{steps:?}");
-        // A target that moves a little each second keeps the colour moving, never jumping.
-        let (n, _) = chase([100.0, 100.0, 100.0], [104.0, 100.0, 100.0], 0.05);
-        assert!(n[0] > 100.0 && n[0] < 104.0);
+        // It eases in and never swings past the target.
+        assert!(steps[0] < steps[5], "{steps:?}");
+        // The size of the steps does not change where it is: two small ones equal a big one.
+        let (mut one, mut two) = ([30.0, 0.0, 0.0], [30.0, 0.0, 0.0]);
+        let big = chase(from, &mut one, to, 0.2).0;
+        let small = chase(chase(from, &mut two, to, 0.1).0, &mut two, to, 0.1).0;
+        assert!((big[0] - small[0]).abs() < 0.01 && (one[0] - two[0]).abs() < 0.05, "{big:?} {small:?}");
     }
 }

@@ -383,6 +383,8 @@ export interface Settings {
   blockWinKeyInGame: boolean;
   /** Windows notifications off for the length of a game session. */
   muteNotificationsInGame: boolean;
+  /** Programs (executable names) not to warn about. */
+  ignoredRivals: string[];
 }
 
 /** A game's own fans and lights while it runs. fanPreset "none" = the general in-game preset; rgb null = usual lighting. */
@@ -415,6 +417,36 @@ export interface UpdateInfo {
   current: string;
   url: string;
   notes: string;
+  /** Installer size when the app can install it by itself; null = only the page. */
+  installMb: number | null;
+}
+
+/** How the update that restarted the app went. */
+export interface UpdateOutcome {
+  version: string;
+  ok: boolean;
+}
+
+/** Another running program that drives lights or fans we drive too. */
+export interface Rival {
+  /** Executable name, as kept in settings.ignoredRivals. */
+  id: string;
+  name: string;
+  lights: boolean;
+  fans: boolean;
+}
+
+export type BackupSection = "general" | "fans" | "lights" | "keys" | "network" | "display" | "games";
+
+export interface BackupPreview {
+  version: string;
+  createdAt: number;
+  sameMachine: boolean;
+  cpu: string;
+  fanCurves: number;
+  netRules: number;
+  macros: number;
+  games: number;
 }
 
 // ---------- On-screen display (OSD) ----------
@@ -682,7 +714,10 @@ export interface GameSessionSummary {
   startedAt: number;
   endedAt: number;
   playedS: number;
+  /** Of the time actually played. */
   fps: { avg: number; low1: number } | null;
+  /** Seconds of menus and loading screens left out of fps; null = recorded before they were told apart. */
+  skippedS: number | null;
   avgCpu: number | null;
   avgGpu: number | null;
   avgCpuTempC: number | null;

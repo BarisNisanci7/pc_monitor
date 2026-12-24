@@ -8,7 +8,7 @@ const en: Record<string, string> = {
   "Windows ile başlat (tepside)": "Start with Windows (in the tray)",
   "Oturum açıldığında uygulama simge durumunda sistem tepsisinde başlar.": "The app starts minimized in the system tray when you sign in.",
   "Yeni sürümleri denetle": "Check for new versions",
-  "Açılışta ve 12 saatte bir GitHub'daki son sürüme bakar; yeni sürüm varsa üstte bildirir. Hiçbir şey kendiliğinden indirilmez.": "Checks GitHub for the latest release at launch and every 12 hours, and shows a notice at the top if a new version is available. Nothing is downloaded automatically.",
+  "Açılışta ve 12 saatte bir GitHub'daki son sürüme bakar; yeni sürüm varsa üstte bildirir. Siz istemeden hiçbir şey indirilmez.": "Checks GitHub for the latest release at launch and every 12 hours, and shows a notice at the top if a new version is available. Nothing is downloaded unless you ask for it.",
   "Denetleniyor…": "Checking…",
   "Şimdi denetle": "Check now",
   "Güncel sürümü kullanıyorsun.": "You're on the latest version.",

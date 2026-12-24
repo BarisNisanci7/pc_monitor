@@ -66,17 +66,9 @@ namespace PcmBridge
                     // laptop (sensor library, EC, PawnIO modules, HID scans, ETW), and the app gives
                     // each command a short timeout but waits much longer for the hello.
                     Init();
-                    writer.WriteLine("hello " + token + " " + (_elevated ? "1" : "0"));
-
-                    string line;
-                    while ((line = reader.ReadLine()) != null)
-                    {
-                        string reply;
-                        try { reply = Handle(line.Trim()); }
-                        catch (Exception ex) { reply = Json.Error(ex.Message); }
-                        if (reply == null) break;
-                        writer.WriteLine(reply);
-                    }
+                    bool light = OpenLightLine(port, token);
+                    writer.WriteLine("hello " + token + " " + (_elevated ? "1" : "0") + (light ? " light" : ""));
+                    Serve(reader, writer, Handle);
                 }
             }
             catch
@@ -88,6 +80,51 @@ namespace PcmBridge
                 Cleanup();
             }
             return 0;
+        }
+
+        /// <summary>Answers commands, one line each, until the other side closes or a handler returns null.</summary>
+        private static void Serve(StreamReader reader, StreamWriter writer, Func<string, string> handle)
+        {
+            string line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                string reply;
+                try { reply = handle(line.Trim()); }
+                catch (Exception ex) { reply = Json.Error(ex.Message); }
+                if (reply == null) break;
+                writer.WriteLine(reply);
+            }
+        }
+
+        /// <summary>
+        /// Opens a second connection that only takes lighting commands, on its own thread: a sensor
+        /// read holds the main one for 60 ms or more every second, which shows in a colour fade.
+        /// Only for lights that are a USB device of their own; laptop keyboards share the EC with
+        /// the sensors and stay on the main connection.
+        /// </summary>
+        private static bool OpenLightLine(int port, string token)
+        {
+            if (_ec.Detected || (_clevo != null && _clevo.Detected)) return false;
+            if (!_fusion.Supported && (_msi == null || !_msi.Supported)) return false;
+            var client = new TcpClient();
+            try
+            {
+                client.NoDelay = true;
+                client.Connect("127.0.0.1", port);
+                var stream = client.GetStream();
+                var reader = new StreamReader(stream, new UTF8Encoding(false));
+                var writer = new StreamWriter(stream, new UTF8Encoding(false)) { NewLine = "\n", AutoFlush = true };
+                writer.WriteLine("light " + token);
+                new Thread(() =>
+                {
+                    try { Serve(reader, writer, s => s.StartsWith("rgb", StringComparison.Ordinal) ? Handle(s) : Json.Error("bilinmeyen komut: " + s)); }
+                    catch { } // connection lost: the app falls back to the main one
+                    finally { client.Close(); }
+                })
+                { IsBackground = true, Name = "lighting" }.Start();
+                return true;
+            }
+            catch { client.Close(); return false; }
         }
 
         private static void WatchParent(int pid, TcpClient client)

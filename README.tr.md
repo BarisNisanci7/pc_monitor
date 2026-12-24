@@ -48,7 +48,9 @@ PC Monitor, çoğu bilgisayarda birikmiş üretici araçlarının (sensör izley
 ### Günlük kullanım
 - Sistem tepsisinde çalışır, Windows ile başlar, sıcaklık uyarıları verir.
 - Türkçe ve İngilizce arayüz.
-- Yeni sürüm çıkınca bildirim.
+- Yeni sürüm çıkınca bildirim; tek tıkla indirme, doğrulama ve kurulum.
+- Ayar yedeği: fan eğrileri, aydınlatma, makrolar ve kurallar tek dosyada, bölüm bölüm geri yüklenir.
+- Aynı ışık ya da fanları yönetebilen başka bir program (Gigabyte Control Center, iCUE, Armoury Crate…) açıksa uyarır.
 
 ## Ekran görüntüleri
 

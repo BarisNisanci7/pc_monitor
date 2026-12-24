@@ -267,6 +267,22 @@ const en: Record<string, string> = {
   "Dizüstü EC (Clevo)": "Laptop EC (Clevo)",
   "CPU Fanı": "CPU Fan",
   "GPU Fanı": "GPU Fan",
+  // update, settings backup
+  "{name} açıkken güncelleme kurulmaz; önce oyunu kapatın": "Updates are not installed while {name} is running; close the game first",
+  "Sensör köprüsü kapanmadı; güncelleme kurulmadı. Uygulamayı kapatıp yeniden deneyin.": "The sensor bridge did not close, so the update was not installed. Close the app and try again.",
+  "İndirilen dosya açılamadı: {error}": "Couldn't open the downloaded file: {error}",
+  "İndirilen dosya GitHub'daki dosyayla eşleşmiyor; kurulmadı": "The downloaded file does not match the one on GitHub, so it was not installed",
+  "Güncel sürümü kullanıyorsun": "You're on the latest version",
+  "Bu sürüm uygulama içinden kurulamıyor; indirme sayfasını kullanın": "This release can't be installed from inside the app; use the download page",
+  "İndirilemedi: {error}": "Download failed: {error}",
+  "Kurulum klasörünün adı desteklenmiyor; indirme sayfasını kullanın": "The install folder's name isn't supported; use the download page",
+  "Windows kurulum dosyasını açmadı": "Windows did not open the installer",
+  "Kurulum başlatılamadı: {error}": "Couldn't start the installer: {error}",
+  "Yedek yazılamadı: {error}": "Couldn't write the backup: {error}",
+  "Yedek okunamadı: {error}": "Couldn't read the backup: {error}",
+  "Bu dosya bir PC Monitor yedeği değil": "This file is not a PC Monitor backup",
+  "Bu yedek daha yeni bir PC Monitor sürümüyle alınmış. Önce uygulamayı güncelleyin.": "This backup was made with a newer PC Monitor. Update the app first.",
+  "Yedek dosyası bozuk": "The backup file is damaged",
 };
 
 export default en;

@@ -290,6 +290,41 @@ struct Conn {
     writer: TcpStream,
 }
 
+impl Conn {
+    /// Takes an accepted connection and reads the line the helper introduces itself with.
+    fn open(stream: TcpStream, first: Duration, later: Duration) -> std::io::Result<(Self, String)> {
+        stream.set_nonblocking(false)?;
+        stream.set_read_timeout(Some(first))?;
+        stream.set_write_timeout(Some(Duration::from_secs(3)))?;
+        stream.set_nodelay(true)?;
+        let mut reader = BufReader::new(stream.try_clone()?);
+        let mut line = String::new();
+        reader.read_line(&mut line)?;
+        stream.set_read_timeout(Some(later))?;
+        Ok((Self { reader, writer: stream }, line))
+    }
+
+    /// Sends one command and waits for its one-line answer.
+    fn ask(&mut self, cmd: &str) -> std::io::Result<String> {
+        self.writer.write_all(cmd.as_bytes())?;
+        self.writer.write_all(b"\n")?;
+        self.writer.flush()?;
+        let mut line = String::new();
+        if self.reader.read_line(&mut line)? == 0 {
+            return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "closed"));
+        }
+        Ok(line)
+    }
+}
+
+/// A helper that has said hello.
+struct Connected {
+    conn: Conn,
+    light: Option<Conn>,
+    elevated: bool,
+    child: Option<std::process::Child>,
+}
+
 struct Inner {
     status: String,
     elevated: bool,
@@ -307,6 +342,9 @@ struct Inner {
 #[derive(Clone)]
 pub struct Bridge {
     inner: Arc<Mutex<Inner>>,
+    /// A second connection that carries only lighting, so a colour fade does not wait for the
+    /// sensor reads. The helper opens it when the lights are a USB device of their own.
+    light: Arc<Mutex<Option<Conn>>>,
 }
 
 /// Standard base64 with padding (bridge commands are space-separated words).
@@ -372,6 +410,7 @@ impl Bridge {
                 rules_sent: None,
                 rules_error: None,
             })),
+            light: Arc::default(),
         }
     }
 
@@ -428,11 +467,12 @@ impl Bridge {
                 return;
             }
             match result {
-                Ok((conn, is_elevated, child)) => {
-                    g.conn = Some(conn);
+                Ok(up) => {
+                    g.conn = Some(up.conn);
+                    *this.light.lock().unwrap() = up.light;
                     g.rules_sent = None;
-                    g.child = child;
-                    g.elevated = is_elevated;
+                    g.child = up.child;
+                    g.elevated = up.elevated;
                     g.status = "running".into();
                     g.message = None;
                     drop(g);
@@ -454,7 +494,7 @@ impl Bridge {
         exe: &PathBuf,
         elevated: bool,
         generation: u64,
-    ) -> Result<(Conn, bool, Option<std::process::Child>), String> {
+    ) -> Result<Connected, String> {
         let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
         let token = random_token();
@@ -479,22 +519,16 @@ impl Bridge {
             }
             match listener.accept() {
                 Ok((stream, _)) => {
-                    stream.set_nonblocking(false).ok();
                     // The helper says hello after opening the hardware, which may take a while
                     // under load; commands after that get a short timeout.
                     let left = deadline.saturating_duration_since(Instant::now()).max(Duration::from_secs(20));
-                    stream.set_read_timeout(Some(left)).ok();
-                    stream.set_write_timeout(Some(Duration::from_secs(3))).ok();
-                    stream.set_nodelay(true).ok();
-                    let mut reader = BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).is_err() {
+                    let Ok((conn, line)) = Conn::open(stream, left, Duration::from_secs(8)) else {
                         continue;
-                    }
-                    stream.set_read_timeout(Some(Duration::from_secs(8))).ok();
+                    };
                     let parts: Vec<&str> = line.split_whitespace().collect();
                     if parts.len() >= 3 && parts[0] == "hello" && parts[1] == token {
-                        return Ok((Conn { reader, writer: stream }, parts[2] == "1", child));
+                        let light = if parts.get(3) == Some(&"light") { Self::light_line(&listener, &token) } else { None };
+                        return Ok(Connected { conn, light, elevated: parts[2] == "1", child });
                     }
                     // Wrong token: not our helper, keep waiting.
                 }
@@ -509,20 +543,24 @@ impl Bridge {
         }
     }
 
+    /// The helper's lighting connection, which it opened before saying hello.
+    fn light_line(listener: &TcpListener, token: &str) -> Option<Conn> {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            match listener.accept() {
+                Ok((stream, _)) => match Conn::open(stream, Duration::from_secs(2), Duration::from_secs(3)) {
+                    Ok((conn, line)) if line.split_whitespace().eq(["light", token]) => return Some(conn),
+                    _ => {}
+                },
+                Err(_) => std::thread::sleep(Duration::from_millis(20)),
+            }
+        }
+        None
+    }
+
     fn roundtrip(g: &mut Inner, cmd: &str) -> Result<String, String> {
         let conn = g.conn.as_mut().ok_or("Sensör köprüsü çalışmıyor")?;
-        let io = (|| -> std::io::Result<String> {
-            conn.writer.write_all(cmd.as_bytes())?;
-            conn.writer.write_all(b"\n")?;
-            conn.writer.flush()?;
-            let mut line = String::new();
-            let n = conn.reader.read_line(&mut line)?;
-            if n == 0 {
-                return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "closed"));
-            }
-            Ok(line)
-        })();
-        match io {
+        match conn.ask(cmd) {
             Ok(line) => Ok(line),
             Err(e) => {
                 g.conn = None;
@@ -540,7 +578,30 @@ impl Bridge {
     pub fn command(&self, cmd: &str) -> Result<(), String> {
         let mut g = self.inner.lock().unwrap();
         let line = Self::roundtrip(&mut g, cmd)?;
-        let v: serde_json::Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
+        Self::outcome(&line)
+    }
+
+    /// Whether lighting commands have a connection of their own.
+    pub fn has_light_line(&self) -> bool {
+        self.light.lock().unwrap().is_some()
+    }
+
+    /// Sends a lighting command: on its own connection when there is one, else like the others.
+    pub fn light(&self, cmd: &str) -> Result<(), String> {
+        {
+            let mut line = self.light.lock().unwrap();
+            if let Some(conn) = line.as_mut() {
+                match conn.ask(cmd) {
+                    Ok(answer) => return Self::outcome(&answer),
+                    Err(_) => *line = None,
+                }
+            }
+        }
+        self.command(cmd)
+    }
+
+    fn outcome(line: &str) -> Result<(), String> {
+        let v: serde_json::Value = serde_json::from_str(line).map_err(|e| e.to_string())?;
         if v.get("ok").and_then(|b| b.as_bool()).unwrap_or(false) {
             Ok(())
         } else {
@@ -629,6 +690,7 @@ impl Bridge {
         }
         g.rules_sent = None;
         g.conn = None;
+        *self.light.lock().unwrap() = None;
         if let Some(mut child) = g.child.take() {
             let _ = child.wait();
         }
@@ -637,4 +699,9 @@ impl Bridge {
         g.elevated = false;
         g.last = Poll::default();
     }
+}
+
+/// Waits until no helper process is left (its files are in use until then).
+pub fn wait_gone(limit: Duration) -> bool {
+    crate::util::wait_until(limit, || !crate::util::process_running("PcmBridge.exe"))
 }

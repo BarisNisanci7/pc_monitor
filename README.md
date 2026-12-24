@@ -48,7 +48,9 @@ PC Monitor replaces the stack of vendor tools most PCs end up with (a sensor vie
 ### Everyday
 - Runs from the system tray, starts with Windows, temperature alerts.
 - English and Turkish interface.
-- Update notification when a new release is out.
+- Update notification when a new release is out; download, verify and install it with one click.
+- Settings backup: fan curves, lighting, macros and rules in one file, restored part by part.
+- Tells you when another program (Gigabyte Control Center, iCUE, Armoury Crate…) can control the same lights or fans.
 
 ## Screenshots
 

@@ -1,10 +1,10 @@
 //! Play history: every game session is measured in the background and saved when the game
 //! closes (play time, FPS, temperatures, throttling), one JSON file per session.
 
+use crate::playfps::PlayFps;
 use crate::telemetry::TelemetrySample;
 use crate::util::{load_json, safe_name, save_json};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -71,7 +71,12 @@ pub struct Summary {
     pub started_at: u64,
     pub ended_at: u64,
     pub played_s: u32,
+    /// Of the time actually played.
     pub fps: Option<SessionFps>,
+    /// Seconds of menus and loading screens left out of `fps`; None in sessions from before
+    /// they were told apart.
+    #[serde(default)]
+    pub skipped_s: Option<u32>,
     pub avg_cpu: Option<f32>,
     pub avg_gpu: Option<f32>,
     pub avg_cpu_temp_c: Option<f32>,
@@ -127,10 +132,8 @@ pub struct Recorder {
     started_at: u64,
     last_at: u64,
     played_ms: u64,
-    /// Frame times in 0.1 ms steps → count; small whatever the session length.
-    hist: BTreeMap<u16, u32>,
-    frames: u64,
-    frame_ms: f64,
+    #[serde(default)]
+    play: PlayFps,
     cpu: Acc,
     gpu: Acc,
     cpu_temp: Acc,
@@ -156,15 +159,14 @@ impl Recorder {
         self.last_at = now;
         self.played_ms += dt;
         let (mut n, mut ms) = (0u32, 0f32);
-        for f in frames.iter().filter(|f| **f > 0.05 && **f < 5000.0) {
-            *self.hist.entry((f * 10.0).round().min(50_000.0) as u16).or_default() += 1;
+        let valid = || frames.iter().copied().filter(|f| *f > 0.05 && *f < 5000.0);
+        for f in valid() {
             n += 1;
             ms += f;
         }
-        self.frames += n as u64;
-        self.frame_ms += ms as f64;
 
         let g = s.gpu.as_ref();
+        self.play.feed(g.and_then(|g| g.usage), valid());
         let gpu_temp = g.and_then(|g| g.temp_c);
         self.cpu.add(Some(s.cpu.usage));
         self.gpu.add(g.and_then(|g| g.usage));
@@ -196,24 +198,6 @@ impl Recorder {
         self.series.push(Point { fps: m.fps.avg(), cpu_temp_c: m.cpu_temp.avg(), gpu_temp_c: m.gpu_temp.avg() });
     }
 
-    fn fps(&self) -> Option<SessionFps> {
-        if self.frames < 600 || self.frame_ms <= 0.0 {
-            return None;
-        }
-        // 1% low = average over the slowest 1% of frames, as in the benchmark.
-        let want = self.frames.div_ceil(100);
-        let (mut left, mut ms) = (want, 0f64);
-        for (step, count) in self.hist.iter().rev() {
-            let take = left.min(*count as u64);
-            ms += take as f64 * *step as f64 / 10.0;
-            left -= take;
-            if left == 0 {
-                break;
-            }
-        }
-        Some(SessionFps { avg: (self.frames as f64 * 1000.0 / self.frame_ms) as f32, low1: (want as f64 * 1000.0 / ms.max(0.001)) as f32 })
-    }
-
     fn finish(mut self) -> Option<Session> {
         if self.played_ms < MIN_PLAYED_MS {
             return None;
@@ -221,9 +205,11 @@ impl Recorder {
         if self.minute.ms >= 20_000 {
             self.close_minute();
         }
+        let fps = self.play.finish();
         let summary = Summary {
             id: format!("gs-{}-{}", self.started_at, safe_name(&self.game_id).to_lowercase()),
-            fps: self.fps(),
+            fps: fps.map(|f| SessionFps { avg: f.avg, low1: f.low1 }),
+            skipped_s: fps.map(|f| f.skipped_s),
             game_id: self.game_id,
             game: self.game,
             started_at: self.started_at,
@@ -333,7 +319,8 @@ fn usual_fps(list: &[Summary], i: usize) -> Option<f32> {
     }
     let before: Vec<f32> = list[i + 1..]
         .iter()
-        .filter(|s| s.game_id == list[i].game_id && s.played_s >= MIN_COMPARE_S)
+        // Sessions measured with menus and loading screens in them are not comparable.
+        .filter(|s| s.game_id == list[i].game_id && s.played_s >= MIN_COMPARE_S && s.skipped_s.is_some() == list[i].skipped_s.is_some())
         .filter_map(|s| s.fps.map(|f| f.avg))
         .take(COMPARE_WITH)
         .collect();
@@ -497,6 +484,7 @@ mod tests {
             ended_at: at,
             played_s,
             fps: Some(SessionFps { avg: fps, low1: fps / 2.0 }),
+            skipped_s: Some(0),
             avg_cpu: None,
             avg_gpu: None,
             avg_cpu_temp_c: None,
@@ -511,6 +499,9 @@ mod tests {
         assert_eq!(l[0].usual_fps, Some(120.0), "other games and short sessions do not count");
         assert_eq!(l[0].fps_delta, Some(-20.0));
         assert_eq!(l[2].fps_delta, None, "one earlier session is not a habit");
+        let old = |at, fps| Summary { skipped_s: None, ..mk("a", at, fps, 900) };
+        let mixed = compare(vec![mk("a", 5, 100.0, 900), old(3, 60.0), old(2, 60.0)]);
+        assert_eq!(mixed[0].usual_fps, None, "measured differently");
         let b = body(&l[0]);
         assert!(b.contains("20 FPS") && b.contains('\n'), "{b}");
     }

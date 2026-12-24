@@ -234,9 +234,11 @@ export interface UpdateState {
   error: string | null;
   /** Hidden for this run ("Sonra"). */
   dismissed: boolean;
+  /** Percent downloaded while a new version is being installed. */
+  installing: number | null;
 }
 
-const updateStore = createStore<UpdateState>({ info: null, checking: false, lastResult: "none", error: null, dismissed: false });
+const updateStore = createStore<UpdateState>({ info: null, checking: false, lastResult: "none", error: null, dismissed: false, installing: null });
 export const useUpdate = () => useStore(updateStore);
 
 export async function checkForUpdate(): Promise<void> {
@@ -248,6 +250,22 @@ export async function checkForUpdate(): Promise<void> {
     updateStore.set({ ...updateStore.get(), info, checking: false, lastResult: info ? "found" : "upToDate" });
   } catch (e) {
     updateStore.set({ ...updateStore.get(), checking: false, lastResult: "error", error: errText(e) });
+  }
+}
+
+/** Ends with the app closing for the installer; comes back here only when something went wrong. */
+export async function installUpdate(): Promise<void> {
+  if (updateStore.get().installing !== null) return;
+  const progress = (n: number | null) => updateStore.set({ ...updateStore.get(), installing: n });
+  progress(0);
+  const off = await events.updateProgress(progress);
+  try {
+    await api.installUpdate();
+  } catch (e) {
+    toast(errText(e), "error");
+    progress(null);
+  } finally {
+    off();
   }
 }
 

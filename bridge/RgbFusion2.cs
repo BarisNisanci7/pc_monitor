@@ -15,7 +15,9 @@ namespace PcmBridge
     /// one effect packet per zone register (0x20-0x27, plus 0x90-0x92 on IT5711), then 0x28 to apply.
     /// Needs no administrator rights. Gigabyte Control Center and Windows Dynamic Lighting can switch
     /// the chip to LampArray mode, in which it accepts effect packets but does not show them, and they
-    /// leave it that way when they close. <see cref="Set"/> and <see cref="Hold"/> switch it back.
+    /// leave it that way when they close. There are two switches for it: the vendor command 0x48, and
+    /// the standard "autonomous mode" of the chip's separate LampArray interface (HID usage page 0x59).
+    /// <see cref="Set"/> and <see cref="Hold"/> take the lights back, see <see cref="Claim"/>.
     /// </summary>
     internal sealed class RgbFusion2 : IDisposable
     {
@@ -31,10 +33,14 @@ namespace PcmBridge
         private readonly object _lock = new object();
         private SafeFileHandle _h;
         private int _len = 65;
+        private SafeFileHandle _lamp; // the LampArray interface, when the chip has one
+        private byte[] _autonomous;   // its "the device runs its own effects" report
         private bool _lampArray;     // the firmware knows the LampArray switch (0x48)
         private bool _applied;       // the user's lighting has been sent at least once
         private int _claimedAt;
+        private int _setAt;          // when the last colour was sent
         private const int ClaimEveryMs = 2000;
+        private const int FadeGapMs = 500; // colours closer together than this belong to one fade
         public ushort Pid { get; private set; }
         public bool Supported => _h != null && !_h.IsInvalid;
         public string Product { get; private set; }
@@ -69,23 +75,41 @@ namespace PcmBridge
                 HIDP_CAPS caps;
                 try { HidP_GetCaps(pre, out caps); }
                 finally { HidD_FreePreparsedData(pre); }
-                if (caps.UsagePage != 0xFF89 || caps.FeatureReportByteLength < 64) { h.Dispose(); continue; }
+                if (caps.UsagePage == LampPage && _lamp == null)
+                {
+                    _autonomous = AutonomousReport(h, caps.FeatureReportByteLength);
+                    if (_autonomous != null) { _lamp = h; continue; }
+                }
+                if (_h != null || caps.UsagePage != 0xFF89 || caps.FeatureReportByteLength < 64) { h.Dispose(); continue; }
 
                 _h = h;
                 _len = caps.FeatureReportByteLength;
                 Pid = pid;
-                Init();
-                return;
             }
+            if (_h != null) Init();
+        }
+
+        /// <summary>The report that sets AutonomousMode = 1, or null when the interface has none.</summary>
+        private static byte[] AutonomousReport(SafeFileHandle h, int length)
+        {
+            if (length < 2 || !HidD_GetPreparsedData(h, out IntPtr pre)) return null;
+            try
+            {
+                var caps = new byte[ValueCapsSize];
+                ushort count = 1;
+                if (HidP_GetSpecificValueCaps(HidP_Feature, LampPage, 0, LampAutonomousMode, caps, ref count, pre) != HIDP_STATUS_SUCCESS || count == 0) return null;
+                var report = new byte[length];
+                report[0] = caps[2]; // HIDP_VALUE_CAPS.ReportID
+                return HidP_SetUsageValue(HidP_Feature, LampPage, 0, LampAutonomousMode, 1, pre, report, report.Length) == HIDP_STATUS_SUCCESS ? report : null;
+            }
+            finally { HidD_FreePreparsedData(pre); }
         }
 
         private void Init()
         {
-            // Hardware info (0x60): product name lives at byte 12 on every IT8297-family chip.
-            Send(0x60, 0x00);
-            byte[] info = new byte[_len];
-            info[0] = ReportId;
-            if (HidD_GetFeature(_h, info, info.Length))
+            // The product name lives at byte 12 on every IT8297-family chip.
+            byte[] info = ReadInfo();
+            if (info != null)
             {
                 int end = 12;
                 while (end < Math.Min(info.Length, 12 + 28) && info[end] != 0) end++;
@@ -95,10 +119,24 @@ namespace PcmBridge
             Send(0x31, 0x00); // music "beat" mode off
         }
 
+        /// <summary>The chip's hardware info (0x60), or null when it does not answer.</summary>
+        private byte[] ReadInfo()
+        {
+            Send(0x60, 0x00);
+            byte[] info = new byte[_len];
+            info[0] = ReportId;
+            return HidD_GetFeature(_h, info, info.Length) ? info : null;
+        }
+
         /// <summary>Makes the chip show effect packets again after another program changed its mode.</summary>
         private void Claim()
         {
+            // After Gigabyte Control Center closes, an IT5711 accepts every colour and shows none of
+            // them until it is asked for its info, even with both switches below set back.
+            ReadInfo();
             if (_lampArray) Send(0x48, 0x00);
+            // Not fatal when it fails: the effects themselves go through the other interface.
+            if (_lamp != null) HidD_SetFeature(_lamp, _autonomous, _autonomous.Length);
             Send(0x31, 0x00);
             _claimedAt = Environment.TickCount;
         }
@@ -111,11 +149,15 @@ namespace PcmBridge
         {
             lock (_lock)
             {
-                if (!Supported || !_applied) return;
+                // A running fade claims the chip itself; a full write would show as a hitch in it.
+                if (!Supported || !_applied || Fading) return;
                 Claim();
                 if (!Rainbow) Set(R, G, B, Brightness, false);
             }
         }
+
+        /// <summary>Colours are arriving one after another.</summary>
+        private bool Fading => _applied && !Rainbow && unchecked(Environment.TickCount - _setAt) < FadeGapMs;
 
         /// <summary>Static colour (or colour cycle) on every zone. brightness 0..BrightnessMax, 0 = off.</summary>
         public void Set(int r, int g, int b, int brightness, bool rainbow)
@@ -126,13 +168,16 @@ namespace PcmBridge
             byte level = (byte)(brightness * 255 / BrightnessMax);
             lock (_lock)
             {
-                // Not on every step of a fade (20 a second).
-                if (!_applied || unchecked(Environment.TickCount - _claimedAt) >= ClaimEveryMs) Claim();
+                // A step of a fade skips the settling time. Every zone still gets its own packet: the
+                // IT5711 accepts one packet addressed to all zones (as OpenRGB sends) but does not show it.
+                bool step = Fading && !rainbow;
+                bool claim = !_applied || unchecked(Environment.TickCount - _claimedAt) >= ClaimEveryMs;
+                if (claim) Claim();
                 // Let ARGB strips follow the effect registers (clears the "built-in effect disabled" bits).
-                Send(0x32, 0x00);
-                Thread.Sleep(50);
+                if (claim || !step) Send(0x32, 0x00);
+                if (!step) Thread.Sleep(50);
                 int zones = Pid == 0x5711 ? 11 : 8;
-                uint mask = 0;
+                uint mask = (1u << zones) - 1;
                 for (int led = 0; led < zones; led++)
                 {
                     byte[] p = new byte[_len];
@@ -152,7 +197,6 @@ namespace PcmBridge
                         p[30] = 7;
                     }
                     Write(p);
-                    mask |= 1u << led;
                 }
                 byte[] apply = new byte[_len];
                 apply[0] = ReportId;
@@ -161,6 +205,7 @@ namespace PcmBridge
                 Write(apply);
                 R = r; G = g; B = b; Brightness = brightness; Rainbow = rainbow;
                 _applied = true;
+                _setAt = Environment.TickCount;
             }
         }
 
@@ -181,7 +226,12 @@ namespace PcmBridge
         private static void PutU16(byte[] p, int o, int v) { p[o] = (byte)v; p[o + 1] = (byte)(v >> 8); }
         private static int Clamp(int v, int lo, int hi) => v < lo ? lo : v > hi ? hi : v;
 
-        public void Close() { try { _h?.Dispose(); } catch { } _h = null; }
+        public void Close()
+        {
+            try { _h?.Dispose(); } catch { }
+            try { _lamp?.Dispose(); } catch { }
+            _h = _lamp = null;
+        }
         public void Dispose() => Close();
 
         // ---- Win32 HID enumeration ----
@@ -234,6 +284,11 @@ namespace PcmBridge
         [DllImport("hid.dll", SetLastError = true)] private static extern bool HidD_GetPreparsedData(SafeFileHandle h, out IntPtr data);
         [DllImport("hid.dll")] private static extern bool HidD_FreePreparsedData(IntPtr data);
         [DllImport("hid.dll")] private static extern int HidP_GetCaps(IntPtr data, out HIDP_CAPS caps);
+        private const ushort LampPage = 0x59, LampAutonomousMode = 0x71;
+        private const int HidP_Feature = 2, HIDP_STATUS_SUCCESS = 0x00110000, ValueCapsSize = 72;
+
+        [DllImport("hid.dll")] private static extern int HidP_GetSpecificValueCaps(int type, ushort page, ushort collection, ushort usage, [Out] byte[] caps, ref ushort count, IntPtr data);
+        [DllImport("hid.dll")] private static extern int HidP_SetUsageValue(int type, ushort page, ushort collection, ushort usage, uint value, IntPtr data, [In, Out] byte[] report, int length);
         [DllImport("hid.dll", SetLastError = true)] private static extern bool HidD_SetFeature(SafeFileHandle h, byte[] buf, int len);
         [DllImport("hid.dll", SetLastError = true)] private static extern bool HidD_GetFeature(SafeFileHandle h, byte[] buf, int len);
         [DllImport("setupapi.dll", SetLastError = true)] private static extern IntPtr SetupDiGetClassDevs(ref Guid g, IntPtr e, IntPtr w, int flags);

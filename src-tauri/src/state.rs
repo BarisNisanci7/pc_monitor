@@ -74,6 +74,8 @@ pub struct Settings {
     pub light_schedule: crate::lightsched::LightSchedule,
     /// Per-game fan preset / lighting, by game id; applied while that game's session runs.
     pub game_looks: std::collections::HashMap<String, GameLook>,
+    /// Programs (executable names) the user does not want to be warned about.
+    pub ignored_rivals: Vec<String>,
 }
 
 /// A game's own fans and lights. fan_preset "none" = the general in-game preset; rgb None = the usual lighting.
@@ -249,6 +251,7 @@ impl Default for Settings {
             power_source: PowerSourceConfig::default(),
             light_schedule: Default::default(),
             game_looks: Default::default(),
+            ignored_rivals: Vec::new(),
         }
     }
 }
@@ -318,6 +321,8 @@ pub struct AppState {
     pub load_problems: Mutex<Vec<LoadProblem>>,
     pub cooling: Mutex<crate::cooling::Cooling>,
     pub new_apps: Mutex<crate::newapps::NewApps>,
+    /// Other programs driving the same lights or fans.
+    pub conflicts: Mutex<crate::rivals::Conflicts>,
 }
 
 impl AppState {

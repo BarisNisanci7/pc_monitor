@@ -73,6 +73,10 @@ function Detail({ s, full }: { s: GameSessionSummary; full: GameSession | null }
             {d < 0 ? t("Önceki oturumlardan {n} FPS düşük.", { n: (-d).toFixed(0) }) : t("Önceki oturumlardan {n} FPS yüksek.", { n: d.toFixed(0) })}
           </p>
         )}
+        {s.fps && s.skippedS === null && <p className="mt-4 text-xs text-dim">{t("Bu kayıt eski sürümden: menüler ve yükleme ekranları da FPS'e dahil.")}</p>}
+        {s.fps && (s.skippedS ?? 0) >= 60 && (
+          <p className="mt-4 text-xs text-dim">{t("Menü ve yükleme ekranlarında geçen {time} FPS'e katılmadı.", { time: duration(s.skippedS ?? 0) })}</p>
+        )}
         {!s.fps && <p className="mt-4 text-xs text-dim">{t("FPS ölçülemedi; bunun için sensör köprüsünün yönetici olarak çalışması gerekir.")}</p>}
       </Card>
       {series.length > 1 && (

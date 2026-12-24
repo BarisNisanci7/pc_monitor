@@ -9,6 +9,7 @@ import { TelemetryPanel } from "./components/TelemetryPanel";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoadProblemBanner } from "./components/LoadProblemBanner";
 import { OsdBlockedBanner } from "./components/OsdBlockedBanner";
+import { RivalsBanner } from "./components/RivalsBanner";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { OverlayWindow } from "./components/OverlayWindow";
 import { Toasts, cx } from "./components/ui";
@@ -181,6 +182,7 @@ function MainApp() {
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <LoadProblemBanner />
         <OsdBlockedBanner />
+        <RivalsBanner />
         <UpdateBanner />
         <div key={page} className="page-in flex min-h-0 flex-1 flex-col px-7 pb-6 pt-6">
           <ErrorBoundary>

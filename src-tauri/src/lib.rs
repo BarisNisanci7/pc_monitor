@@ -3,6 +3,7 @@ mod battery;
 mod disks;
 mod drivers;
 mod errlog;
+mod backup;
 mod benchmark;
 mod bridge;
 mod cooling;
@@ -20,8 +21,10 @@ mod netrules;
 mod newapps;
 mod optimizer;
 mod overlay;
+mod playfps;
 mod powersource;
 mod profiles;
+mod rivals;
 mod sensorlog;
 mod sessions;
 mod state;
@@ -152,6 +155,52 @@ fn dismiss_load_problems(state: S) {
 #[tauri::command]
 async fn check_update() -> R<Option<update::UpdateInfo>> {
     tauri::async_runtime::spawn_blocking(update::check).await.map_err(|e| e.to_string())?
+}
+
+/// Downloads the newest release, checks it, hands over to its installer and closes the app;
+/// the new version starts by itself.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> R<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<AppState>>().inner().clone();
+        let busy = || state.optimizer.lock().unwrap().active_game().map(|(_, name, _)| format!("{name} açıkken güncelleme kurulmaz; önce oyunu kapatın"));
+        if let Some(e) = busy() {
+            return Err(e);
+        }
+        let ready = update::download(&state.data_dir, &|p| {
+            let _ = app.emit("update-progress", p);
+        })?;
+        // The download may have taken a while.
+        if let Some(e) = busy() {
+            return Err(e);
+        }
+        shut_down(&app);
+        if !bridge::wait_gone(std::time::Duration::from_secs(15)) {
+            return Err("Sensör köprüsü kapanmadı; güncelleme kurulmadı. Uygulamayı kapatıp yeniden deneyin.".into());
+        }
+        update::install(&ready, &state.data_dir)?;
+        app.exit(0);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn take_update_outcome() -> Option<update::Outcome> {
+    update::take_outcome()
+}
+
+// ---------- other programs on the same lights / fans ----------
+
+#[tauri::command]
+fn get_rivals(state: S) -> Vec<rivals::Rival> {
+    state.conflicts.lock().unwrap().view()
+}
+
+#[tauri::command]
+fn dismiss_rival(state: S, id: String) {
+    state.conflicts.lock().unwrap().close(&id);
 }
 
 #[tauri::command]
@@ -353,12 +402,7 @@ fn set_fan_preset(app: AppHandle, preset: String) -> R<()> {
 
 #[tauri::command]
 fn rgb_apply(app: AppHandle, state: S, config: RgbConfig) -> R<()> {
-    if !["static", "rainbow", "temperature", "breathing", "off"].contains(&config.mode.as_str()) {
-        return Err("Geçersiz aydınlatma modu".into());
-    }
-    if let Some(stops) = &config.temp_stops {
-        automation::validate_temp_stops(stops)?;
-    }
+    check_rgb(&config)?;
     // Fixed modes are sent right away so a failure reaches the UI; the loop keeps them applied.
     if config.mode == "breathing" {
         if !state.bridge.is_running() {
@@ -439,8 +483,7 @@ fn overlay_resize(app: AppHandle, state: S, width: f64, height: f64) {
     overlay::resize(&app, &state, width, height);
 }
 
-#[tauri::command]
-fn save_settings(app: AppHandle, state: S, settings: Settings) -> R<()> {
+fn check_settings(settings: &Settings) -> R<()> {
     lightsched::validate(&settings.light_schedule)?;
     if colorramp::mode_scale(&settings.display_color_mode).is_none() {
         return Err("Geçersiz ekran renk modu".into());
@@ -456,14 +499,34 @@ fn save_settings(app: AppHandle, state: S, settings: Settings) -> R<()> {
             return Err(format!("Geçersiz fan profili: {}", look.fan_preset));
         }
         if let Some(rgb) = &look.rgb {
-            if !["static", "rainbow", "temperature", "breathing", "off"].contains(&rgb.mode.as_str()) {
-                return Err("Geçersiz aydınlatma modu".into());
-            }
-            if let Some(stops) = &rgb.temp_stops {
-                automation::validate_temp_stops(stops)?;
-            }
+            check_rgb(rgb)?;
         }
     }
+    if let Some(rgb) = &settings.rgb {
+        check_rgb(rgb)?;
+    }
+    Ok(())
+}
+
+fn check_rgb(rgb: &RgbConfig) -> R<()> {
+    if !["static", "rainbow", "temperature", "breathing", "off"].contains(&rgb.mode.as_str()) {
+        return Err("Geçersiz aydınlatma modu".into());
+    }
+    if let Some(stops) = &rgb.temp_stops {
+        automation::validate_temp_stops(stops)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn save_settings(app: AppHandle, settings: Settings) -> R<()> {
+    store_settings(&app, settings)
+}
+
+/// Checks, saves and applies a whole set of settings.
+fn store_settings(app: &AppHandle, settings: Settings) -> R<()> {
+    let state = app.state::<Arc<AppState>>();
+    check_settings(&settings)?;
     let old = std::mem::replace(&mut *state.settings.lock().unwrap(), settings.clone());
     state.save_settings()?;
     // Other windows (OSD, telemetry panel) keep their own copy of the settings.
@@ -472,11 +535,11 @@ fn save_settings(app: AppHandle, state: S, settings: Settings) -> R<()> {
         state.bridge.command(if settings.ec_fan_control { "ec on" } else { "ec off" })?;
     }
     if old.overlay != settings.overlay {
-        refresh_overlay(&app);
+        refresh_overlay(app);
     }
     if old.language != settings.language {
         i18n::set(&settings.language);
-        if let (Some(tray), Ok(menu)) = (app.tray_by_id("main"), tray_menu(&app)) {
+        if let (Some(tray), Ok(menu)) = (app.tray_by_id("main"), tray_menu(app)) {
             let _ = tray.set_menu(Some(menu));
         }
     }
@@ -490,7 +553,7 @@ fn save_settings(app: AppHandle, state: S, settings: Settings) -> R<()> {
         result.map_err(|e| format!("Otomatik başlatma ayarlanamadı: {e}"))?;
     }
     if old.benchmark_hotkey != settings.benchmark_hotkey || old.overlay.hotkey != settings.overlay.hotkey {
-        if let Err(e) = register_hotkeys(&app, &settings) {
+        if let Err(e) = register_hotkeys(app, &settings) {
             // Everything else stays saved; only the shortcut that could not be taken is rolled back.
             let snapshot = {
                 let mut s = state.settings.lock().unwrap();
@@ -499,12 +562,77 @@ fn save_settings(app: AppHandle, state: S, settings: Settings) -> R<()> {
                 s.clone()
             };
             let _ = state.save_settings();
-            let _ = register_hotkeys(&app, &snapshot);
+            let _ = register_hotkeys(app, &snapshot);
             let _ = app.emit("settings", snapshot);
             return Err(e);
         }
     }
     Ok(())
+}
+
+// ---------- settings backup ----------
+
+fn current_backup(state: &AppState) -> backup::Backup {
+    let settings = state.settings.lock().unwrap().clone();
+    let curves = state.fan_curves.lock().unwrap().clone();
+    let games = state.games.lock().unwrap().clone();
+    backup::Backup::new(settings, curves, &games, backup::Machine::of(&state.hardware), util::now_ms())
+}
+
+#[tauri::command]
+fn save_backup(state: S, path: String) -> R<()> {
+    current_backup(&state).write(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+fn read_backup(state: S, path: String) -> R<backup::Preview> {
+    Ok(backup::Backup::read(std::path::Path::new(&path))?.preview(&backup::Machine::of(&state.hardware)))
+}
+
+#[derive(serde::Serialize)]
+struct Restored {
+    /// A backup of how things were before.
+    undo: String,
+    /// Something that could not be applied although the rest was.
+    warning: Option<String>,
+}
+
+/// Takes the chosen parts from a backup.
+#[tauri::command]
+fn restore_backup(app: AppHandle, state: S, path: String, parts: Vec<backup::Section>) -> R<Restored> {
+    let from = backup::Backup::read(std::path::Path::new(&path))?;
+    let before = current_backup(&state);
+    let settings = from.apply_to(&before.settings, &parts, &backup::Machine::of(&state.hardware));
+    check_settings(&settings)?;
+    if !automation::is_preset(&settings.fan_preset) || (settings.game_fan_preset != "none" && !automation::is_preset(&settings.game_fan_preset)) {
+        return Err("Yedek dosyası bozuk".into());
+    }
+    // Alternates between two files, so undoing does not overwrite the backup it reads.
+    let undo = |n: u8| state.data_dir.join(format!("before-restore-{n}.json"));
+    let undo = if std::path::Path::new(&path) == undo(1) { undo(2) } else { undo(1) };
+    before.write(&undo)?;
+    if parts.contains(&backup::Section::Fans) {
+        let old = std::mem::replace(&mut *state.fan_curves.lock().unwrap(), from.fan_curves.clone());
+        state.save_curves()?;
+        // A fan that loses its curve must not stay at the last speed that curve gave it.
+        for c in old.iter().filter(|o| o.enabled && !from.fan_curves.iter().any(|n| n.enabled && n.control_id == o.control_id)) {
+            let _ = state.bridge.command(&format!("auto {}", c.control_id));
+        }
+    }
+    if parts.contains(&backup::Section::Games) {
+        let mut games = state.games.lock().unwrap();
+        for g in from.games {
+            let here = g.exe.as_deref().is_some_and(|e| std::path::Path::new(e).is_file());
+            if g.source == "manual" && here && !games.iter().any(|o| o.id == g.id) {
+                games.push(games::Game { running: false, ..g });
+            }
+        }
+        games::save_manual(&state.data_dir, &games)?;
+        let _ = app.emit("games", games.clone());
+    }
+    // The values were checked above; what can still fail is taking a shortcut key.
+    let warning = store_settings(&app, settings).err();
+    Ok(Restored { undo: undo.to_string_lossy().into_owned(), warning })
 }
 
 // ---------- module A ----------
@@ -792,13 +920,18 @@ fn show_main(app: &AppHandle) {
 
 /// Undo everything the app changed on the system, then exit.
 fn quit(app: &AppHandle) {
+    shut_down(app);
+    app.exit(0);
+}
+
+/// Gives everything back that the app holds: priorities, screen colours, keys, fans.
+fn shut_down(app: &AppHandle) {
     let state = app.state::<Arc<AppState>>();
     let procs = state.procs.lock().unwrap().clone();
     state.optimizer.lock().unwrap().shutdown(&procs, &state.data_dir);
     colorramp::reset();
     keyhook::set_block_win(false);
     state.bridge.stop();
-    app.exit(0);
 }
 
 /// The tray's menu, in the current UI language.
@@ -882,6 +1015,7 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             errlog::init(&data_dir);
+            update::settle(&data_dir);
             optimizer::recover(&data_dir);
 
             let mut hw = hardware::detect();
@@ -911,6 +1045,7 @@ pub fn run() {
                 fan_curves: Mutex::new(AppState::load_curves(&data_dir)),
                 cooling: Mutex::new(cooling::Cooling::load(&data_dir)),
                 new_apps: Mutex::new(newapps::NewApps::load(&data_dir)),
+                conflicts: Default::default(),
                 hardware: hw,
                 data_dir,
                 settings: Mutex::new(settings.clone()),
@@ -956,6 +1091,13 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             check_update,
+            install_update,
+            take_update_outcome,
+            get_rivals,
+            dismiss_rival,
+            save_backup,
+            read_backup,
+            restore_backup,
             log_ui_error,
             open_log_folder,
             list_sessions,

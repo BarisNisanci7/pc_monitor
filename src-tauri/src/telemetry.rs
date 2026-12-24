@@ -344,6 +344,25 @@ fn watch_health(state: &AppState, s: &TelemetrySample, tick: u64, bridge: bool, 
     }
 }
 
+/// Tells the window when another program drives the lights or fans that we drive.
+fn watch_conflicts(app: &AppHandle, state: &AppState, procs: &[ProcSnap], poll: Option<&crate::bridge::Poll>) {
+    let (rgb, preset, ignored) = {
+        let s = state.settings.lock().unwrap();
+        (s.rgb.is_some(), s.fan_preset.clone(), s.ignored_rivals.clone())
+    };
+    let lights = rgb && poll.and_then(|p| p.rgb.as_ref()).is_some_and(|r| r.supported);
+    let driven = match preset.as_str() {
+        "auto" => false,
+        "custom" => state.fan_curves.lock().unwrap().iter().any(|c| c.enabled),
+        _ => true,
+    };
+    let fans = driven && poll.is_some_and(|p| !p.controls.is_empty());
+    let mut c = state.conflicts.lock().unwrap();
+    if c.feed(procs, lights, fans, &ignored) {
+        let _ = app.emit("rivals", c.view());
+    }
+}
+
 fn run(app: AppHandle, state: Arc<AppState>) {
     let mut sys = System::new();
     let mut gpu = GpuReader::new(&state.hardware.gpus);
@@ -353,7 +372,7 @@ fn run(app: AppHandle, state: Arc<AppState>) {
     let mut windows: HashMap<u32, FrameWindow> = HashMap::new();
     let mut tick: u64 = 0;
     let mut automation = crate::automation::Automation::default();
-    let mut rivals = crate::automation::RivalWatch::default();
+    let mut rivals = crate::rivals::LightWatch::default();
     let mut fullscreen = crate::overlay::FullscreenWatch::default();
     let mut power_source = crate::powersource::PowerSourceWatch::default();
     let mut sensor_log = crate::sensorlog::SensorLog::new(&state.data_dir);
@@ -533,6 +552,9 @@ fn run(app: AppHandle, state: Arc<AppState>) {
         };
         if rivals.feed(&procs) {
             automation.resend_lights(&state);
+        }
+        if tick % 5 == 0 {
+            watch_conflicts(&app, &state, &procs, poll.as_ref());
         }
         automation.tick(
             &mut notify,

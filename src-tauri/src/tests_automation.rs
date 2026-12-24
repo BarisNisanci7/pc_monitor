@@ -35,6 +35,7 @@ s.on('data', (d) => {
     buf = buf.slice(i + 1);
     if (line === 'poll') s.write(JSON.stringify(state) + '\n');
     else if (line === 'quit') { s.end(); process.exit(0); }
+    else if (line.startsWith('rgb ') && fs.existsSync(log + '.fail')) { fs.unlinkSync(log + '.fail'); s.write(JSON.stringify({ ok: false, error: 'busy' }) + '\n'); }
     else { fs.appendFileSync(log, line + '\n'); s.write(JSON.stringify({ ok: true }) + '\n'); }
   }
 });
@@ -70,6 +71,7 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
         load_problems: Default::default(),
         cooling: Default::default(),
         new_apps: Default::default(),
+        conflicts: Default::default(),
     };
     state.bridge.start(Some(cmd), false, false).unwrap();
     let deadline = Instant::now() + Duration::from_secs(30);
@@ -181,6 +183,14 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
     let blue = |c: &String| c.split(' ').nth(3).and_then(|v| v.parse::<u32>().ok()).unwrap_or(999);
     assert!(breaths.len() >= 20, "expected a steady stream, got {}", breaths.len());
     assert!(breaths.iter().any(|c| blue(c) <= 20) && breaths.iter().any(|c| blue(c) >= 240), "dim and bright: {breaths:?}");
+    // One refused command (another program is using the lights) must not end it for good.
+    fs::write(root.join("commands.log.fail"), "").unwrap();
+    std::thread::sleep(Duration::from_millis(400));
+    assert!(!root.join("commands.log.fail").exists(), "the refusal was used up");
+    step(50.0, 50.0, false);
+    std::thread::sleep(Duration::from_millis(1000));
+    let again = step(50.0, 50.0, false);
+    assert!(again.len() >= 5, "breathing goes on after an error, got {again:?}");
     // Anything else stops it.
     state.settings.lock().unwrap().rgb.as_mut().unwrap().mode = "static".into();
     step(50.0, 50.0, false);
@@ -212,5 +222,79 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
     assert!(ticks(&mut auto, 1).contains(&"rgb 0 200 255 3 0".to_string()));
 
     state.bridge.stop();
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// A helper with a lighting connection whose sensor reads take 600 ms.
+const SLOW_BRIDGE: &str = r#"
+import net from 'node:net';
+import fs from 'node:fs';
+const a = process.argv;
+const log = a[2];
+const port = +a[a.indexOf('--connect') + 1];
+const token = a[a.indexOf('--token') + 1];
+const ok = JSON.stringify({ ok: true }) + '\n';
+const serve = (s, handle) => {
+  let buf = '';
+  s.on('error', () => {});
+  s.on('data', (d) => {
+    buf += d;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) { handle(buf.slice(0, i).trim()); buf = buf.slice(i + 1); }
+  });
+};
+const main = net.connect(port, '127.0.0.1', () => {
+  const light = net.connect(port, '127.0.0.1', () => { light.write('light ' + token + '\n'); main.write('hello ' + token + ' 1 light\n'); });
+  serve(light, (l) => { if (l === 'rgb drop') light.destroy(); else { fs.appendFileSync(log, 'light ' + l + '\n'); light.write(ok); } });
+});
+serve(main, (l) => {
+  if (l === 'poll') setTimeout(() => main.write(JSON.stringify({ sensors: [], controls: [], fps: [], fpsAvailable: false }) + '\n'), 600);
+  else if (l === 'quit') process.exit(0);
+  else { fs.appendFileSync(log, 'main ' + l + '\n'); main.write(ok); }
+});
+main.on('close', () => process.exit(0));
+"#;
+
+#[test]
+fn a_colour_fade_does_not_wait_for_sensor_reads() {
+    let root = std::env::temp_dir().join(format!("pcm-test-light-line-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    let log = root.join("commands.log");
+    let script = root.join("slow.mjs");
+    fs::write(&script, SLOW_BRIDGE).unwrap();
+    let cmd = root.join("slow.cmd");
+    fs::write(&cmd, format!("@node \"{}\" \"{}\" %*\r\n", script.display(), log.display())).unwrap();
+    let bridge = bridge::Bridge::new();
+    bridge.start(Some(cmd), false, false).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !bridge.is_running() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(bridge.has_light_line(), "no lighting connection: {:?}", bridge.state().message);
+
+    // Breathing while the sensors are being read the whole time.
+    let lighting = crate::fade::Lighting::new(bridge.clone());
+    let reader = {
+        let bridge = bridge.clone();
+        std::thread::spawn(move || (0..3).all(|_| bridge.poll().is_some()))
+    };
+    lighting.breathe([255, 0, 0], 10);
+    std::thread::sleep(Duration::from_millis(1500));
+    lighting.send_now("rgb 1 2 3 4 0", Some([1, 2, 3])).unwrap();
+    assert!(reader.join().unwrap(), "sensor reads still answered");
+    let sent = fs::read_to_string(&log).unwrap();
+    let reds: Vec<i32> = sent.lines().filter_map(|l| l.strip_prefix("light rgb ")?.strip_suffix(" 0 0 10 0")?.parse().ok()).collect();
+    let jump = reds.windows(2).map(|w| (w[1] - w[0]).abs()).max().unwrap_or(255);
+    assert!(reds.len() >= 25 && jump <= 20, "{} colours in 1.5 s, largest jump {jump}", reds.len());
+    assert_eq!(sent.lines().last(), Some("light rgb 1 2 3 4 0"));
+
+    // Without that connection lighting goes on over the main one.
+    bridge.light("rgb drop").unwrap();
+    bridge.light("rgb 5 6 7 8 0").unwrap();
+    assert!(!bridge.has_light_line());
+    assert_eq!(fs::read_to_string(&log).unwrap().lines().last(), Some("main rgb 5 6 7 8 0"));
+
+    bridge.stop();
     let _ = fs::remove_dir_all(&root);
 }

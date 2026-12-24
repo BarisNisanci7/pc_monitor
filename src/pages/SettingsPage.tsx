@@ -6,6 +6,7 @@ import { call, checkForUpdate, useHardware, useSettings, useUpdate } from "../li
 import { Btn, Card, Empty, Field, Input, PageHeader, Select, Toggle } from "../components/ui";
 import { PowerSourceCard } from "../components/PowerSourceCard";
 import { KeysCard } from "../components/KeysCard";
+import { BackupCard } from "../components/BackupCard";
 
 function comboFromEvent(e: React.KeyboardEvent): string | null {
   const k = e.key;
@@ -88,7 +89,7 @@ export default function SettingsPage() {
             checked={settings.checkUpdates ?? true}
             onChange={(v) => update({ checkUpdates: v })}
             label={t("Yeni sürümleri denetle")}
-            hint={t("Açılışta ve 12 saatte bir GitHub'daki son sürüme bakar; yeni sürüm varsa üstte bildirir. Hiçbir şey kendiliğinden indirilmez.")}
+            hint={t("Açılışta ve 12 saatte bir GitHub'daki son sürüme bakar; yeni sürüm varsa üstte bildirir. Siz istemeden hiçbir şey indirilmez.")}
           />
           <div className="flex items-center gap-3 text-xs text-dim">
             <Btn small onClick={() => void checkForUpdate()} disabled={upd.checking}>
@@ -202,6 +203,8 @@ export default function SettingsPage() {
             <Input type="number" min={5} max={600} className="num w-24 text-right" value={secs} onChange={(e) => setSecs(e.target.value)} onBlur={commitSecs} onKeyDown={(e) => e.key === "Enter" && commitSecs()} />
           </Field>
         </Card>
+
+        <BackupCard />
 
         <Card title={t("Hakkında")} className="col-span-12 lg:col-span-6">
           <div className="text-[13px] leading-relaxed text-dim">

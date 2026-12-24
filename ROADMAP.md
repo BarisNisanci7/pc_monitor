@@ -1,6 +1,6 @@
 # PC Monitor — Yol haritası
 
-Son güncelleme: 21 Aralık 2026 (sürüm 0.1.1 sonrası).
+Son güncelleme: 24 Aralık 2026 (sürüm 0.4.0).
 
 Risk sınıfları:
 - **Risksiz** — yalnızca okur ya da Windows'un kendi ayarlarını değiştirir; geri alınabilir, donanıma yazmaz.
@@ -90,6 +90,10 @@ Kaynak: MSI Center / Afterburner, ASUS Armoury Crate, Gigabyte Control Center, L
 14a. ~~Oyun özeti ve geçmişi~~ — yapıldı: oyun kapanınca süre, FPS, sıcaklık ve kısılma özeti; önceki oturumlarla karşılaştırma.
 14b. ~~Soğutma sağlığı~~ — yapıldı: aynı güç ve fan ayarındaki sıcaklığı haftalarca izler, 5°C artışta uyarır (Donanım sayfası).
 14c. ~~İnternete ilk kez çıkan uygulama bildirimi~~ — yapıldı: 3 gün öğrenir, sonra bildirir (Ağ sayfası).
+14d. ~~Geçmişte maç içi FPS~~ — yapıldı: menü ve yükleme ekranları ekran kartı yükünden ayırt edilir, ortalama FPS ve %1 low hesabına girmez.
+14e. ~~Çakışan program uyarısı~~ — yapıldı: GCC, iCUE, Armoury Crate gibi programlar aynı ışık ya da fanları yönetebiliyorsa üstte uyarı çıkar.
+14f. ~~Ayar yedeği~~ — yapıldı: tüm ayarlar tek dosyaya; bölüm bölüm geri yükleme (Ayarlar > Ayar yedeği).
+14g. ~~Uygulama içinden güncelleme~~ — yapıldı: indir, SHA-256 ile doğrula, kur, yeniden aç. 0.4.0 ve sonrasından çalışır; ilk gerçek denemesi 0.4.0'dan sonraki yayında.
 
 ### Sağlamlık ve yayın (sıradaki, Aşama C'den önce)
 S1. ~~Geçici ağ kuralları ve ayar yedeği~~ — yapıldı: köprü çökse de internet kesme kalkar; bozuk ayar dosyası yedekten geri gelir ve üstte uyarı çıkar.
@@ -102,7 +106,7 @@ S3. Gerçek kullanım testleri (henüz denenmedi):
 S4. README'yi güncelleme: Ağ sayfası, makrolar, disk sağlığı, pil, güç kaynağı otomasyonu, İngilizce arayüz.
 S5. Lisans dosyası seçip ekleme (karar Barış ve Birkan'da).
 S6. 0.2.0 sürümü: numara, sürüm notları, GitHub release (eski sürümlere güncelleme bildirimi ancak o zaman gider).
-S7. GitHub Actions: her push'ta derleme, Rust testleri ve tip denetimi.
+S7. ~~GitHub Actions~~ — yazıldı (`.github/workflows/ci.yml`): her push ve PR'da köprü ve arayüz derlemesi, tip denetimi, Rust testleri. İlk çalışması push'la görülecek.
 S8. Kurulum penceresindeki uyarıların İngilizcesi. Kod imzalama sertifikası ücretli, acil değil.
 
 ### Aşama C — orta risk, gerçek cihazda test şart

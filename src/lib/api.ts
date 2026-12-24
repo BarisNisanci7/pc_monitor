@@ -27,6 +27,18 @@ export const api = {
   dismissLoadProblems: () => invoke<void>("dismiss_load_problems"),
   checkUpdate: () => invoke<T.UpdateInfo | null>("check_update"),
   openReleasePage: (url: string) => invoke<void>("open_release_page", { url }),
+  /** Downloads and checks the newest release, then closes the app for its installer. */
+  installUpdate: () => invoke<void>("install_update"),
+  takeUpdateOutcome: () => invoke<T.UpdateOutcome | null>("take_update_outcome"),
+
+  // other programs on the same lights / fans
+  getRivals: () => invoke<T.Rival[]>("get_rivals"),
+  dismissRival: (id: string) => invoke<void>("dismiss_rival", { id }),
+
+  // settings backup
+  saveBackup: (path: string) => invoke<void>("save_backup", { path }),
+  readBackup: (path: string) => invoke<T.BackupPreview>("read_backup", { path }),
+  restoreBackup: (path: string, parts: T.BackupSection[]) => invoke<{ undo: string; warning: string | null }>("restore_backup", { path, parts }),
 
   // hardware + telemetry
   getHardware: () => invoke<T.HardwareProfile>("get_hardware"),
@@ -147,6 +159,9 @@ export const events = {
   sessions: (cb: () => void): Promise<UnlistenFn> => listen("sessions", () => cb()),
   osdBlocked: (cb: (game: string | null) => void): Promise<UnlistenFn> =>
     listen<string | null>("osd-blocked", (e) => cb(e.payload)),
+  rivals: (cb: (r: T.Rival[]) => void): Promise<UnlistenFn> => listen<T.Rival[]>("rivals", (e) => cb(e.payload)),
+  /** Download of a new version, 0–100. */
+  updateProgress: (cb: (percent: number) => void): Promise<UnlistenFn> => listen<number>("update-progress", (e) => cb(e.payload)),
   colorMode: (cb: (s: T.ColorModeStatus) => void): Promise<UnlistenFn> =>
     listen<T.ColorModeStatus>("color-mode", (e) => cb(e.payload)),
   games: (cb: (g: T.Game[]) => void): Promise<UnlistenFn> =>
