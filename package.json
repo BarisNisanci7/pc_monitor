@@ -2,13 +2,15 @@
   "name": "pc-monitor",
   "private": true,
   "version": "0.5.0",
+  "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "bridge": "dotnet publish bridge/PcmBridge.csproj -c Release -o src-tauri/resources/bridge"
+    "bridge": "dotnet publish bridge/PcmBridge.csproj -c Release -o src-tauri/resources/bridge",
+    "notices": "node scripts/notices.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "~2.12.0",

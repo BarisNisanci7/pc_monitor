@@ -145,3 +145,12 @@ Testler (gerçek donanım + geçici klasör üzerinde): `src-tauri` içinde `car
 | `diag/` | Uniwill EC ve yardımcı süreç için tanı betikleri |
 
 Ayarlar, profiller, yedekler, benchmark sonuçları ve sensör kayıtları `%APPDATA%\com.pcmonitor.app` altında tutulur.
+
+## Lisans
+
+PC Monitor özgür yazılımdır ve [GNU Genel Kamu Lisansı 3.0 (GPL-3.0)](LICENSE) altındadır. Kullanabilir, inceleyebilir, değiştirebilir ve paylaşabilirsiniz. Bir kopyasını ya da değiştirilmiş hâlini başkasına verirseniz kaynak kodunu da aynı lisansla vermeniz gerekir. Hiçbir garanti verilmez.
+
+Telif hakkı (C) 2026 Barış Nişancı, Birkan Cemil Abacı ve katkı verenler. Pull request gönderen, kodunun aynı lisansla yayımlanmasını kabul eder.
+
+- Kullanılan paketler kendi lisanslarında kalır; liste [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) dosyasındadır. Paketler değişince liste `pnpm bridge` ve `pnpm notices` ile yenilenir.
+- Gigabyte ve MSI anakartların ışık kodu [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB)'yi izler. Dizüstü fan ve klavye kodu [tuxedo-drivers](https://gitlab.com/tuxedocomputers/development/packages/tuxedo-drivers) ile Linux'un `uniwill-laptop` sürücüsünü izler. Bu protokolleri çözen herkese teşekkürler.

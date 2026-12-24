@@ -35,7 +35,11 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["resources/bridge/**/*"],
+    "resources": {
+      "resources/bridge": "resources/bridge",
+      "../LICENSE": "LICENSE.txt",
+      "../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
+    },
     "windows": {
       "nsis": {
         "installerHooks": "./windows/hooks.nsh"

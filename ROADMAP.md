@@ -129,7 +129,7 @@ S3. Gerçek kullanım testleri (henüz denenmedi):
     - Windows tuşu kilidi, tuş atama ve makrolar, gerçek klavyeyle.
     - Oyunda bildirim susturma; oyun başına fan / RGB; nefes efekti; ışık zamanlaması.
 S4. README'yi güncelleme: Ağ sayfası, makrolar, disk sağlığı, pil, güç kaynağı otomasyonu, İngilizce arayüz.
-S5. Lisans dosyası seçip ekleme (karar Barış ve Birkan'da).
+S5. ~~Lisans~~ — yapıldı: GPL-3.0 (`LICENSE`), Birkan'ın onayıyla. Kullanılan paketlerin lisansları `THIRD-PARTY-NOTICES.txt` içinde, paketler değişince `pnpm bridge` ve `pnpm notices` ile yenilenir.
 S6. 0.2.0 sürümü: numara, sürüm notları, GitHub release (eski sürümlere güncelleme bildirimi ancak o zaman gider).
 S7. ~~GitHub Actions~~ — yazıldı (`.github/workflows/ci.yml`): her push ve PR'da köprü ve arayüz derlemesi, tip denetimi, Rust testleri. İlk çalışması push'la görülecek.
 S8. Kurulum penceresindeki uyarıların İngilizcesi. Kod imzalama sertifikası ücretli, acil değil.

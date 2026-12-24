@@ -145,3 +145,12 @@ Tests (on real hardware and a temporary folder): `cargo test --lib -- --test-thr
 | `diag/` | Diagnostic scripts for the Uniwill EC and the helper |
 
 Settings, profiles, backups, benchmark results and sensor logs live in `%APPDATA%\com.pcmonitor.app`.
+
+## License
+
+PC Monitor is free software under the [GNU General Public License v3.0](LICENSE). You may use, study, change and share it. If you pass on a copy or a changed version, it has to come with its source code under the same license. There is no warranty.
+
+Copyright (C) 2026 Barış Nişancı, Birkan Cemil Abacı and contributors. By sending a pull request you agree that your code is published under the same license.
+
+- The packages it is built with keep their own licenses, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). After changing packages, run `pnpm bridge` and `pnpm notices` to renew the list.
+- The lighting code for Gigabyte and MSI boards follows [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB). The laptop fan and keyboard code follows [tuxedo-drivers](https://gitlab.com/tuxedocomputers/development/packages/tuxedo-drivers) and the Linux `uniwill-laptop` driver. Thanks to everyone who worked those protocols out.
