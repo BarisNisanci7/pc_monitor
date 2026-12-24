@@ -126,6 +126,50 @@ pub fn effective_fan_preset(settings: &crate::state::Settings, in_game: bool, lo
     settings.fan_preset.clone()
 }
 
+/// Ticks (seconds) between two "rgbhold" commands.
+pub const LIGHT_HOLD_TICKS: u64 = 5;
+/// Controllers other programs and Windows can take over behind our back.
+const LIGHT_HOLD_KIND: &str = "rgb-fusion2";
+/// Ticks after such a program closed at which the lighting is sent once more: helpers it
+/// leaves behind for a moment may still write.
+const RIVAL_SECOND_TRY: u8 = 4;
+
+/// Whether this process is another program that drives the lights.
+fn rival(name: &str, exe: Option<&std::path::Path>) -> bool {
+    let name = name.to_ascii_lowercase();
+    match name.as_str() {
+        // Gigabyte Control Center shares its file name with the GNU compiler.
+        "gcc.exe" => exe.is_none_or(|p| p.to_string_lossy().to_ascii_lowercase().contains("gigabyte")),
+        "rgbfusion.exe" | "openrgb.exe" | "signalrgb.exe" | "icue.exe" | "armourycrate.exe" | "lightingservice.exe" | "msi center.exe" | "ledkeeper.exe" | "ledkeeper2.exe" | "controlcenter.exe" => true,
+        _ => false,
+    }
+}
+
+/// Notices when another lighting program closes, so ours can be applied again.
+#[derive(Default)]
+pub struct RivalWatch {
+    running: HashSet<u32>,
+    again_in: u8,
+}
+
+impl RivalWatch {
+    /// Once a tick; true when the lighting should be sent again.
+    pub fn feed(&mut self, procs: &[crate::state::ProcSnap]) -> bool {
+        let now: HashSet<u32> = procs.iter().filter(|p| rival(&p.name, p.exe.as_deref())).map(|p| p.pid).collect();
+        let closed = self.running.iter().any(|pid| !now.contains(pid));
+        self.running = now;
+        if closed {
+            self.again_in = RIVAL_SECOND_TRY;
+            return true;
+        }
+        if self.again_in > 0 {
+            self.again_in -= 1;
+            return self.again_in == 0;
+        }
+        false
+    }
+}
+
 #[derive(Default)]
 pub struct Automation {
     /// Preset the fans are currently driven by ("" = nothing applied yet).
@@ -211,6 +255,12 @@ impl ThrottleWatch {
 }
 
 impl Automation {
+    /// Another program had the lights: the next tick sends ours from scratch.
+    pub fn resend_lights(&mut self, state: &AppState) {
+        self.last_rgb = None;
+        state.lighting.reset();
+    }
+
     pub fn tick(
         &mut self,
         notify: &mut dyn FnMut(&str, String),
@@ -347,8 +397,11 @@ impl Automation {
 
     fn lighting(&mut self, state: &AppState, poll: &Poll, cfg: Option<&RgbConfig>, cpu: Option<f32>, gpu: Option<f32>) {
         let Some(cfg) = cfg else { return };
-        if !poll.rgb.as_ref().map(|r| r.supported).unwrap_or(false) {
-            return;
+        let Some(device) = poll.rgb.as_ref().filter(|r| r.supported) else { return };
+        if self.last_rgb.is_some() && device.kind == LIGHT_HOLD_KIND && self.tick % LIGHT_HOLD_TICKS == 0 {
+            if let Err(e) = state.lighting.hold() {
+                crate::errlog::error(format!("aydınlatma: {e}"));
+            }
         }
         let hottest = match (cpu, gpu) {
             (Some(a), Some(b)) => Some(a.max(b)),
@@ -408,6 +461,21 @@ impl Automation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lights_are_sent_again_after_another_lighting_program_closes() {
+        let p = |pid: u32, name: &str, exe: &str| crate::state::ProcSnap { pid, name: name.into(), exe: Some(exe.into()), cpu: 0.0, mem_mb: 0.0, start_time: 0 };
+        let gcc = p(1, "GCC.exe", r"C:\Program Files\GIGABYTE\Control Center\GCC.exe");
+        let compiler = p(2, "gcc.exe", r"C:\mingw64\bin\gcc.exe");
+        let mut w = RivalWatch::default();
+        assert!(!w.feed(&[gcc.clone(), compiler]));
+        // The compiler closing means nothing; Control Center closing does, now and once more shortly after.
+        assert!(!w.feed(std::slice::from_ref(&gcc)));
+        assert!(w.feed(&[]));
+        let later: Vec<bool> = (0..10).map(|_| w.feed(&[])).collect();
+        assert_eq!(later.iter().position(|x| *x), Some(RIVAL_SECOND_TRY as usize - 1));
+        assert_eq!(later.iter().filter(|x| **x).count(), 1);
+    }
     use crate::telemetry::{FAN_STEP_DOWN, FAN_STEP_UP};
 
     #[test]

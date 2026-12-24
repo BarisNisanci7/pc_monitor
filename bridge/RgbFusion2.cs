@@ -13,7 +13,9 @@ namespace PcmBridge
     /// AORUS / Gigabyte desktop boards. Talks 64-byte HID feature reports with report id 0xCC on the
     /// vendor collection (usage page 0xFF89), following OpenRGB's GigabyteRGBFusion2USBController:
     /// one effect packet per zone register (0x20-0x27, plus 0x90-0x92 on IT5711), then 0x28 to apply.
-    /// Needs no administrator rights. Gigabyte Control Center may write its own colours back.
+    /// Needs no administrator rights. Gigabyte Control Center and Windows Dynamic Lighting can switch
+    /// the chip to LampArray mode, in which it accepts effect packets but does not show them, and they
+    /// leave it that way when they close. <see cref="Set"/> and <see cref="Hold"/> switch it back.
     /// </summary>
     internal sealed class RgbFusion2 : IDisposable
     {
@@ -29,6 +31,10 @@ namespace PcmBridge
         private readonly object _lock = new object();
         private SafeFileHandle _h;
         private int _len = 65;
+        private bool _lampArray;     // the firmware knows the LampArray switch (0x48)
+        private bool _applied;       // the user's lighting has been sent at least once
+        private int _claimedAt;
+        private const int ClaimEveryMs = 2000;
         public ushort Pid { get; private set; }
         public bool Supported => _h != null && !_h.IsInvalid;
         public string Product { get; private set; }
@@ -84,8 +90,31 @@ namespace PcmBridge
                 int end = 12;
                 while (end < Math.Min(info.Length, 12 + 28) && info[end] != 0) end++;
                 Product = System.Text.Encoding.ASCII.GetString(info, 12, end - 12).Trim();
+                _lampArray = (info[11] & 0x02) != 0;
             }
             Send(0x31, 0x00); // music "beat" mode off
+        }
+
+        /// <summary>Makes the chip show effect packets again after another program changed its mode.</summary>
+        private void Claim()
+        {
+            if (_lampArray) Send(0x48, 0x00);
+            Send(0x31, 0x00);
+            _claimedAt = Environment.TickCount;
+        }
+
+        /// <summary>
+        /// Takes the lights back if another program took them. A colour cycle is not written again
+        /// because that would restart it; only the mode is. Does nothing until lighting was chosen.
+        /// </summary>
+        public void Hold()
+        {
+            lock (_lock)
+            {
+                if (!Supported || !_applied) return;
+                Claim();
+                if (!Rainbow) Set(R, G, B, Brightness, false);
+            }
         }
 
         /// <summary>Static colour (or colour cycle) on every zone. brightness 0..BrightnessMax, 0 = off.</summary>
@@ -97,6 +126,8 @@ namespace PcmBridge
             byte level = (byte)(brightness * 255 / BrightnessMax);
             lock (_lock)
             {
+                // Not on every step of a fade (20 a second).
+                if (!_applied || unchecked(Environment.TickCount - _claimedAt) >= ClaimEveryMs) Claim();
                 // Let ARGB strips follow the effect registers (clears the "built-in effect disabled" bits).
                 Send(0x32, 0x00);
                 Thread.Sleep(50);
@@ -129,6 +160,7 @@ namespace PcmBridge
                 PutU32(apply, 2, mask);
                 Write(apply);
                 R = r; G = g; B = b; Brightness = brightness; Rainbow = rainbow;
+                _applied = true;
             }
         }
 

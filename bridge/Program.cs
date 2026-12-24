@@ -193,6 +193,9 @@ namespace PcmBridge
                     else return Json.Error(_msi?.Message ?? "Desteklenen bir aydınlatma aygıtı bulunamadı");
                     return Json.Ok();
                 }
+                case "rgbhold":
+                    _fusion?.Hold();
+                    return Json.Ok();
                 case "netrules":
                 {
                     // Optional base64 (UTF-8) of "q\texe\tbps" / "b\tpath" lines; none = remove all.

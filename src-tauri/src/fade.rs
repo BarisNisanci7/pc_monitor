@@ -102,6 +102,13 @@ impl Lighting {
         res
     }
 
+    /// Has the bridge take the lights back in case another program changed them. The colour
+    /// itself is the bridge's last one, so this never disturbs a fade.
+    pub fn hold(&self) -> Result<(), String> {
+        let _g = self.inner.lock().unwrap();
+        self.bridge.command("rgbhold")
+    }
+
     /// Glides to `rgb` at `brightness`. A new target mid-glide is chased from where the lights are.
     pub fn fade_to(&self, rgb: [u8; 3], brightness: u8) {
         let to = rgb.map(f32::from);

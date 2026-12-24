@@ -353,6 +353,7 @@ fn run(app: AppHandle, state: Arc<AppState>) {
     let mut windows: HashMap<u32, FrameWindow> = HashMap::new();
     let mut tick: u64 = 0;
     let mut automation = crate::automation::Automation::default();
+    let mut rivals = crate::automation::RivalWatch::default();
     let mut fullscreen = crate::overlay::FullscreenWatch::default();
     let mut power_source = crate::powersource::PowerSourceWatch::default();
     let mut sensor_log = crate::sensorlog::SensorLog::new(&state.data_dir);
@@ -530,6 +531,9 @@ fn run(app: AppHandle, state: Arc<AppState>) {
             use tauri_plugin_notification::NotificationExt;
             let _ = app.notification().builder().title(crate::i18n::tr(title)).body(body).show();
         };
+        if rivals.feed(&procs) {
+            automation.resend_lights(&state);
+        }
         automation.tick(
             &mut notify,
             &state,

@@ -195,6 +195,22 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
     assert_eq!(toasts.len(), 1, "{toasts:?}");
     assert!(toasts[0].contains("97"));
 
+    // A controller other programs can take over is claimed again every few seconds, without
+    // re-sending the colour; when such a program closes, the lighting is sent from scratch.
+    let mut poll = state.bridge.poll().expect("poll");
+    poll.rgb.as_mut().unwrap().kind = "rgb-fusion2".into();
+    let ticks = |auto: &mut Automation, n: u64| -> Vec<String> {
+        let _ = fs::write(&log, "");
+        for _ in 0..n {
+            auto.tick(&mut |_: &str, _: String| {}, &state, Some(&poll), Some(50.0), Some(50.0), None);
+        }
+        std::thread::sleep(Duration::from_millis(80));
+        fs::read_to_string(&log).unwrap_or_default().lines().map(|l| l.to_string()).collect()
+    };
+    assert_eq!(ticks(&mut auto, crate::automation::LIGHT_HOLD_TICKS * 2), ["rgbhold", "rgbhold"]);
+    auto.resend_lights(&state);
+    assert!(ticks(&mut auto, 1).contains(&"rgb 0 200 255 3 0".to_string()));
+
     state.bridge.stop();
     let _ = fs::remove_dir_all(&root);
 }
