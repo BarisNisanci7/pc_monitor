@@ -150,7 +150,7 @@ function Editor({ first, plans, onClose }: { first: QuickProfileId; plans: Power
       <p className="mt-3 text-xs leading-relaxed text-dim">
         {t("Oyun sürerken oyunun kendi fan profili, güç planı ve aydınlatması geçerlidir; oyun bitince seçtiğiniz profil döner.")}
         {dims && " " + t("Monitör parlaklığı oyunda da hemen değişir.")}
-        {hw?.isLaptop && settings.powerSource?.enabled && " " + t("Fiş takılıp çekilince Güç Kaynağı kartındaki güç planı geçer.")}
+        {hw?.isLaptop && settings.powerSource?.enabled && " " + t("Fiş takılıp çekilince Ayarlar > Güç Kaynağı'ndaki güç planı geçer.")}
       </p>
       <div className="mt-4 flex justify-end gap-2">
         <Btn variant="ghost" onClick={onClose}>

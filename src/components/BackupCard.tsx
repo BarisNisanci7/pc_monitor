@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { Archive } from "lucide-react";
 import { api, errText } from "../lib/api";
 import { call, toast } from "../lib/store";
 import { fmtTime } from "../lib/format";
 import type { BackupPreview, BackupSection } from "../lib/types";
-import { Btn, Card, Toggle } from "./ui";
+import { Btn } from "./ui";
+import { Group, Row, SwitchRow } from "./SettingsRows";
 import { t, tb } from "../lib/i18n";
 
 const ALL: BackupSection[] = ["general", "fans", "lights", "keys", "network", "display", "games"];
@@ -73,48 +73,43 @@ export function BackupCard() {
     setUndo(undoing ? null : { path: r.undo, parts: chosen });
   };
 
+  if (file)
+    return (
+      <Group title={t("Ayar yedeği")}>
+        <Row label={t("{time} tarihli yedek (sürüm {version}, {cpu}). Hangileri gelsin?", { time: fmtTime(file.info.createdAt), version: file.info.version, cpu: file.info.cpu })} />
+        {ALL.map((s) => (
+          <SwitchRow key={s} checked={parts.includes(s)} onChange={(v) => setParts(v ? [...parts, s] : parts.filter((p) => p !== s))} {...describe(s, file.info)} />
+        ))}
+        <div className="flex justify-end gap-2 px-4 py-3">
+          <Btn variant="ghost" disabled={busy} onClick={() => setFile(null)}>
+            {t("Vazgeç")}
+          </Btn>
+          <Btn variant="primary" disabled={busy || !parts.length} onClick={() => void restore(file.path, parts, false)}>
+            {t("Geri yükle")}
+          </Btn>
+        </div>
+      </Group>
+    );
+
   return (
-    <Card title={t("Ayar yedeği")} icon={<Archive />} className="col-span-12 lg:col-span-6">
-      {file ? (
-        <>
-          <p className="text-[13px] text-dim">
-            {t("{time} tarihli yedek (sürüm {version}, {cpu}). Hangileri gelsin?", { time: fmtTime(file.info.createdAt), version: file.info.version, cpu: file.info.cpu })}
-          </p>
-          {ALL.map((s) => (
-            <Toggle key={s} checked={parts.includes(s)} onChange={(v) => setParts(v ? [...parts, s] : parts.filter((p) => p !== s))} {...describe(s, file.info)} />
-          ))}
-          <div className="mt-2 flex gap-2">
-            <Btn small variant="primary" disabled={busy || !parts.length} onClick={() => void restore(file.path, parts, false)}>
-              {t("Geri yükle")}
-            </Btn>
-            <Btn small variant="ghost" disabled={busy} onClick={() => setFile(null)}>
-              {t("Vazgeç")}
-            </Btn>
-          </div>
-        </>
-      ) : (
-        <>
-          <p className="text-[13px] leading-relaxed text-dim">
-            {t("Fan eğrileri, aydınlatma, makrolar, ağ kuralları ve diğer ayarlar tek dosyaya kaydedilir. Başka bilgisayara taşımak ya da Windows'u yeniden kurduktan sonra geri yüklemek için kullanın.")}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Btn small onClick={() => void store()}>
-              {t("Yedek al")}
-            </Btn>
-            <Btn small onClick={() => void pick()}>
-              {t("Yedekten geri yükle")}
-            </Btn>
-            {undo && (
-              <Btn small variant="ghost" disabled={busy} title={t("Listeye eklenen oyunlar kalır")} onClick={() => void restore(undo.path, undo.parts, true)}>
-                {t("Geri yüklemeyi geri al")}
-              </Btn>
-            )}
-          </div>
-          <p className="mt-3 text-xs leading-snug text-dim">
-            {t("Dosya şifreli değildir: makro metinlerini ve kural koyduğunuz uygulamaların yollarını da içerir. Windows ile başlatma, yönetici köprüsü ve deneysel fan kontrolü yedekten gelmez.")}
-          </p>
-        </>
+    <Group title={t("Ayar yedeği")} note={t("Dosya şifreli değildir: makro metinlerini ve kural koyduğunuz uygulamaların yollarını da içerir. Windows ile başlatma, yönetici köprüsü ve deneysel fan kontrolü yedekten gelmez.")}>
+      <Row label={t("Ayarları dosyaya kaydet")} hint={t("Fan eğrileri, aydınlatma, makrolar, ağ kuralları ve diğer ayarlar tek dosyada toplanır.")}>
+        <Btn small onClick={() => void store()}>
+          {t("Yedek al")}
+        </Btn>
+      </Row>
+      <Row label={t("Dosyadan geri yükle")} hint={t("Başka bir bilgisayara taşımak ya da Windows'u yeniden kurduktan sonra geri almak için. Hangi ayarların geleceğini siz seçersiniz.")}>
+        <Btn small onClick={() => void pick()}>
+          {t("Yedek seç")}
+        </Btn>
+      </Row>
+      {undo && (
+        <Row label={t("Ayarlar geri yüklendi")} hint={t("Listeye eklenen oyunlar kalır")}>
+          <Btn small disabled={busy} onClick={() => void restore(undo.path, undo.parts, true)}>
+            {t("Geri yüklemeyi geri al")}
+          </Btn>
+        </Row>
       )}
-    </Card>
+    </Group>
   );
 }

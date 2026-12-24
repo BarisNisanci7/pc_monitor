@@ -1,4 +1,5 @@
 import { t } from "../lib/i18n";
+import { useMissedKeys } from "./KeyCapture";
 import { Btn, Input } from "./ui";
 
 /** The combination held down, e.g. "Ctrl+Alt+P"; null while only modifiers are. */
@@ -22,25 +23,36 @@ function comboFromEvent(e: React.KeyboardEvent): string | null {
 
 /** Records a global shortcut; "" = none. */
 export function HotkeyInput({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+  const missed = useMissedKeys();
+  const set = (v: string) => {
+    missed.clear();
+    onChange(v);
+  };
   return (
-    <div className="flex gap-1.5">
-      <Input
-        className="num w-36 text-center"
-        aria-label={label}
-        value={value}
-        readOnly
-        placeholder={t("Tuşa basın…")}
-        onKeyDown={(e) => {
-          // Tab on its own moves on to the next field.
-          if (e.key === "Tab" && !e.ctrlKey && !e.altKey) return;
-          e.preventDefault();
-          const c = comboFromEvent(e);
-          if (c) onChange(c);
-        }}
-      />
-      <Btn disabled={!value} onClick={() => onChange("")}>
-        {t("Kaldır")}
-      </Btn>
+    <div className="flex flex-col items-end gap-1.5">
+      <div className="flex gap-1.5">
+        <Input
+          className="num w-36 text-center"
+          aria-label={label}
+          value={value}
+          readOnly
+          placeholder={t("Tuşa basın…")}
+          onKeyDown={(e) => {
+            missed.press(e);
+            // Tab on its own moves on to the next field.
+            if (e.key === "Tab" && !e.ctrlKey && !e.altKey) return;
+            e.preventDefault();
+            const c = comboFromEvent(e);
+            if (c) set(c);
+          }}
+          onKeyUp={(e) => missed.release(e)}
+          onBlur={missed.leave}
+        />
+        <Btn disabled={!value} onClick={() => set("")}>
+          {t("Kaldır")}
+        </Btn>
+      </div>
+      {missed.message}
     </div>
   );
 }

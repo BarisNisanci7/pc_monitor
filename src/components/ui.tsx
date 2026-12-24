@@ -73,6 +73,22 @@ export function Btn({
   );
 }
 
+export function Switch({ checked, onChange, disabled, className, label }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; className?: string; label?: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={cx("relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200", checked ? "bg-accent" : "bg-line2", !disabled && "cursor-pointer", className)}
+    >
+      <span className={cx("absolute left-0.5 top-0.5 size-4 rounded-full shadow transition-transform duration-200", checked ? "translate-x-4 bg-white" : "bg-dim")} />
+    </button>
+  );
+}
+
 export function Toggle({
   checked,
   onChange,
@@ -88,25 +104,7 @@ export function Toggle({
 }) {
   return (
     <label className={cx("flex items-start gap-3 py-2", disabled ? "opacity-50" : "cursor-pointer")}>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className={cx(
-          "relative mt-px h-5 w-9 shrink-0 rounded-full transition-colors duration-200",
-          checked ? "bg-accent" : "bg-line2",
-          !disabled && "cursor-pointer",
-        )}
-      >
-        <span
-          className={cx(
-            "absolute left-0.5 top-0.5 size-4 rounded-full shadow transition-transform duration-200",
-            checked ? "translate-x-4 bg-white" : "bg-dim",
-          )}
-        />
-      </button>
+      <Switch checked={checked} onChange={onChange} disabled={disabled} className="mt-px" />
       {(label || hint) && (
         <span className="min-w-0">
           {label && <span className="block text-[13px] text-text">{label}</span>}

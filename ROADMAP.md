@@ -11,8 +11,6 @@ Risk sınıfları:
 
 | İş | Kimde |
 |---|---|
-| `git push` (güncelleme kontrolü + Clevo + MSI birleştirmesi) | Barış |
-| v0.1.1 release'ini yayınlamak (`release-notes-0.1.1.md`) | Barış |
 | Dizüstünde fan açılış düzeltmesini denemek (uygulama yeniden başlayınca Maksimum hemen tepki veriyor mu) | Barış |
 
 ## 1. Şu an uygulamada olanlar
@@ -87,7 +85,7 @@ Y6. ~~**Monitör parlaklığı**~~ — yapıldı: Aydınlatma sayfasında monit�
 
 **Bilgi ve hafiflik (öneri: 0.7.0)**
 
-Y7. ~~**Sistem sağlığı kartı ve WHEA uyarısı**~~ — yapıldı: Donanım sayfasında bellek hızı (EXPO / XMP), Resizable BAR, ekran kartı ve SSD'lerin PCIe bağlantısı, Secure Boot, TPM ve son 30 günün donanım hataları; yeni WHEA kaydında bildirim (Ayarlar > Uyarılar'dan kapanır, düzeltilen hatalarda parça başına günde bir). Yalnızca okur, yönetici izni istemez. Sınırları: modülün satıldığı hız parça numarasından çıkarılır (bilinen markalar), ekran kartının PCIe hızı yalnızca NVIDIA'da, boşta düşen bağlantı hızı ancak yük altında görülünce yargılanır.
+Y7. ~~**Sistem sağlığı kartı ve WHEA uyarısı**~~ — yapıldı: Donanım sayfasında bellek hızı (EXPO / XMP), Resizable BAR, ekran kartı ve SSD'lerin PCIe bağlantısı, Secure Boot, TPM ve son 30 günün donanım hataları; yeni WHEA kaydında bildirim (Ayarlar > Bildirimler'den kapanır, düzeltilen hatalarda parça başına günde bir). Yalnızca okur, yönetici izni istemez. Sınırları: modülün satıldığı hız parça numarasından çıkarılır (bilinen markalar), ekran kartının PCIe hızı yalnızca NVIDIA'da, boşta düşen bağlantı hızı ancak yük altında görülünce yargılanır.
 
 Y8. ~~**Tepsideyken arayüzü kapatma**~~ — yapıldı: pencere kapatılınca önce gizlenir, 10 saniye sonra gerçekten kapanır ve WebView2 süreçleri biter; simgeye tıklayınca aynı yer ve boyutta yeniden açılır (~0,4 saniye). Windows ile tepside başlarken pencere hiç oluşturulmaz. Ölçüm (geliştirme derlemesi, sensör yardımcısı hariç): tepside 210 MB yerine 35–40 MB. Oyun içi gösterge de gizlendikten bir dakika sonra kapanır. Sürüm denetimi arka uçta (`update.rs`), "sonra hatırlat" ve indirme durumu da orada tutulur; indirme sürerken pencere kapatılmaz.
 
@@ -117,22 +115,24 @@ Y8. ~~**Tepsideyken arayüzü kapatma**~~ — yapıldı: pencere kapatılınca �
 14c. ~~İnternete ilk kez çıkan uygulama bildirimi~~ — yapıldı: 3 gün öğrenir, sonra bildirir (Ağ sayfası).
 14d. ~~Geçmişte maç içi FPS~~ — yapıldı: menü ve yükleme ekranları ekran kartı yükünden ayırt edilir, ortalama FPS ve %1 low hesabına girmez.
 14e. ~~Çakışan program uyarısı~~ — yapıldı: GCC, iCUE, Armoury Crate gibi programlar aynı ışık ya da fanları yönetebiliyorsa üstte uyarı çıkar.
-14f. ~~Ayar yedeği~~ — yapıldı: tüm ayarlar tek dosyaya; bölüm bölüm geri yükleme (Ayarlar > Ayar yedeği).
-14g. ~~Uygulama içinden güncelleme~~ — yapıldı: indir, SHA-256 ile doğrula, kur, yeniden aç. 0.4.0 ve sonrasından çalışır; ilk gerçek denemesi 0.4.0'dan sonraki yayında.
+14f. ~~Ayar yedeği~~ — yapıldı: tüm ayarlar tek dosyaya; bölüm bölüm geri yükleme (Ayarlar > Yedek ve Hakkında).
+14g. ~~Uygulama içinden güncelleme~~ — yapıldı: indir, SHA-256 ile doğrula, kur, yeniden aç. 0.4.0 ve sonrasından çalışır; 0.4.0'dan 0.5.0'a gerçek güncellemede denendi.
 
 ### Sağlamlık ve yayın (sıradaki, Aşama C'den önce)
 S1. ~~Geçici ağ kuralları ve ayar yedeği~~ — yapıldı: köprü çökse de internet kesme kalkar; bozuk ayar dosyası yedekten geri gelir ve üstte uyarı çıkar.
-S2. ~~Hata kaydı~~ — yapıldı: arka plan, arayüz ve çökme hataları günlük dosyada (14 gün), Ayarlar > Hakkında'dan açılır; arayüz çökerse hata ekranı.
+S2. ~~Hata kaydı~~ — yapıldı: arka plan, arayüz ve çökme hataları günlük dosyada (14 gün), Ayarlar > Yedek ve Hakkında'dan açılır; arayüz çökerse hata ekranı.
 S3. Gerçek kullanım testleri (henüz denenmedi):
     - Ağ kuralları kurulu uygulamada uçtan uca (kes, geri aç, yükleme sınırı) ve "yalnızca oyun oynarken" seçeneği.
     - Oyun sunucusunun adresi ve pingi, çevrimiçi bir oyunla.
-    - Windows tuşu kilidi, tuş atama ve makrolar, gerçek klavyeyle.
+    - Windows tuşu kilidi ve tuş atama, gerçek klavyeyle. Makro masaüstünde denendi, çalışıyor.
+    - Makro ve tuş atama oyunun içinde: tuşlar tarama kodu olmadan gönderiliyor, bazı oyunlar bunu görmeyebilir.
     - Oyunda bildirim susturma; oyun başına fan / RGB; nefes efekti; ışık zamanlaması.
-S4. README'yi güncelleme: Ağ sayfası, makrolar, disk sağlığı, pil, güç kaynağı otomasyonu, İngilizce arayüz.
+S4. ~~README güncellemesi~~ — yapıldı.
 S5. ~~Lisans~~ — yapıldı: GPL-3.0 (`LICENSE`), Birkan'ın onayıyla. Kullanılan paketlerin lisansları `THIRD-PARTY-NOTICES.txt` içinde, paketler değişince `pnpm bridge` ve `pnpm notices` ile yenilenir.
-S6. 0.2.0 sürümü: numara, sürüm notları, GitHub release (eski sürümlere güncelleme bildirimi ancak o zaman gider).
-S7. ~~GitHub Actions~~ — yazıldı (`.github/workflows/ci.yml`): her push ve PR'da köprü ve arayüz derlemesi, tip denetimi, Rust testleri. İlk çalışması push'la görülecek.
-S8. Kurulum penceresindeki uyarıların İngilizcesi. Kod imzalama sertifikası ücretli, acil değil.
+S6. ~~Sürüm yayınlama~~ — yapıldı: son yayın 0.5.0 (24 Aralık 2026).
+S7. ~~GitHub Actions~~ — yazıldı (`.github/workflows/ci.yml`): her push ve PR'da köprü ve arayüz derlemesi, tip denetimi, Rust testleri. Çalışıyor.
+S8. Kod imzalama sertifikası: ücretli, acil değil. (Kurulum penceresi zaten İngilizce.)
+S9. ~~Ayarlar sayfasının düzeni~~ — yapıldı: solda bölümler (Genel, Bildirimler, Soğutma Koruması, Kısayollar, Makrolar ve Tuşlar, dizüstünde Güç Kaynağı, Yedek ve Hakkında), sağda aynı hizada tek sütun. Otomatik oyun modu yalnızca Oyunlar sayfasında. Kısayol kutuları, basılan tuşlar başka bir programa aitse bunu söyler; makroda Ekle'ye basılmamış metin kaydedilince kaybolmaz.
 
 ### Aşama C — orta risk, gerçek cihazda test şart
 15. Pil şarj limiti (Uniwill / Clevo EC).
