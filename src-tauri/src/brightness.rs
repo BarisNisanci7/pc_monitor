@@ -179,7 +179,7 @@ pub fn key_of(device_path: &str) -> Option<String> {
 pub fn tell_apart(names: &mut [String]) {
     let all = names.to_vec();
     for (n, name) in names.iter_mut().enumerate() {
-        if all.iter().filter(|x| **x == all[n]).count() > 1 {
+        if !name.is_empty() && all.iter().filter(|x| **x == all[n]).count() > 1 {
             *name = format!("{name} ({})", all[..=n].iter().filter(|x| **x == all[n]).count());
         }
     }
@@ -419,6 +419,10 @@ mod tests {
         let mut names = ["LG", "Dell", "LG", "LG"].map(String::from);
         tell_apart(&mut names);
         assert_eq!(names, ["LG (1)", "Dell", "LG (2)", "LG (3)"]);
+        // Without a name there is nothing to number.
+        let mut names = [String::new(), String::new()];
+        tell_apart(&mut names);
+        assert_eq!(names, ["", ""]);
     }
 
     fn screens(l: &[(&str, &str, u8)]) -> Vec<Screen> {

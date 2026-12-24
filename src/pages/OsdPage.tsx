@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, LayoutGrid, ListChecks, MonitorPlay, Palette } from "lucide-react";
 import { patchSettingsLocal, useHardware, useLatest, useSettings, useTelemetry } from "../lib/store";
+import { monitorName } from "../lib/format";
 import type { OverlayConfig, OverlayItem, OverlayItemId, OverlayPosition } from "../lib/types";
 import { Badge, Btn, Card, Empty, Field, Input, Notice, PageHeader, Segmented, Select, Toggle, cx } from "../components/ui";
 import { HotkeyInput } from "../components/HotkeyInput";
@@ -213,7 +214,7 @@ export default function OsdPage() {
                 onChange={(v) => set({ monitor: Number(v) })}
                 disabled={monitors.length < 2}
                 className="max-w-56"
-                options={monitors.length ? monitors.map((m, i) => ({ value: String(i), label: `${i + 1}: ${m.name} ${m.width}×${m.height} @${m.refreshHz}Hz${m.primary ? t(" (birincil)") : ""}` })) : [{ value: "0", label: t("Birincil monitör") }]}
+                options={monitors.length ? monitors.map((m, i) => ({ value: String(i), label: `${monitorName(m, i)}${m.primary ? t(" (birincil)") : ""}` })) : [{ value: "0", label: t("Birincil monitör") }]}
               />
             </Field>
           </Card>

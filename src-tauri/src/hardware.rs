@@ -1,11 +1,11 @@
 //! Hardware auto-discovery: CPU topology (CCD / P-E cores), GPUs, RAM, monitors, disks.
 //! Everything here degrades gracefully: a failed probe yields an empty/neutral value.
 
-use crate::util::{fmt_mask, from_wide};
+use crate::util::fmt_mask;
 use serde::Serialize;
 use std::ptr::null_mut;
 use windows_sys::Win32::Graphics::Gdi::{
-    EnumDisplayDevicesW, EnumDisplaySettingsW, DEVMODEW, DISPLAY_DEVICEW, ENUM_CURRENT_SETTINGS,
+    EnumDisplaySettingsW, DEVMODEW, ENUM_CURRENT_SETTINGS,
 };
 use windows_sys::Win32::System::SystemInformation::{
     GetLogicalProcessorInformationEx, RelationAll, SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX,
@@ -55,6 +55,7 @@ pub struct GpuInfo {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct MonitorInfo {
+    /// Empty when the monitor does not say.
     pub name: String,
     pub width: u32,
     pub height: u32,
@@ -362,43 +363,23 @@ pub fn detect_gpus() -> Vec<GpuInfo> {
     out
 }
 
+/// In the order that the overlay counts them: its setting is a place in this list.
 pub fn detect_monitors() -> Vec<MonitorInfo> {
     let mut out = Vec::new();
-    unsafe {
-        let mut i = 0u32;
-        loop {
-            let mut dd: DISPLAY_DEVICEW = std::mem::zeroed();
-            dd.cb = std::mem::size_of::<DISPLAY_DEVICEW>() as u32;
-            if EnumDisplayDevicesW(std::ptr::null(), i, &mut dd, 0) == 0 {
-                break;
-            }
-            i += 1;
-            // DISPLAY_DEVICE_ATTACHED_TO_DESKTOP
-            if dd.StateFlags & 0x1 == 0 {
-                continue;
-            }
-            let mut dm: DEVMODEW = std::mem::zeroed();
-            dm.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
-            if EnumDisplaySettingsW(dd.DeviceName.as_ptr(), ENUM_CURRENT_SETTINGS, &mut dm) == 0 {
-                continue;
-            }
-            let mut mon: DISPLAY_DEVICEW = std::mem::zeroed();
-            mon.cb = std::mem::size_of::<DISPLAY_DEVICEW>() as u32;
-            let name = if EnumDisplayDevicesW(dd.DeviceName.as_ptr(), 0, &mut mon, 0) != 0 {
-                from_wide(&mon.DeviceString)
-            } else {
-                from_wide(&dd.DeviceName)
-            };
-            out.push(MonitorInfo {
-                name,
-                width: dm.dmPelsWidth,
-                height: dm.dmPelsHeight,
-                refresh_hz: dm.dmDisplayFrequency,
-                refresh_rates: refresh_rates(&dd.DeviceName, &dm),
-                // DISPLAY_DEVICE_PRIMARY_DEVICE
-                primary: dd.StateFlags & 0x4 != 0,
-            });
+    for s in crate::ddc::screens() {
+        let mut dm: DEVMODEW = unsafe { std::mem::zeroed() };
+        dm.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+        if unsafe { EnumDisplaySettingsW(s.device.as_ptr(), ENUM_CURRENT_SETTINGS, &mut dm) } == 0 {
+            continue;
         }
+        out.push(MonitorInfo {
+            name: s.name,
+            width: dm.dmPelsWidth,
+            height: dm.dmPelsHeight,
+            refresh_hz: dm.dmDisplayFrequency,
+            refresh_rates: refresh_rates(&s.device, &dm),
+            primary: s.primary,
+        });
     }
     out
 }

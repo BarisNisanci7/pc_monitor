@@ -76,11 +76,7 @@ fn open() -> Vec<Monitor> {
     let names = friendly_names();
     let mut out: Vec<Monitor> = Vec::new();
     for screen in desktop_monitors() {
-        let mut info: MONITORINFOEXW = unsafe { std::mem::zeroed() };
-        info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
-        if unsafe { GetMonitorInfoW(screen, &mut info as *mut MONITORINFOEXW as *mut _) } == 0 {
-            continue;
-        }
+        let Some(info) = info(screen) else { continue };
         // Mirrored monitors share one screen; both lists then have them in the same order.
         let mut devices = attached(&info.szDevice).into_iter();
         for handle in physical(screen) {
@@ -123,6 +119,48 @@ fn physical(screen: HMONITOR) -> Vec<HANDLE> {
         }
         list.iter().map(|m| m.hPhysicalMonitor).collect()
     }
+}
+
+/// One screen of the desktop.
+pub struct Screen {
+    /// `\\.\DISPLAY1`, for the display settings functions.
+    pub device: [u16; 32],
+    /// Empty when the monitor does not say.
+    pub name: String,
+    pub primary: bool,
+}
+
+/// The screens in the order that the overlay counts them.
+pub fn screens() -> Vec<Screen> {
+    let names = friendly_names();
+    let mut out: Vec<Screen> = desktop_monitors()
+        .into_iter()
+        .filter_map(info)
+        .map(|i| Screen {
+            device: i.szDevice,
+            name: screen_name(&attached(&i.szDevice), &names),
+            // MONITORINFOF_PRIMARY
+            primary: i.monitorInfo.dwFlags & 1 != 0,
+        })
+        .collect();
+    let mut names: Vec<String> = out.iter().map(|s| s.name.clone()).collect();
+    tell_apart(&mut names);
+    for (s, name) in out.iter_mut().zip(names) {
+        s.name = name;
+    }
+    out
+}
+
+/// Mirrored monitors share a screen, which then has the names of all of them.
+fn screen_name(paths: &[String], names: &HashMap<String, String>) -> String {
+    let known: Vec<&str> = paths.iter().filter_map(|p| names.get(&p.to_lowercase())).map(String::as_str).filter(|n| !n.is_empty()).collect();
+    known.join(" + ")
+}
+
+fn info(screen: HMONITOR) -> Option<MONITORINFOEXW> {
+    let mut info: MONITORINFOEXW = unsafe { std::mem::zeroed() };
+    info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+    (unsafe { GetMonitorInfoW(screen, &mut info as *mut MONITORINFOEXW as *mut _) } != 0).then_some(info)
 }
 
 /// Device paths of the monitors that show this screen.
@@ -173,6 +211,18 @@ fn friendly_names() -> HashMap<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_screen_goes_by_the_names_of_its_monitors() {
+        let names = HashMap::from([("a#1".to_string(), "LG ULTRAGEAR".to_string()), ("b#2".into(), "TV".into()), ("c#3".into(), String::new())]);
+        let of = |paths: &[&str]| screen_name(&paths.iter().map(|p| p.to_string()).collect::<Vec<_>>(), &names);
+        assert_eq!(of(&["A#1"]), "LG ULTRAGEAR");
+        // Mirrored on two monitors.
+        assert_eq!(of(&["A#1", "B#2"]), "LG ULTRAGEAR + TV");
+        // Laptop panels often have no name; the window then counts them.
+        assert_eq!(of(&["C#3"]), "");
+        assert_eq!(of(&["unknown"]), "");
+    }
 
     /// Gives the real monitors the value they already have, so nothing changes to the eye:
     /// cargo test ddc:: -- --ignored --nocapture

@@ -1,6 +1,6 @@
 import { Cpu, HardDrive, Info, Monitor, PackageCheck, Snowflake } from "lucide-react";
 import { useHardware } from "../lib/store";
-import { fmtMb, osText } from "../lib/format";
+import { fmtMb, monitorName, osText } from "../lib/format";
 import { Bar } from "../components/charts";
 import { BatteryCard, BatteryIcon, useBatteries } from "../components/BatteryCard";
 import { CoolingCard, useCooling } from "../components/CoolingCard";
@@ -174,7 +174,7 @@ function Display({ hw }: { hw: HardwareProfile }) {
             key={i}
             label={
               <span className="flex items-center gap-2">
-                <span className="font-medium">{m.name || t("Ekran {n}", { n: i + 1 })}</span>
+                <span className="font-medium">{monitorName(m, i)}</span>
                 {m.primary && <Badge tone="accent">{t("Birincil")}</Badge>}
               </span>
             }

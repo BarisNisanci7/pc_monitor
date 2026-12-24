@@ -1019,3 +1019,15 @@ fn an_unreadable_processor_temperature_is_not_zero() {
     bridge::drop_unread(&mut s);
     assert_eq!(s.map(|s| s.value), [None, Some(41.5), Some(0.0), Some(0.0)]);
 }
+
+/// The overlay is put on the nth monitor Windows counts, so the list to choose from has to
+/// be in that order; and every monitor in it goes by its own name.
+#[test]
+fn monitors_are_listed_as_the_overlay_counts_them() {
+    let list = hardware::detect_monitors();
+    println!("{:?}", list.iter().map(|m| &m.name).collect::<Vec<_>>());
+    assert_eq!(list.iter().map(|m| m.primary).collect::<Vec<_>>(), crate::ddc::screens().iter().map(|s| s.primary).collect::<Vec<_>>());
+    assert_eq!(list.iter().map(|m| m.name.clone()).collect::<Vec<_>>(), crate::ddc::screens().iter().map(|s| s.name.clone()).collect::<Vec<_>>());
+    assert!(list.iter().all(|m| !m.name.contains("Generic") && m.width > 0));
+    assert!(!real_pc() || list.iter().filter(|m| m.primary).count() == 1);
+}
