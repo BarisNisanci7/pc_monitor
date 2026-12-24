@@ -395,6 +395,12 @@ fn watch_conflicts(app: &AppHandle, state: &AppState, procs: &[ProcSnap], poll: 
     }
 }
 
+/// CPU load is measured between two readings; one taken right after the other always says 100%.
+fn start_measuring(sys: &mut System) {
+    sys.refresh_cpu_all();
+    std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
+}
+
 fn run(app: AppHandle, state: Arc<AppState>) {
     let mut sys = System::new();
     let mut gpu = GpuReader::new(&state.hardware.gpus);
@@ -413,7 +419,7 @@ fn run(app: AppHandle, state: Arc<AppState>) {
     let mut sensor_log_failed = false;
     let mut sessions = crate::sessions::Tracker::new(&state.data_dir, now_ms());
     let mut bridge_failure: Option<String> = None;
-    sys.refresh_cpu_all();
+    start_measuring(&mut sys);
 
     loop {
         let started = Instant::now();
@@ -729,6 +735,25 @@ fn run(app: AppHandle, state: Arc<AppState>) {
         if elapsed < Duration::from_millis(1000) {
             std::thread::sleep(Duration::from_millis(1000) - elapsed);
         }
+    }
+}
+
+#[cfg(test)]
+mod cpu_tests {
+    use super::*;
+
+    /// It used to be 100% whatever the computer was doing: a spike at the start of every graph.
+    #[test]
+    fn the_first_cpu_reading_is_a_real_one() {
+        let first = || {
+            let mut sys = System::new();
+            start_measuring(&mut sys);
+            sys.refresh_cpu_all();
+            sys.global_cpu_usage()
+        };
+        // Three tries: the computer may really be busy for a moment.
+        let seen: Vec<f32> = (0..3).map(|_| first()).collect();
+        assert!(seen.iter().any(|u| *u < 99.0), "always full: {seen:?}");
     }
 }
 

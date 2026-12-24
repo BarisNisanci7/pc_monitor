@@ -149,6 +149,7 @@ const en: Record<string, string> = {
   "Oyun profili — {name}": "Game profile — {name}",
   "Bu ayarlar yalnızca bu oyun çalışırken (oyun modu oturumu sürerken) geçerlidir; oyun kapanınca her zamanki fan profili ve aydınlatma geri gelir. Fan ve aydınlatma için sensör köprüsü gerekir.": "These settings apply only while this game is running (during its game-mode session); when the game closes, your usual fan profile and lighting return. Fan and lighting control require the sensor bridge.",
   "Fan profili": "Fan profile",
+  "Otomatik oyun modu kapalı; oyun profilleri şu an uygulanmıyor. Oyunlar sayfasındaki Oyun modu bölümünden açabilirsin.": "Automatic Game Mode is off, so game profiles are not applied right now. You can turn it on in the Game Mode section of the Games page.",
   "“Genel oyun profili”, Sensörler sayfasındaki oyun sırası fan profilini kullanır.": "“General game profile” uses the in-game fan profile from the Sensors page.",
   "Genel oyun profili": "General game profile",
   "Renk": "Color",

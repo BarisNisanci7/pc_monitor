@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { Archive, Bell, Command, Keyboard, PlugZap, Settings as SettingsIcon, ShieldAlert } from "lucide-react";
 import { t, tb } from "../lib/i18n";
 import { api } from "../lib/api";
 import { call, checkForUpdate, useHardware, useSettings, useUpdate } from "../lib/store";
-import { Btn, Empty, PageHeader, cx } from "../components/ui";
+import { Btn, Empty, PageHeader } from "../components/ui";
+import { Sections, useSection } from "../components/Sections";
+import type { Section } from "../components/Sections";
 import { Group, NumberRow, Row, SwitchRow } from "../components/SettingsRows";
 import { PowerSourceCard } from "../components/PowerSourceCard";
 import { CoolingGuardCard } from "../components/CoolingGuardCard";
@@ -15,7 +16,7 @@ import { BackupCard } from "../components/BackupCard";
 
 type SectionId = "general" | "alerts" | "guard" | "shortcuts" | "keys" | "power" | "backup";
 
-const SECTIONS: { id: SectionId; label: string; icon: ReactNode; body: () => ReactNode }[] = [
+const SECTIONS: Section<SectionId>[] = [
   { id: "general", label: t("Genel"), icon: <SettingsIcon />, body: () => <General /> },
   { id: "alerts", label: t("Bildirimler"), icon: <Bell />, body: () => <Alerts /> },
   { id: "guard", label: t("Soğutma Koruması"), icon: <ShieldAlert />, body: () => <CoolingGuardCard /> },
@@ -25,21 +26,10 @@ const SECTIONS: { id: SectionId; label: string; icon: ReactNode; body: () => Rea
   { id: "backup", label: t("Yedek ve Hakkında"), icon: <Archive />, body: () => <BackupAndAbout /> },
 ];
 
-const SECTION_KEY = "pcm.settingsSection";
-
-function loadSection(): SectionId {
-  try {
-    const s = localStorage.getItem(SECTION_KEY);
-    return SECTIONS.find((x) => x.id === s)?.id ?? "general";
-  } catch {
-    return "general";
-  }
-}
-
 export default function SettingsPage() {
   const [settings] = useSettings();
   const hw = useHardware();
-  const [chosen, setChosen] = useState(loadSection);
+  const [chosen, choose] = useSection<SectionId>("pcm.settingsSection", "general");
 
   if (!settings)
     return (
@@ -51,49 +41,11 @@ export default function SettingsPage() {
 
   // The power source only matters on a laptop.
   const sections = SECTIONS.filter((s) => s.id !== "power" || hw?.isLaptop);
-  const section = sections.find((s) => s.id === chosen) ?? sections[0];
-  const choose = (id: SectionId) => {
-    setChosen(id);
-    try {
-      localStorage.setItem(SECTION_KEY, id);
-    } catch {
-      /* ignore */
-    }
-  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader title={t("Ayarlar")} sub={t("Değişiklikler anında kaydedilir")} />
-      <div className="flex min-h-0 flex-1 gap-7">
-        <nav aria-label={t("Ayarlar")} className="flex w-48 shrink-0 flex-col gap-0.5 overflow-auto">
-          {sections.map((s) => {
-            const active = s === section;
-            return (
-              <button
-                key={s.id}
-                type="button"
-                aria-current={active ? "true" : undefined}
-                onClick={() => choose(s.id)}
-                className={cx(
-                  "flex min-h-9 shrink-0 cursor-pointer items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-[13px] leading-tight transition-colors duration-150 [&>svg]:size-4 [&>svg]:shrink-0",
-                  active ? "bg-panel2 font-semibold text-text [&>svg]:text-accent" : "text-dim hover:bg-panel2/60 hover:text-text",
-                )}
-              >
-                {s.icon}
-                {s.label}
-              </button>
-            );
-          })}
-        </nav>
-        {/* A new section starts at its top. */}
-        <div key={section.id} className="min-w-0 flex-1 overflow-auto pr-2">
-          <div className="flex max-w-3xl flex-col gap-6 pb-2">
-            {/* The list on the left already shows which section this is. */}
-            <h2 className="sr-only">{section.label}</h2>
-            {section.body()}
-          </div>
-        </div>
-      </div>
+      <Sections label={t("Ayarlar")} sections={sections} chosen={chosen} onChoose={choose} />
     </div>
   );
 }

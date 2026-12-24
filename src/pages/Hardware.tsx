@@ -85,10 +85,10 @@ export default function Hardware() {
           {cpu.groups.length ? (
             cpu.groups.map((g) => (
               <div key={g.id} className="flex flex-wrap items-center gap-4">
-                <div className="w-44 shrink-0">
+                <div className="w-72 shrink-0">
                   <div className="flex items-center gap-2 text-[13px]">
                     <Badge tone={g.kind === "vcache" || g.kind === "performance" ? "accent" : g.kind === "all" ? "dim" : "blue"}>{GROUP[g.kind] ?? g.kind}</Badge>
-                    <span className="truncate">{tb(g.label)}</span>
+                    <span>{tb(g.label)}</span>
                   </div>
                   <div className="num mt-0.5 text-[11px] text-faint">
                     {g.mask} · {t("{count} mantıksal", { count: maskCount(g.mask) })}{g.l3Kb ? ` · L3 ${(g.l3Kb / 1024).toFixed(0)} MB` : ""}

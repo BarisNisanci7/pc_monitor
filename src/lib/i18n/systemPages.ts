@@ -21,7 +21,6 @@ const en: Record<string, string> = {
   "{version} sürümü var.": "Version {version} is available.",
   "Denetlenemedi: {error}": "Couldn't check: {error}",
   "Atlamayı geri al": "Undo skip",
-  "Otomatik oyun modu": "Automatic game mode",
   "Oyun kapanınca özet göster": "Show a summary when a game closes",
   "Süre, FPS ve en yüksek sıcaklıklar bildirim olarak gelir. Kapalıyken de Oyun Geçmişi sayfasına kaydedilir.": "Play time, FPS and peak temperatures arrive as a notification. Sessions are saved to the Play History page either way.",
   "Soğutma zayıflayınca bildir": "Notify when cooling gets weaker",

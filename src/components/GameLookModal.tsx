@@ -4,7 +4,7 @@ import { useSettings } from "../lib/store";
 import { FAN_PRESETS } from "../lib/format";
 import type { Game, GameLook, RgbConfig } from "../lib/types";
 import { LightPicker } from "./LightPicker";
-import { Btn, Field, Modal, Select } from "./ui";
+import { Btn, Field, Modal, Notice, Select } from "./ui";
 
 /** A game's own fan preset and lighting, used while that game's session runs. */
 export function GameLookModal({ game, onClose }: { game: Game; onClose: () => void }) {
@@ -28,6 +28,11 @@ export function GameLookModal({ game, onClose }: { game: Game; onClose: () => vo
       <p className="mb-3 text-xs leading-relaxed text-dim">
         {t("Bu ayarlar yalnızca bu oyun çalışırken (oyun modu oturumu sürerken) geçerlidir; oyun kapanınca her zamanki fan profili ve aydınlatma geri gelir. Fan ve aydınlatma için sensör köprüsü gerekir.")}
       </p>
+      {settings && !settings.autoOptimize && (
+        <div className="mb-3">
+          <Notice>{t("Otomatik oyun modu kapalı; oyun profilleri şu an uygulanmıyor. Oyunlar sayfasındaki Oyun modu bölümünden açabilirsin.")}</Notice>
+        </div>
+      )}
       <Field label={t("Fan profili")} hint={t("“Genel oyun profili”, Sensörler sayfasındaki oyun sırası fan profilini kullanır.")}>
         <Select
           value={fan}
