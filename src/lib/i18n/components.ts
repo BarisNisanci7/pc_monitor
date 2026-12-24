@@ -362,6 +362,17 @@ const en: Record<string, string> = {
   "Windows eski BIOS kipinde kurulmuş; Secure Boot yalnızca UEFI kipinde çalışır.": "Windows is installed in the old BIOS mode; Secure Boot works only in UEFI mode.",
   "Eski sürüm": "Old version",
   "Bulunamadı": "Not found",
+
+  // BridgeStatus.tsx
+  "Sensör köprüsü": "Sensor bridge",
+  "Sensör köprüsünü başlat": "Start sensor bridge",
+  "Başlat": "Start",
+  "Başlatılıyor…": "Starting…",
+  "Kısıtlı": "Limited",
+  "Başlatırken Windows onay ister.": "Windows asks for permission when it starts.",
+  "Sensörler & Fanlar sayfasını aç": "Open Sensors & Fans",
+  "Yönetici olarak çalışmıyor; fan kontrolü, FPS ve uygulama trafiği olmayabilir.": "Not running as administrator; fan control, FPS and per-app traffic may be missing.",
+  "Sıcaklık, fan ve FPS için gerekir": "Needed for temperature, fans and FPS",
 };
 
 export default en;

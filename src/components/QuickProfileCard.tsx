@@ -3,8 +3,8 @@ import { SlidersHorizontal, Wind, Zap } from "lucide-react";
 import { api } from "../lib/api";
 import { FAN_PRESETS, fanPresetLabel } from "../lib/format";
 import { t } from "../lib/i18n";
-import { call, useHardware, usePoll, useSettings } from "../lib/store";
-import type { BridgeState, PowerPlan, QuickProfile, QuickProfileId, QuickProfileView } from "../lib/types";
+import { call, useBridge, useHardware, usePoll, useSettings } from "../lib/store";
+import type { PowerPlan, QuickProfile, QuickProfileId, QuickProfileView } from "../lib/types";
 import { BrightnessSlider, useBrightness } from "./BrightnessCard";
 import { LIGHT_MODES, LightPicker } from "./LightPicker";
 import { useTurbo } from "./TurboBanner";
@@ -23,7 +23,7 @@ export function QuickProfileCard({ className }: { className?: string }) {
   const [settings] = useSettings();
   const view = usePoll<QuickProfileView>(() => api.getQuickProfile(), 2000);
   const plans = usePoll<PowerPlan[]>(() => api.listPowerPlans(), null);
-  const bridge = usePoll<BridgeState>(() => api.bridgeStatus(), 5000);
+  const bridge = useBridge();
   const turbo = useTurbo();
   const monitors = useBrightness(false);
   const [editing, setEditing] = useState(false);
@@ -43,7 +43,7 @@ export function QuickProfileCard({ className }: { className?: string }) {
     monitors.screens.some((s) => s.key in p.brightness) &&
       t("Parlaklık: {value}", { value: [...new Set(monitors.screens.filter((s) => s.key in p.brightness).map((s) => t("%{n}", { n: p.brightness[s.key] })))].join(" / ") }),
   ].filter(Boolean);
-  const idle = p && bridge.data && bridge.data.status !== "running" && (p.fanPreset !== "none" || p.rgb);
+  const idle = p && bridge && bridge.status !== "running" && (p.fanPreset !== "none" || p.rgb);
 
   return (
     <Card className={className} bodyClass="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">

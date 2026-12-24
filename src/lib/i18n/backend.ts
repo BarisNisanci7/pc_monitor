@@ -44,10 +44,10 @@ const en: Record<string, string> = {
 
   // ---------- bridge.rs / lib.rs: sensor bridge status ----------
   "Yönetici izni (UAC) reddedildi": "Administrator permission (UAC) was denied",
-  "Yardımcı süreç başlatılamadı: {error}": "Couldn't start the helper process: {error}",
-  "PcmBridge.exe bulunamadı (pnpm bridge ile derleyin)": "PcmBridge.exe not found (build it with pnpm bridge)",
+  "Sensör köprüsü başlatılamadı: {error}": "Couldn't start the sensor bridge: {error}",
+  "Sensör köprüsü bulunamadı (PcmBridge.exe). Uygulamayı yeniden kurun.": "The sensor bridge is missing (PcmBridge.exe). Install the app again.",
   "İptal edildi": "Cancelled",
-  "Yardımcı süreç bağlanmadı (zaman aşımı)": "The helper process didn't connect (timed out)",
+  "Sensör köprüsü yanıt vermedi (zaman aşımı)": "The sensor bridge didn't respond (timed out)",
   "Sensör köprüsü çalışmıyor": "The sensor bridge is not running",
   "Sensör köprüsü bağlantısı koptu: {error}": "Sensor bridge connection lost: {error}",
   "Bilinmeyen hata": "Unknown error",

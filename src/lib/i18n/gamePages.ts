@@ -232,7 +232,7 @@ const en: Record<string, string> = {
   "Test {time}": "Test {time}",
   "{n} sn benchmark başlat": "Start {n} s benchmark",
   "{a} / {b} sn": "{a} / {b} s",
-  "FPS ve kare süreleri için gelişmiş sensör köprüsü (ETW) çalışıyor olmalıdır; aksi halde yalnızca kullanım/sıcaklık/güç kaydedilir. İki sonucu seçerek profilleri karşılaştırın.": "The advanced sensor bridge (ETW) must be running for FPS and frame times; otherwise only usage, temperature and power are recorded. Select two results to compare profiles.",
+  "FPS ve kare süreleri için sensör köprüsünün yönetici olarak çalışması gerekir; yoksa yalnızca kullanım, sıcaklık ve güç kaydedilir. Karşılaştırmak için iki sonuç seçin.": "FPS and frame times need the sensor bridge running as administrator; otherwise only usage, temperature and power are recorded. Pick two results to compare them.",
   "Sonuçlar ({n})": "Results ({n})",
   "Seçimi temizle": "Clear selection",
   "%1 {v}": "1% {v}",
@@ -302,7 +302,7 @@ const en: Record<string, string> = {
   "özel (exclusive) tam ekran": "exclusive fullscreen",
   "modunda görünmez. FPS, %1 low ve kare süresi için": "mode. FPS, 1% low and frame time need the",
   "yönetici olarak çalışan sensör köprüsü": "sensor bridge running as administrator",
-  "gerekir (Sensörler & Fanlar → Gelişmiş sensörleri başlat).": "(Sensors & Fans → Start advanced sensors).",
+  "gerekir.": "to show up.",
   "Bu kayıt eski sürümden: menüler ve yükleme ekranları da FPS'e dahil.": "Recorded by an earlier version: menus and loading screens are part of the FPS.",
   "Menü ve yükleme ekranlarında geçen {time} FPS'e katılmadı.": "{time} of menus and loading screens were left out of the FPS.",
 };

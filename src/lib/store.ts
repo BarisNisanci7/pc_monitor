@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, errText, events } from "./api";
 import { t } from "./i18n";
-import type { HardwareProfile, Settings, TelemetrySample, UpdateState } from "./types";
+import type { BridgeSummary, HardwareProfile, Settings, TelemetrySample, UpdateState } from "./types";
 
 function createStore<T>(initial: T) {
   let value = initial;
@@ -223,6 +223,35 @@ export function useEvent<T>(subscribe: (cb: (v: T) => void) => Promise<() => voi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 }
+
+// ---------- sensor bridge ----------
+
+const bridgeStore = createStore<BridgeSummary | null>(null);
+let bridgeUsers = 0;
+let bridgeTimer: ReturnType<typeof setInterval> | undefined;
+
+const readBridge = () =>
+  api
+    .bridgeSummary()
+    .then((b) => bridgeStore.set(b))
+    .catch(() => {});
+
+/** Whether the sensor bridge runs; asked once for all the places that show it. */
+export function useBridge(): BridgeSummary | null {
+  useEffect(() => {
+    if (bridgeUsers++ === 0) {
+      void readBridge();
+      bridgeTimer = setInterval(readBridge, 2000);
+    }
+    return () => {
+      if (--bridgeUsers === 0) clearInterval(bridgeTimer);
+    };
+  }, []);
+  return useStore(bridgeStore);
+}
+
+export const startBridge = () => void call(api.bridgeStart(settingsStore.get()?.bridgeElevated ?? true)).then(readBridge);
+export const stopBridge = () => void call(api.bridgeStop()).then(readBridge);
 
 // ---------- update check ----------
 

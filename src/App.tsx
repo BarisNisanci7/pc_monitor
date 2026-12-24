@@ -7,6 +7,7 @@ import type { Lang } from "./lib/i18n";
 import { fmt, tempColor } from "./lib/format";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { BridgeRow } from "./components/BridgeStatus";
 import { BrightnessTrouble } from "./components/BrightnessCard";
 import { GuardBanner } from "./components/GuardBanner";
 import { TurboBanner } from "./components/TurboBanner";
@@ -74,7 +75,7 @@ function StatusRow({ label, usage, temp }: { label: string; usage: number | null
   );
 }
 
-function SidebarStatus() {
+function SidebarStatus({ onBridge }: { onBridge: () => void }) {
   const s = useLatest();
   return (
     <div className="m-3 flex flex-col gap-3 rounded-xl border border-line bg-bg/50 p-3">
@@ -87,6 +88,7 @@ function SidebarStatus() {
           {s.fps && <span className="num ml-auto shrink-0">{s.fps.fps.toFixed(0)} FPS</span>}
         </div>
       )}
+      <BridgeRow onOpen={onBridge} />
     </div>
   );
 }
@@ -154,7 +156,7 @@ function MainApp() {
         </div>
         <nav className="min-h-0 flex-1 overflow-auto px-3 pb-2">
           {groups.map((g) => (
-            <div key={g} className="mb-3">
+            <div key={g} className="mb-3 last:mb-0">
               <div className="px-3 pb-1.5 pt-2 text-[11px] font-semibold uppercase tracking-wider text-faint">{g}</div>
               <div className="flex flex-col gap-0.5">
                 {NAV.filter((n) => n.group === g).map((n) => {
@@ -180,7 +182,7 @@ function MainApp() {
             </div>
           ))}
         </nav>
-        <SidebarStatus />
+        <SidebarStatus onBridge={() => go("sensors")} />
       </aside>
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <GuardBanner />

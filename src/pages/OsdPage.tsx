@@ -248,7 +248,7 @@ export default function OsdPage() {
           </Card>
 
           <Notice tone="accent">
-            {t("Gösterge, oyunun üzerine çizilen şeffaf bir penceredir; oyuna kod enjekte etmez, bu yüzden anti-cheat ile sorun çıkarmaz.")} <b>{t("Çerçevesiz / pencereli tam ekran")}</b> {t("modundaki oyunların üzerinde görünür;")} <b>{t("özel (exclusive) tam ekran")}</b> {t("modunda görünmez. FPS, %1 low ve kare süresi için")} <b>{t("yönetici olarak çalışan sensör köprüsü")}</b> {t("gerekir (Sensörler & Fanlar → Gelişmiş sensörleri başlat).")}
+            {t("Gösterge, oyunun üzerine çizilen şeffaf bir penceredir; oyuna kod enjekte etmez, bu yüzden anti-cheat ile sorun çıkarmaz.")} <b>{t("Çerçevesiz / pencereli tam ekran")}</b> {t("modundaki oyunların üzerinde görünür;")} <b>{t("özel (exclusive) tam ekran")}</b> {t("modunda görünmez. FPS, %1 low ve kare süresi için")} <b>{t("yönetici olarak çalışan sensör köprüsü")}</b> {t("gerekir.")}
           </Notice>
         </div>
       </div>

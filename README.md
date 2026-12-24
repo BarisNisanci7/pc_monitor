@@ -93,7 +93,7 @@ The installer is not code-signed, so SmartScreen may warn: **More info → Run a
 
 ## Administrator features
 
-Clicking **Start advanced sensors** elevates the helper process through UAC. Only then do you get:
+Clicking **Start** next to **Sensor bridge**, at the bottom left of every page, starts the helper process with administrator rights (Windows asks for permission). Only then do you get:
 
 - FPS / 1% low (ETW: DXGI and D3D9 present events),
 - motherboard fan control and CPU core temperatures (needs the PawnIO driver),

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Activity, Cpu, Fan, Gamepad2, ListTree, MemoryStick, MonitorCog, Zap } from "lucide-react";
-import { useHardware, useSettings, useTelemetry } from "../lib/store";
+import { useBridge, useHardware, useSettings, useTelemetry } from "../lib/store";
 import { fanPresetLabel, fmt, fmtMb, pct, tail, tempColor } from "../lib/format";
 import { Bar, CoreGrid, Legend, LineChart, RingGauge, Sparkline } from "../components/charts";
 import { Badge, Card, Empty, PageHeader, Stat } from "../components/ui";
@@ -67,6 +67,7 @@ export default function Dashboard() {
   const samples = useTelemetry();
   const hw = useHardware();
   const [settings] = useSettings();
+  const bridge = useBridge();
   const s = samples.length ? samples[samples.length - 1] : null;
   const win = tail(samples, 90);
   const short = tail(samples, 40);
@@ -177,7 +178,7 @@ export default function Dashboard() {
               <Stat label={t("Kare süresi")} value={fmt(s?.fps?.frametimeMs, 1)} unit="ms" />
             </div>
           </div>
-          {!s?.fps && <div className="text-xs leading-snug text-faint">{t("FPS ölçümü için Sensörler & Fanlar sayfasından gelişmiş sensörleri başlatın.")}</div>}
+          {bridge && !(bridge.status === "running" && bridge.elevated) && <div className="text-xs leading-snug text-faint">{t("FPS ölçümü için sensör köprüsünün yönetici olarak çalışması gerekir.")}</div>}
         </Card>
 
         <Card title={t("Çekirdek yükleri")} icon={<Cpu />} className="col-span-12 xl:col-span-7" bodyClass="flex h-48 flex-col p-4">
@@ -193,7 +194,7 @@ export default function Dashboard() {
         >
           {hasGpuFan && <FanRow name="GPU fan" rpm={gpu?.fanRpm} percent={gpu?.fanPct} />}
           {s?.fans.map((f) => <FanRow key={f.id} name={f.name} rpm={f.rpm} percent={f.percent} />)}
-          {!s?.fans.length && !hasGpuFan && <Empty>{t("Fan verisi yok — gelişmiş sensörleri başlatmanız gerekebilir.")}</Empty>}
+          {!s?.fans.length && !hasGpuFan && <Empty>{bridge?.status === "running" ? t("Fan verisi yok") : t("Fan verisi için sensör köprüsü gerekir.")}</Empty>}
         </Card>
 
         <NetworkCard className="col-span-12" />

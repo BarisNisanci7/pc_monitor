@@ -42,8 +42,7 @@ const en: Record<string, string> = {
   "oyunda": "in game",
   "Bağlantı, uygulama başına trafik ve ağ kuralları": "Connection, per-app traffic and network rules",
   "Uygulamalar": "Apps",
-  "Uygulama başına trafik, sensör köprüsü yönetici olarak çalışırken görünür. Köprüyü başlatın; Windows UAC onayı sorulur.":
-    "Per-app traffic shows while the sensor bridge runs as administrator. Start the bridge; Windows will ask for UAC approval.",
+  "Uygulama başına trafik için sensör köprüsünün yönetici olarak çalışması gerekir.": "Per-app traffic needs the sensor bridge running as administrator.",
   "Ağ izleme başlatılamadı.": "Network monitoring could not start.",
   "Eşleşen uygulama yok": "No matching app",
   "Henüz ağ trafiği görülmedi…": "No network traffic seen yet…",

@@ -989,3 +989,33 @@ fn editing_the_active_profile_acts_at_once() {
     assert!(change("silent", profile("turbo", "none")).is_err() && change("turbo", Profile::default()).is_err());
     assert_eq!(st.settings.lock().unwrap().quick_profiles.silent, profile("silent", "none"));
 }
+
+#[test]
+fn bridge_summary_says_why_it_is_not_working() {
+    let b = bridge::Bridge::new();
+    let s = b.summary();
+    assert_eq!((s.status.as_str(), s.elevated, s.message), ("stopped", false, None));
+    assert!(b.start(None, true, false).is_err());
+    let s = b.summary();
+    assert_eq!(s.status, "missing");
+    assert!(s.message.unwrap().contains("PcmBridge.exe"));
+}
+
+/// Asked every two seconds by every page, so it must not carry the sensors along.
+#[test]
+fn bridge_summary_stays_small() {
+    let json = serde_json::to_value(bridge::Bridge::new().summary()).unwrap();
+    let mut keys: Vec<_> = json.as_object().unwrap().keys().cloned().collect();
+    keys.sort();
+    assert_eq!(keys, ["elevated", "message", "status"]);
+}
+
+/// Without administrator rights the processor's temperature reads 0. Taken as real it would
+/// be shown as 0 degrees and hold a fan curve at its lowest speed.
+#[test]
+fn an_unreadable_processor_temperature_is_not_zero() {
+    let read = |hw: &str, kind: &str, value: f32| bridge::Sensor { hardware_type: hw.into(), kind: kind.into(), value: Some(value), ..Default::default() };
+    let mut s = [read("Cpu", "Temperature", 0.0), read("Cpu", "Temperature", 41.5), read("Cpu", "Load", 0.0), read("SuperIO", "Fan", 0.0)];
+    bridge::drop_unread(&mut s);
+    assert_eq!(s.map(|s| s.value), [None, Some(41.5), Some(0.0), Some(0.0)]);
+}

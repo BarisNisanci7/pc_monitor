@@ -108,12 +108,12 @@ function General() {
         </Row>
       </Group>
 
-      <Group title={t("Sensör Köprüsü")}>
+      <Group title={t("Sensör köprüsü")}>
         <SwitchRow
           checked={settings.startBridgeOnLaunch}
           onChange={(v) => update({ startBridgeOnLaunch: v })}
-          label={t("Uygulama açılışında köprüyü başlat")}
-          hint={t("Gelişmiş sensörler, fan kontrolü ve FPS ölçümü açılışta hazır olur.")}
+          label={t("Uygulama açılınca sensör köprüsünü başlat")}
+          hint={t("İşlemci sıcaklığı, fan kontrolü ve FPS ölçümü açılışta hazır olur.")}
         />
         <SwitchRow
           checked={settings.bridgeElevated}

@@ -198,6 +198,14 @@ export interface FanTestView {
   ended: { id: string; outcome: FanOutcome } | null;
 }
 
+/** What every page shows of the bridge. */
+export interface BridgeSummary {
+  status: BridgeStatus;
+  elevated: boolean;
+  /** Why it is not working. */
+  message: string | null;
+}
+
 export interface BridgeState {
   status: BridgeStatus;
   elevated: boolean;

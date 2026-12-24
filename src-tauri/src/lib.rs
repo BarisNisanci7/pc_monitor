@@ -391,7 +391,18 @@ fn bridge_status(state: S) -> bridge::BridgeState {
     let mut s = state.bridge.state();
     if s.status == "stopped" && state.bridge_exe.is_none() {
         s.status = "missing".into();
-        s.message = Some("PcmBridge.exe bulunamadı (pnpm bridge ile derleyin)".into());
+        s.message = Some(bridge::MISSING.into());
+    }
+    s
+}
+
+/// The same without the sensors, for what every page shows.
+#[tauri::command]
+fn bridge_summary(state: S) -> bridge::BridgeSummary {
+    let mut s = state.bridge.summary();
+    if s.status == "stopped" && state.bridge_exe.is_none() {
+        s.status = "missing".into();
+        s.message = Some(bridge::MISSING.into());
     }
     s
 }
@@ -1534,6 +1545,7 @@ pub fn run() {
             open_battery_report,
             open_telemetry_window,
             bridge_status,
+            bridge_summary,
             bridge_start,
             bridge_stop,
             set_fan_preset,

@@ -222,6 +222,19 @@ pub struct BridgeState {
     pub fan_limit: Option<f32>,
 }
 
+/// What every page shows of the bridge; the sensors stay behind.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct BridgeSummary {
+    pub status: String,
+    pub elevated: bool,
+    /// Why it is not working.
+    pub message: Option<String>,
+}
+
+/// The helper is part of the installation, so installing again brings it back.
+pub const MISSING: &str = "Sensör köprüsü bulunamadı (PcmBridge.exe). Uygulamayı yeniden kurun.";
+
 /// One Precision Boost limit from the AMD SMU PM table: configured limit and live value.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -359,6 +372,13 @@ struct Inner {
     fan_names: std::collections::HashMap<String, String>,
 }
 
+/// A processor temperature of 0 means that the driver could not read it.
+pub(crate) fn drop_unread(sensors: &mut [Sensor]) {
+    for s in sensors.iter_mut().filter(|s| s.hardware_type == "Cpu" && s.kind == "Temperature" && s.value.is_some_and(|v| v <= 0.0)) {
+        s.value = None;
+    }
+}
+
 fn mark_modes(controls: &mut [FanControl], on_curve: &[String]) {
     for c in controls.iter_mut().filter(|c| on_curve.contains(&c.id)) {
         c.mode = "curve".into();
@@ -415,7 +435,7 @@ fn launch_elevated(exe: &PathBuf, args: &str) -> Result<(), String> {
             return Err(if err.raw_os_error() == Some(1223) {
                 "Yönetici izni (UAC) reddedildi".into()
             } else {
-                format!("Yardımcı süreç başlatılamadı: {err}")
+                format!("Sensör köprüsü başlatılamadı: {err}")
             });
         }
     }
@@ -453,6 +473,11 @@ impl Bridge {
         (g.status == "error").then(|| g.message.clone().unwrap_or_else(|| "?".into()))
     }
 
+    pub fn summary(&self) -> BridgeSummary {
+        let g = self.inner.lock().unwrap();
+        BridgeSummary { status: g.status.clone(), elevated: g.elevated, message: g.message.clone() }
+    }
+
     pub fn state(&self) -> BridgeState {
         let g = self.inner.lock().unwrap();
         BridgeState {
@@ -480,7 +505,7 @@ impl Bridge {
             }
             let Some(_) = exe.as_ref().filter(|p| p.is_file()) else {
                 g.status = "missing".into();
-                g.message = Some("PcmBridge.exe bulunamadı (pnpm bridge ile derleyin)".into());
+                g.message = Some(MISSING.into());
                 return Err(g.message.clone().unwrap());
             };
             g.status = "starting".into();
@@ -538,7 +563,7 @@ impl Bridge {
                     .args(args.split(' '))
                     .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
                     .spawn()
-                    .map_err(|e| format!("Yardımcı süreç başlatılamadı: {e}"))?,
+                    .map_err(|e| format!("Sensör köprüsü başlatılamadı: {e}"))?,
             );
         }
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -564,7 +589,7 @@ impl Bridge {
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     if Instant::now() > deadline {
-                        return Err("Yardımcı süreç bağlanmadı (zaman aşımı)".into());
+                        return Err("Sensör köprüsü yanıt vermedi (zaman aşımı)".into());
                     }
                     std::thread::sleep(Duration::from_millis(100));
                 }
@@ -647,6 +672,7 @@ impl Bridge {
         let line = Self::roundtrip(&mut g, "poll").ok()?;
         match serde_json::from_str::<Poll>(&line) {
             Ok(mut p) => {
+                drop_unread(&mut p.sensors);
                 // In the same step, so that the window never sees a reading without the marks.
                 mark_modes(&mut p.controls, &g.on_curve);
                 for c in p.controls.iter_mut() {

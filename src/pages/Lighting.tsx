@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Keyboard, Lightbulb, Play, Plus, Trash2 } from "lucide-react";
+import { Keyboard, Lightbulb, Plus, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { call, patchSettingsLocal, useLatest, usePoll, useSettings } from "../lib/store";
 import { DEFAULT_TEMP_STOPS, LIGHT_SPEED_MAX, LIGHT_SPEED_NORMAL, TEMP_STOPS_MAX, TEMP_STOPS_MIN, hasLightSpeed, tempStopsError } from "../lib/types";
 import type { BridgeState, RgbConfig, RgbMode, TempStop } from "../lib/types";
 import { Badge, Btn, Card, Empty, Input, Notice, PageHeader, Segmented, cx } from "../components/ui";
 import { LightScheduleCard } from "../components/LightScheduleCard";
+import { NeedsBridge } from "../components/BridgeStatus";
 import { BrightnessCard } from "../components/BrightnessCard";
 import { ColorModeCard } from "../components/ColorModeCard";
 import { t, tb } from "../lib/i18n";
@@ -283,11 +284,6 @@ export default function Lighting() {
         right={
           <>
             {supported && <Badge tone="ok">{board ? rgb?.product || boardName : rgb?.kind ?? "RGB"}</Badge>}
-            {!running && (
-              <Btn variant="primary" disabled={bridge?.status === "starting"} onClick={() => void call(api.bridgeStart(settings?.bridgeElevated ?? true)).then(refresh)}>
-                <Play /> {bridge?.status === "starting" ? t("Başlatılıyor…") : t("Sensör köprüsünü başlat")}
-              </Btn>
-            )}
           </>
         }
       />
@@ -295,16 +291,13 @@ export default function Lighting() {
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto pr-1 [&>*]:shrink-0">
         {!running ? (
           <Card>
-            <Empty>
-              {t("Aydınlatma yardımcı köprü üzerinden kontrol edilir. Köprüyü (yönetici olarak) başlatın; Windows UAC onayı sorulur.")}
-              {bridge?.message ? <div className="mt-2 text-hot">{tb(bridge.message)}</div> : null}
-            </Empty>
+            <NeedsBridge>{t("Işıkları değiştirmek için sensör köprüsü gerekir.")}</NeedsBridge>
           </Card>
         ) : !supported ? (
           <Card>
             <Empty>
               {t("Desteklenen bir aydınlatma aygıtı algılanmadı. Şimdilik Gigabyte / AORUS anakartların RGB Fusion 2 denetleyicisi, MSI anakartların Mystic Light denetleyicisi, Uniwill / Tongfang kasalı dizüstülerin tek bölgeli RGB klavyeleri ve Clevo kasalı dizüstülerin bölgeli RGB klavyeleri destekleniyor.")}
-              {!bridge?.elevated ? <div className="mt-2 text-warn">{t("Köprü yönetici olarak çalışmıyor; EC'ye erişim için yönetici izni gerekir.")}</div> : null}
+              {!bridge?.elevated ? <div className="mt-2 text-warn">{t("Sensör köprüsü yönetici olarak çalışmıyor; EC'ye erişim için yönetici izni gerekir.")}</div> : null}
             </Empty>
           </Card>
         ) : (
@@ -432,7 +425,7 @@ export default function Lighting() {
                 <Btn variant="primary" disabled={busy || stopsInvalid} onClick={() => void apply(cfg, true)}>
                   {t("Uygula")}
                 </Btn>
-                <span className="text-xs text-faint">{t("Ayar kaydedilir ve köprü her bağlandığında yeniden uygulanır.")}</span>
+                <span className="text-xs text-faint">{t("Ayar kaydedilir ve sensör köprüsü her başladığında yeniden uygulanır.")}</span>
               </div>
             </Card>
 

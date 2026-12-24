@@ -67,6 +67,7 @@ export const api = {
 
   // sensor bridge + fans
   bridgeStatus: () => invoke<T.BridgeState>("bridge_status"),
+  bridgeSummary: () => invoke<T.BridgeSummary>("bridge_summary"),
   bridgeStart: (elevated: boolean) => invoke<void>("bridge_start", { elevated }),
   bridgeStop: () => invoke<void>("bridge_stop"),
   fanSet: (controlId: string, percent: number) => invoke<void>("fan_set", { controlId, percent }),

@@ -205,7 +205,7 @@ export default function Benchmark() {
               </div>
             )}
             <div className="text-[11px] leading-snug text-faint">
-              {t("FPS ve kare süreleri için gelişmiş sensör köprüsü (ETW) çalışıyor olmalıdır; aksi halde yalnızca kullanım/sıcaklık/güç kaydedilir. İki sonucu seçerek profilleri karşılaştırın.")}
+              {t("FPS ve kare süreleri için sensör köprüsünün yönetici olarak çalışması gerekir; yoksa yalnızca kullanım, sıcaklık ve güç kaydedilir. Karşılaştırmak için iki sonuç seçin.")}
             </div>
           </Card>
 

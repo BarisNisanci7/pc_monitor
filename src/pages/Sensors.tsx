@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, Fan, Gauge, Play, Plus, ShieldAlert, SlidersHorizontal, Square, Thermometer, Trash2 } from "lucide-react";
+import { ChevronDown, Fan, Gauge, Plus, ShieldAlert, SlidersHorizontal, Square, Thermometer, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
-import { call, patchSettingsLocal, reloadSettings, useLatest, usePoll, useSettings } from "../lib/store";
+import { call, patchSettingsLocal, reloadSettings, stopBridge, useBridge, useLatest, usePoll, useSettings } from "../lib/store";
 import { FAN_PRESETS, fmt, sensorDigits, sensorUnit, tempColor } from "../lib/format";
 import { HOTTEST } from "../lib/types";
 import type { BridgeState, BridgeStatus, CpuLimits, FanControl, FanCurve, FanInfo, FanMode, FanPreset, FanTestView, LimitPair, LimitReason, Sensor } from "../lib/types";
 import { CurveEditor } from "../components/charts";
 import { FanTools, hasMessage } from "../components/FanTools";
+import { StartBridge } from "../components/BridgeStatus";
 import { NightFanLimit } from "../components/NightFanLimit";
 import { Badge, Btn, Card, Empty, Input, Notice, PageHeader, Segmented, Select, Toggle, cx } from "../components/ui";
 import { locale, t, tb } from "../lib/i18n";
@@ -14,9 +15,9 @@ import { locale, t, tb } from "../lib/i18n";
 const STATUS: Record<BridgeStatus, { label: string; tone: "ok" | "warn" | "hot" | "dim" }> = {
   running: { label: t("Çalışıyor"), tone: "ok" },
   starting: { label: t("Başlatılıyor"), tone: "warn" },
-  stopped: { label: t("Durduruldu"), tone: "dim" },
+  stopped: { label: t("Kapalı"), tone: "dim" },
   error: { label: t("Hata"), tone: "hot" },
-  missing: { label: t("Köprü bulunamadı"), tone: "hot" },
+  missing: { label: t("Bulunamadı"), tone: "hot" },
 };
 
 const DEFAULT_POINTS: [number, number][] = [
@@ -404,6 +405,9 @@ export default function Sensors() {
   const [q, setQ] = useState("");
 
   const status: BridgeStatus = bridge?.status ?? "stopped";
+  // Started or stopped, here or in the corner: show it without waiting for the next reading.
+  const known = useBridge()?.status;
+  useEffect(() => void refresh(), [known, refresh]);
   const sensors = bridge?.sensors ?? [];
   const controls = bridge?.controls ?? [];
   const tempSensors = useMemo(() => sensors.filter((s) => s.kind === "Temperature"), [sensors]);
@@ -441,20 +445,18 @@ export default function Sensors() {
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         title={t("Sensörler & Fanlar")}
-        sub={t("LibreHardwareMonitor köprüsü: anakart/CPU sensörleri, fan kontrolü ve FPS ölçümü")}
+        sub={t("Anakart ve işlemci sensörleri, fan kontrolü, FPS ölçümü")}
         right={
           <>
             <Badge tone={STATUS[status]?.tone ?? "dim"}>{STATUS[status]?.label ?? status}</Badge>
             {bridge?.status === "running" && <Badge tone={bridge.elevated ? "ok" : "warn"}>{bridge.elevated ? t("Yönetici") : t("Kısıtlı")}</Badge>}
             {bridge?.fpsAvailable && <Badge tone="accent">FPS</Badge>}
             {status === "running" || status === "starting" ? (
-              <Btn variant="danger" onClick={() => void call(api.bridgeStop()).then(refresh)}>
+              <Btn variant="danger" onClick={stopBridge}>
                 <Square /> {t("Durdur")}
               </Btn>
             ) : (
-              <Btn variant="primary" onClick={() => void call(api.bridgeStart(settings?.bridgeElevated ?? true)).then(refresh)}>
-                <Play /> {t("Gelişmiş sensörleri başlat")}
-              </Btn>
+              <StartBridge />
             )}
           </>
         }
@@ -477,7 +479,7 @@ export default function Sensors() {
         {status !== "running" && (
           <Card bodyClass="flex flex-wrap items-center gap-4">
             <div className="min-w-64 flex-1 text-[13px] leading-relaxed text-dim">
-              {t("Çekirdek sıcaklıkları, CPU güç tüketimi, anakart fanları ve FPS sayacı için yardımcı köprü işlemi gerekir. Donanım portlarına erişim yönetici yetkisi ister; başlatırken Windows UAC onayı sorulur. Köprü olmadan uygulama temel telemetriyle çalışmaya devam eder.")}
+              {t("İşlemci sıcaklığı ve gücü, anakart fanları ve FPS için sensör köprüsü gerekir. Donanıma yönetici izniyle eriştiği için başlatırken Windows onay ister. Köprü kapalıyken de uygulama kullanım, bellek ve ekran kartı bilgilerini gösterir.")}
             </div>
             <div className="w-72">
               <Toggle
@@ -539,10 +541,10 @@ export default function Sensors() {
             <Notice tone="warn">
               {t("Profilin uygulanabilmesi için kontrol edilebilir fan gerekli; şu an hiç fan kontrolü yok. Seçiminiz kaydedilir ve fanlar göründüğünde uygulanır.")}{" "}
               {status !== "running"
-                ? t("Önce gelişmiş sensör köprüsünü (yönetici olarak) başlatın.")
+                ? t("Önce sensör köprüsünü yönetici olarak başlatın.")
                 : bridge?.ecBackend
                   ? bridge.ecEnabled
-                    ? t("EC fan kontrolü açık ama fanlar listelenmedi; yukarıdaki köprü mesajına bakın.")
+                    ? t("EC fan kontrolü açık ama fanlar listelenmedi; yukarıdaki sensör köprüsü mesajına bakın.")
                     : t("Bu dizüstünde fanlar EC üzerinden yönetiliyor: yukarıdaki deneysel \"EC fan kontrolünü etkinleştir\" seçeneğini açın.")
                   : t("Masaüstü anakartlarda SuperIO desteği ve PawnIO sürücüsü gerekir; dizüstülerde Uniwill/Tongfang ve Clevo kasaları desteklenir (Clevo için üreticinin Control Center sürücüsü kurulu olmalı).")}
             </Notice>
@@ -596,7 +598,7 @@ export default function Sensors() {
               </div>
             ))
           ) : (
-            <Empty>{sensors.length ? t("Filtreyle eşleşen sensör yok") : t("Sensör verisi yok — köprü çalışmıyor.")}</Empty>
+            <Empty>{sensors.length ? t("Filtreyle eşleşen sensör yok") : status === "running" ? t("Henüz sensör verisi yok.") : t("Sensör köprüsü kapalı, bu yüzden sensör verisi yok.")}</Empty>
           )}
         </Card>
       </div>

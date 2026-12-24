@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, Ban, Gamepad2, Gauge, Play, Search, Sparkles, Trash2, Wifi } from "lucide-react";
+import { ArrowLeftRight, Ban, Gamepad2, Gauge, Search, Sparkles, Trash2, Wifi } from "lucide-react";
 import { api } from "../lib/api";
 import { call, usePoll, useSettings } from "../lib/store";
 import { DASH, fmtTime } from "../lib/format";
 import { t, tb } from "../lib/i18n";
-import type { BridgeState, NetApp, NetConn, NetRule, NetSnapshot, NetView, NewAppsView, WifiInfo } from "../lib/types";
+import type { NetApp, NetConn, NetRule, NetSnapshot, NetView, NewAppsView, WifiInfo } from "../lib/types";
+import { NeedsBridge } from "../components/BridgeStatus";
 import { NetworkCard, fmtRate } from "../components/NetworkCard";
 import { Badge, Btn, Card, Empty, Field, Input, Modal, Notice, PageHeader, Stat, Toggle, cx } from "../components/ui";
 
@@ -354,7 +355,6 @@ function ConnectionsCard({ apps }: { apps: NetApp[] }) {
 
 export default function Network() {
   const [settings] = useSettings();
-  const { data: bridge, refresh } = usePoll<BridgeState>(() => api.bridgeStatus(), 3000);
   const snap = usePoll<NetSnapshot>(() => api.getNetwork(), 2000);
   const view = usePoll<NetView>(() => api.getNetApps(), 1000);
   const [query, setQuery] = useState("");
@@ -396,7 +396,6 @@ export default function Network() {
   const q = query.trim().toLowerCase();
   const apps = ordered.filter((a) => !q || a.name.toLowerCase().includes(q) || (a.remote ?? "").includes(q) || (a.remoteHost ?? "").toLowerCase().includes(q));
   const shown = showAll ? apps : apps.slice(0, FIRST_APPS);
-  const running = bridge?.status === "running";
   const status = view.data?.rules;
   const wifi = snap.data?.wifi;
 
@@ -405,13 +404,6 @@ export default function Network() {
       <PageHeader
         title={t("Ağ")}
         sub={t("Bağlantı, uygulama başına trafik ve ağ kuralları")}
-        right={
-          !running && (
-            <Btn variant="primary" disabled={bridge?.status === "starting"} onClick={() => void call(api.bridgeStart(settings?.bridgeElevated ?? true)).then(refresh)}>
-              <Play /> {bridge?.status === "starting" ? t("Başlatılıyor…") : t("Sensör köprüsünü başlat")}
-            </Btn>
-          )
-        }
       />
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto pr-1 [&>*]:shrink-0">
         <Card
@@ -426,7 +418,7 @@ export default function Network() {
           }
         >
           {!view.data?.running ? (
-            <Empty>{t("Uygulama başına trafik, sensör köprüsü yönetici olarak çalışırken görünür. Köprüyü başlatın; Windows UAC onayı sorulur.")}</Empty>
+            <NeedsBridge>{t("Uygulama başına trafik için sensör köprüsünün yönetici olarak çalışması gerekir.")}</NeedsBridge>
           ) : !view.data.available ? (
             <Empty>{view.data.error ? tb(view.data.error) : t("Ağ izleme başlatılamadı.")}</Empty>
           ) : !apps.length ? (
