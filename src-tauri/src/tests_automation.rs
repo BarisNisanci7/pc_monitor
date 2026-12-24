@@ -197,6 +197,21 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
     std::thread::sleep(Duration::from_millis(400));
     assert!(step(50.0, 50.0, false).is_empty(), "breathing must stop");
 
+    // Settings that come from a file (restored backup) reach the lights too, from any mode.
+    let rgb = |mode: &str| RgbConfig { mode: mode.into(), r: 0, g: 200, b: 255, brightness: 3, temp_stops: Some(vec![stop(40.0, 0, 255, 0), stop(80.0, 255, 0, 0)]) };
+    for (from, to) in [("rainbow", "temperature"), ("rainbow", "breathing"), ("temperature", "rainbow"), ("breathing", "temperature"), ("rainbow", "static"), ("off", "temperature")] {
+        state.settings.lock().unwrap().rgb = Some(rgb(from));
+        step(50.0, 50.0, false);
+        step(50.0, 50.0, false);
+        state.settings.lock().unwrap().rgb = Some(rgb(to));
+        let mut sent = step(50.0, 50.0, false);
+        std::thread::sleep(Duration::from_millis(300));
+        sent.extend(step(50.0, 50.0, false));
+        assert!(!sent.is_empty(), "{from} -> {to} sent nothing");
+    }
+    state.settings.lock().unwrap().rgb = Some(rgb("static"));
+    step(50.0, 50.0, false);
+
     // Alert: five consecutive hot ticks, then quiet during the cooldown.
     for _ in 0..8 {
         step(97.0, 50.0, false);
