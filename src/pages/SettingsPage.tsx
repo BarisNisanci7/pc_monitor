@@ -3,6 +3,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { Archive, Bell, Command, Keyboard, PlugZap, Settings as SettingsIcon, ShieldAlert } from "lucide-react";
 import { t, tb } from "../lib/i18n";
 import { api } from "../lib/api";
+import { osText } from "../lib/format";
 import { call, checkForUpdate, useHardware, useSettings, useUpdate } from "../lib/store";
 import { Btn, Empty, PageHeader } from "../components/ui";
 import { Sections, useSection } from "../components/Sections";
@@ -195,7 +196,7 @@ function BackupAndAbout() {
               {t("Oyun optimizasyonu, mod profil yönetimi ve canlı telemetri.")}
               {hw && (
                 <span className="num block">
-                  {hw.hostname}, {hw.osName} {hw.osVersion}
+                  {hw.hostname}, {osText(hw.osName, hw.osVersion)}
                 </span>
               )}
             </>

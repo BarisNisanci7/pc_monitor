@@ -6,7 +6,8 @@ import { DASH, fmt } from "../lib/format";
 import { t } from "../lib/i18n";
 import type { BatteryInfo, BatteryState } from "../lib/types";
 import { Bar } from "./charts";
-import { Badge, Btn, Card, Stat } from "./ui";
+import { Group, InfoRow } from "./SettingsRows";
+import { Badge, Btn, Stat } from "./ui";
 
 const POLL_MS = 3000;
 
@@ -39,16 +40,8 @@ function fmtMinutes(m: number | null): string {
   return h ? t("{h} sa {m} dk", { h, m: m % 60 }) : t("{m} dk", { m });
 }
 
-function Row({ k, v }: { k: string; v: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-line/60 py-2 text-[13px] last:border-0">
-      <span className="shrink-0 text-dim">{k}</span>
-      <span className="num selectable min-w-0 truncate text-right">{v || DASH}</span>
-    </div>
-  );
-}
-
-function BatteryIcon({ b }: { b: BatteryInfo }) {
+/** Shows how full the battery is. */
+export function BatteryIcon({ b }: { b: BatteryInfo }) {
   if (b.state === "charging") return <BatteryCharging />;
   const c = b.chargePct ?? 100;
   return c >= 80 ? <BatteryFull /> : c >= 30 ? <BatteryMedium /> : <BatteryLow />;
@@ -60,18 +53,21 @@ function One({ b, title, report }: { b: BatteryInfo; title: string; report: Reac
   const timeLabel = b.state === "charging" ? t("Dolmasına") : t("Bitmesine");
   const label = [b.manufacturer, b.name].filter((s) => s && !/^(oem|standard)$/i.test(s)).join(" ");
   return (
-    <Card
+    <Group
       title={title}
-      icon={<BatteryIcon b={b} />}
-      className="col-span-12"
       right={
-        <>
+        <div className="flex items-center gap-2">
           <Badge tone={st.tone}>{st.label}</Badge>
           {report}
-        </>
+        </div>
+      }
+      note={
+        b.fullMwh != null &&
+        b.fullMwh === b.designMwh &&
+        t("Pil, tam şarj kapasitesini tasarım kapasitesiyle aynı bildiriyor. Bazı dizüstüler bu değeri güncellemez; gerçek yıpranma burada görünmeyebilir.")
       }
     >
-      <div className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-4 px-4 py-4 xl:grid-cols-4">
         <div className="min-w-0">
           <Stat label={t("Şarj")} value={fmt(b.chargePct, 0)} unit="%" color={chargeColor(b.chargePct)} big />
           <Bar value={b.chargePct} color={chargeColor(b.chargePct)} className="mt-2" />
@@ -88,31 +84,19 @@ function One({ b, title, report }: { b: BatteryInfo; title: string; report: Reac
         />
         <Stat label={timeLabel} value={b.state === "charging" || b.state === "discharging" ? fmtMinutes(b.minutesLeft) : DASH} big />
       </div>
-      <div className="mt-4 grid grid-cols-1 gap-x-6 md:grid-cols-2">
-        <div>
-          <Row k={t("Tasarım kapasitesi")} v={wh(b.designMwh)} />
-          <Row k={t("Tam şarj kapasitesi")} v={wh(b.fullMwh)} />
-          <Row k={t("Kalan enerji")} v={wh(b.remainingMwh)} />
-        </div>
-        <div>
-          <Row k={t("Döngü sayısı")} v={b.cycleCount == null ? t("Bildirilmiyor") : String(b.cycleCount)} />
-          <Row k={t("Voltaj")} v={b.voltageMv == null ? DASH : (b.voltageMv / 1000).toFixed(2) + " V"} />
-          <Row k={t("Kimya / Model")} v={[b.chemistry, label].filter(Boolean).join(" · ")} />
-        </div>
-      </div>
-      {b.fullMwh != null && b.fullMwh === b.designMwh && (
-        <p className="mt-3 text-xs leading-relaxed text-faint">
-          {t("Pil, tam şarj kapasitesini tasarım kapasitesiyle aynı bildiriyor. Bazı dizüstüler bu değeri güncellemez; gerçek yıpranma burada görünmeyebilir.")}
-        </p>
-      )}
-    </Card>
+      <InfoRow label={t("Tasarım kapasitesi")}>{wh(b.designMwh)}</InfoRow>
+      <InfoRow label={t("Tam şarj kapasitesi")}>{wh(b.fullMwh)}</InfoRow>
+      <InfoRow label={t("Kalan enerji")}>{wh(b.remainingMwh)}</InfoRow>
+      <InfoRow label={t("Döngü sayısı")}>{b.cycleCount == null ? t("Bildirilmiyor") : String(b.cycleCount)}</InfoRow>
+      <InfoRow label={t("Voltaj")}>{b.voltageMv == null ? DASH : (b.voltageMv / 1000).toFixed(2) + " V"}</InfoRow>
+      <InfoRow label={t("Kimya / Model")}>{[b.chemistry, label].filter(Boolean).join(" · ")}</InfoRow>
+    </Group>
   );
 }
 
-/** Live battery card(s) for laptops; renders nothing when the system has no battery. */
-export function BatteryCard() {
+/** Batteries, live; empty on a computer without one. */
+export function useBatteries(): BatteryInfo[] {
   const [batteries, setBatteries] = useState<BatteryInfo[]>([]);
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -128,6 +112,12 @@ export function BatteryCard() {
       clearInterval(t);
     };
   }, []);
+
+  return batteries;
+}
+
+export function BatteryCard({ batteries }: { batteries: BatteryInfo[] }) {
+  const [busy, setBusy] = useState(false);
 
   const openReport = async () => {
     setBusy(true);

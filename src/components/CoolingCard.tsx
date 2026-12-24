@@ -1,10 +1,10 @@
-import { Snowflake } from "lucide-react";
 import { api } from "../lib/api";
 import { call, usePoll } from "../lib/store";
 import { t } from "../lib/i18n";
 import type { CoolingHealth } from "../lib/types";
 import { Bar, LineChart } from "./charts";
-import { Badge, Btn, Card, Empty, Stat } from "./ui";
+import { Group } from "./SettingsRows";
+import { Badge, Btn, Empty, Stat } from "./ui";
 
 const STATE: Record<CoolingHealth["state"], { label: string; tone: "ok" | "warn" | "dim" }> = {
   collecting: { label: t("Veri toplanıyor"), tone: "dim" },
@@ -18,8 +18,8 @@ function PartRow({ h, onCleaned }: { h: CoolingHealth; onCleaned: () => void }) 
   const trend = h.trend.map((p) => p.diffC);
   const span = Math.ceil(Math.max(6, ...trend.map((v) => Math.abs(v) * 1.2)));
   return (
-    <div className="min-w-0">
-      <div className="mb-3 flex items-center gap-2">
+    <div className="min-w-0 px-4 py-4">
+      <div className="mb-3 flex min-h-7 items-center gap-2">
         <span className="text-[13px] font-medium">{h.part === "cpu" ? t("İşlemci") : t("Ekran kartı")}</span>
         <Badge tone={s.tone}>{s.label}</Badge>
         {h.readings > 0 && (
@@ -49,28 +49,21 @@ function PartRow({ h, onCleaned }: { h: CoolingHealth; onCleaned: () => void }) 
   );
 }
 
+export const useCooling = () => usePoll<CoolingHealth[]>(() => api.getCooling(), 60_000);
+
 /** How warm CPU and GPU run at the same load, compared with the first weeks. */
-export function CoolingCard() {
-  const data = usePoll<CoolingHealth[]>(() => api.getCooling(), 60_000);
+export function CoolingCard({ cooling: { data, error, refresh } }: { cooling: ReturnType<typeof useCooling> }) {
   const cleaned = async (part: CoolingHealth["part"]) => {
     if (!window.confirm(t("Önceki ölçümler artık karşılaştırılmayacak ve yeni normal bugünden itibaren öğrenilecek. Devam edilsin mi?"))) return;
     await call(api.restartCooling(part));
-    void data.refresh();
+    void refresh();
   };
   return (
-    <Card title={t("Soğutma sağlığı")} icon={<Snowflake />} className="col-span-12" bodyClass="flex flex-col gap-4">
-      {data.data ? (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          {data.data.map((h) => (
-            <PartRow key={h.part} h={h} onCleaned={() => void cleaned(h.part)} />
-          ))}
-        </div>
-      ) : (
-        <Empty>{data.error ?? t("Okunuyor…")}</Empty>
-      )}
-      <p className="text-[11px] leading-snug text-faint">
-        {t("Yalnızca aynı güç tüketimi ve aynı fan ayarındaki sıcaklıklar karşılaştırılır. Oda sıcaklığı da sonucu etkiler: yazın birkaç derece artış normaldir. İşlemci için sensör köprüsü gerekir.")}
-      </p>
-    </Card>
+    <Group
+      title={t("Soğutma sağlığı")}
+      note={t("Yalnızca aynı güç tüketimi ve aynı fan ayarındaki sıcaklıklar karşılaştırılır. Oda sıcaklığı da sonucu etkiler: yazın birkaç derece artış normaldir. İşlemci için sensör köprüsü gerekir.")}
+    >
+      {data ? data.map((h) => <PartRow key={h.part} h={h} onCleaned={() => void cleaned(h.part)} />) : <Empty>{error ?? t("Okunuyor…")}</Empty>}
+    </Group>
   );
 }

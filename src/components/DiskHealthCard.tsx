@@ -1,13 +1,13 @@
-import { HeartPulse } from "lucide-react";
 import { api } from "../lib/api";
 import { usePoll } from "../lib/store";
 import { DASH, tempColor } from "../lib/format";
 import { locale, t, tb } from "../lib/i18n";
 import type { DiskHealth } from "../lib/types";
 import { Bar } from "./charts";
-import { Badge, Card, Empty, Stat } from "./ui";
+import { Group } from "./SettingsRows";
+import { Badge, Empty, Stat } from "./ui";
 
-const VERDICT: Record<DiskHealth["verdict"], { label: string; tone: "ok" | "warn" | "hot" | "dim" }> = {
+export const VERDICT: Record<DiskHealth["verdict"], { label: string; tone: "ok" | "warn" | "hot" | "dim" }> = {
   good: { label: t("Sağlıklı"), tone: "ok" },
   warning: { label: t("Dikkat"), tone: "warn" },
   bad: { label: t("Sorunlu"), tone: "hot" },
@@ -27,7 +27,7 @@ function Drive({ d }: { d: DiskHealth }) {
   const n = d.nvme;
   const left = n ? Math.max(0, 100 - n.percentageUsed) : null;
   return (
-    <div className="border-b border-line/60 pb-4 last:border-0 last:pb-0">
+    <div className="px-4 py-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <span className="truncate text-[13px] font-medium">{d.model}</span>
         <Badge>{d.bus}</Badge>
@@ -36,7 +36,7 @@ function Drive({ d }: { d: DiskHealth }) {
       </div>
       {n ? (
         <>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-4 xl:grid-cols-4">
             <div className="min-w-0">
               <Stat label={t("Kalan ömür (tahmini)")} value={left} unit="%" color={lifeColor(left ?? 100)} />
               <Bar value={left} color={lifeColor(left ?? 100)} className="mt-2" />
@@ -69,15 +69,13 @@ function Drive({ d }: { d: DiskHealth }) {
   );
 }
 
+export const useDiskHealth = () => usePoll<DiskHealth[]>(() => api.getDiskHealth(), 60_000);
+
 /** Physical drives with their health log (NVMe without admin). */
-export function DiskHealthCard() {
-  const disks = usePoll<DiskHealth[]>(() => api.getDiskHealth(), 60_000);
+export function DiskHealthCard({ disks: { data, error } }: { disks: ReturnType<typeof useDiskHealth> }) {
   return (
-    <Card title={t("Disk Sağlığı")} icon={<HeartPulse />} className="col-span-12" bodyClass="flex flex-col gap-4">
-      {disks.data?.length ? disks.data.map((d) => <Drive key={d.index} d={d} />) : <Empty>{disks.error ?? (disks.data ? t("Fiziksel disk bulunamadı") : t("Okunuyor…"))}</Empty>}
-      <p className="text-[11px] leading-snug text-faint">
-        {t("“Kalan ömür”, üreticinin öngördüğü toplam yazma miktarına göre hesaplanır; sıfıra inince disk hemen bozulmaz ama yedek almak iyi olur.")}
-      </p>
-    </Card>
+    <Group title={t("Disk Sağlığı")} note={t("“Kalan ömür”, üreticinin öngördüğü toplam yazma miktarına göre hesaplanır; sıfıra inince disk hemen bozulmaz ama yedek almak iyi olur.")}>
+      {data?.length ? data.map((d) => <Drive key={d.index} d={d} />) : <Empty>{error ?? (data ? t("Fiziksel disk bulunamadı") : t("Okunuyor…"))}</Empty>}
+    </Group>
   );
 }

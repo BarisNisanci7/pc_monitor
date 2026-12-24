@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import { ShieldCheck } from "lucide-react";
 import { api } from "../lib/api";
 import { locale, t } from "../lib/i18n";
 import { usePoll } from "../lib/store";
 import type { HardwareErrors, PcieLink, SystemHealth } from "../lib/types";
-import { Badge, Card, Empty } from "./ui";
+import { Group } from "./SettingsRows";
+import { Badge, Empty, cx } from "./ui";
 
 type Tone = "ok" | "warn" | "hot" | "dim";
 type Line = { name: string; value?: ReactNode; badge?: string; tone?: Tone; hint?: string };
@@ -89,33 +89,34 @@ function linesOf(h: SystemHealth): Line[] {
   return out.concat(errorLines(h.errors));
 }
 
+export const useSystemHealth = () => usePoll<SystemHealth>(() => api.getHealth(), 60_000);
+
+const needsLook = (l: Line) => l.tone === "warn" || l.tone === "hot";
+
+/** How many things deserve a look. */
+export const healthIssues = (h: SystemHealth | null) => (h ? linesOf(h).filter(needsLook).length : 0);
+
 /** Settings of the computer itself that often stay wrong unnoticed, and hardware errors. */
-export function SystemHealthCard() {
-  const { data, error } = usePoll<SystemHealth>(() => api.getHealth(), 60_000);
-  const lines = data ? linesOf(data) : [];
-  const issues = lines.filter((l) => l.tone === "warn" || l.tone === "hot").length;
+export function SystemHealthCard({ health: { data, error } }: { health: ReturnType<typeof useSystemHealth> }) {
+  const issues = healthIssues(data);
+  // What deserves a look comes first.
+  const lines = data ? linesOf(data).sort((a, b) => Number(needsLook(b)) - Number(needsLook(a))) : [];
   return (
-    <Card
-      title={t("Sistem Sağlığı")}
-      icon={<ShieldCheck />}
-      className="col-span-12"
-      bodyClass="grid grid-cols-1 gap-x-8 lg:grid-cols-2"
-      right={data && <Badge tone={issues ? "warn" : "ok"}>{issues ? t("{n} konu", { n: issues }) : t("Sorun yok")}</Badge>}
-    >
+    <Group title={t("Sistem Sağlığı")} right={data && <Badge tone={issues ? "warn" : "ok"}>{issues ? t("{n} konu", { n: issues }) : t("Sorun yok")}</Badge>}>
       {data ? (
         lines.map((l, i) => (
-          <div key={i} className="min-w-0 border-b border-line/60 py-2 text-[13px]">
+          <div key={i} className="min-h-11 px-4 py-2.5 text-[13px]">
             <div className="flex items-center gap-3">
               <span className="min-w-0 text-dim">{l.name}</span>
               <span className="num ml-auto shrink-0">{l.value}</span>
               {l.badge && <Badge tone={l.tone}>{l.badge}</Badge>}
             </div>
-            {l.hint && <p className={`mt-1 text-xs leading-relaxed ${l.tone === "warn" || l.tone === "hot" ? "text-text/80" : "text-faint"}`}>{l.hint}</p>}
+            {l.hint && <p className={cx("mt-1 text-xs leading-relaxed", needsLook(l) ? "text-text/80" : "text-dim")}>{l.hint}</p>}
           </div>
         ))
       ) : (
-        <div className="lg:col-span-2"><Empty>{error ?? t("Okunuyor…")}</Empty></div>
+        <Empty>{error ?? t("Okunuyor…")}</Empty>
       )}
-    </Card>
+    </Group>
   );
 }

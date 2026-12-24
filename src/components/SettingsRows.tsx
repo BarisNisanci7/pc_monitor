@@ -39,6 +39,16 @@ export function Row({ label, hint, children }: { label: ReactNode; hint?: ReactN
   );
 }
 
+/** A fact rather than a setting: its name on the left, its value on the right edge. */
+export function InfoRow({ label, children }: { label: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-6 px-4 py-2.5 text-[13px]">
+      <span className="shrink-0 text-dim">{label}</span>
+      <span className="selectable min-w-0 break-words text-right">{children || "—"}</span>
+    </div>
+  );
+}
+
 export function SwitchRow({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; hint?: ReactNode; disabled?: boolean }) {
   return (
     <label className={cx(ROW, disabled ? "opacity-50" : "cursor-pointer")}>

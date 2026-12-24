@@ -25,6 +25,9 @@ export function fmtTime(ms: number | null | undefined): string {
   });
 }
 
+/** "Windows 11 Pro" and "11 (26300)" as one name, without the second 11. */
+export const osText = (name: string, version: string) => `${name} ${version.replace(/^\d+ (?=\()/, "")}`.trim();
+
 export function fmtClock(ms: number): string {
   return new Date(ms).toLocaleTimeString(locale());
 }
