@@ -408,7 +408,7 @@ fn rgb_apply(app: AppHandle, state: S, config: RgbConfig) -> R<()> {
         if !state.bridge.is_running() {
             return Err("Sensör köprüsü çalışmıyor".into());
         }
-        state.lighting.breathe([config.r, config.g, config.b], config.brightness);
+        state.lighting.breathe([config.r, config.g, config.b], config.brightness, config.speed);
     } else if config.mode != "temperature" {
         state.lighting.send_now(&automation::rgb_command(&config, None), automation::rgb_shown(&config))?;
     } else if !state.bridge.is_running() {
@@ -511,6 +511,9 @@ fn check_settings(settings: &Settings) -> R<()> {
 fn check_rgb(rgb: &RgbConfig) -> R<()> {
     if !["static", "rainbow", "temperature", "breathing", "off"].contains(&rgb.mode.as_str()) {
         return Err("Geçersiz aydınlatma modu".into());
+    }
+    if !(1..=fade::SPEED_MAX).contains(&rgb.speed) {
+        return Err("Efekt hızı 1 ile 5 arasında olmalı".into());
     }
     if let Some(stops) = &rgb.temp_stops {
         automation::validate_temp_stops(stops)?;

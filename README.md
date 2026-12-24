@@ -34,7 +34,7 @@ PC Monitor replaces the stack of vendor tools most PCs end up with (a sensor vie
 
 ### Lighting
 - Gigabyte / AORUS RGB Fusion 2, MSI Mystic Light, Uniwill and Clevo laptop keyboards.
-- Static, breathing, rainbow and **temperature** mode (your own colour stops, smooth transitions).
+- Static, breathing, rainbow and **temperature** mode (your own colour stops, smooth transitions), with adjustable effect speed.
 - Per-game lighting; lights off on lock, idle or a schedule; screen colour modes (reading / warm / night).
 
 ### Gaming

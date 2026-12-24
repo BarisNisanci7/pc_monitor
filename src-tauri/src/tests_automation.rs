@@ -114,7 +114,7 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
     // Lighting: sent once, re-sent only when it changes.
     state.settings.lock().unwrap().fan_preset = "auto".into();
     step(50.0, 50.0, false);
-    state.settings.lock().unwrap().rgb = Some(RgbConfig { mode: "static".into(), r: 0, g: 200, b: 255, brightness: 3, temp_stops: None });
+    state.settings.lock().unwrap().rgb = Some(RgbConfig { mode: "static".into(), r: 0, g: 200, b: 255, brightness: 3, temp_stops: None, speed: 3 });
     assert_eq!(step(50.0, 50.0, false), ["rgb 0 200 255 3 0"]);
     assert!(step(50.0, 50.0, false).is_empty());
     state.settings.lock().unwrap().rgb.as_mut().unwrap().mode = "off".into();
@@ -129,6 +129,7 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
         b: 255,
         brightness: 3,
         temp_stops: Some(vec![stop(40.0, 0, 255, 0), stop(80.0, 255, 0, 0)]),
+        speed: 3,
     });
     // The lighting follows a smoothed temperature: a few ticks bring it from 50 to under 40 C.
     for _ in 0..8 {
@@ -151,7 +152,7 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
         "g1".into(),
         crate::state::GameLook {
             fan_preset: "silent".into(),
-            rgb: Some(RgbConfig { mode: "static".into(), r: 255, g: 0, b: 0, brightness: 2, temp_stops: None }),
+            rgb: Some(RgbConfig { mode: "static".into(), r: 255, g: 0, b: 0, brightness: 2, temp_stops: None, speed: 3 }),
         },
     );
     let in_game = step(60.0, 60.0, true);
@@ -191,6 +192,12 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
     std::thread::sleep(Duration::from_millis(1000));
     let again = step(50.0, 50.0, false);
     assert!(again.len() >= 5, "breathing goes on after an error, got {again:?}");
+    // At full speed a whole breath takes two seconds, so both ends show up within that time.
+    state.settings.lock().unwrap().rgb.as_mut().unwrap().speed = 5;
+    step(50.0, 50.0, false);
+    std::thread::sleep(Duration::from_millis(2300));
+    let quick = step(50.0, 50.0, false);
+    assert!(quick.iter().any(|c| blue(c) <= 20) && quick.iter().any(|c| blue(c) >= 240), "faster: {quick:?}");
     // Anything else stops it.
     state.settings.lock().unwrap().rgb.as_mut().unwrap().mode = "static".into();
     step(50.0, 50.0, false);
@@ -198,7 +205,7 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
     assert!(step(50.0, 50.0, false).is_empty(), "breathing must stop");
 
     // Settings that come from a file (restored backup) reach the lights too, from any mode.
-    let rgb = |mode: &str| RgbConfig { mode: mode.into(), r: 0, g: 200, b: 255, brightness: 3, temp_stops: Some(vec![stop(40.0, 0, 255, 0), stop(80.0, 255, 0, 0)]) };
+    let rgb = |mode: &str| RgbConfig { mode: mode.into(), r: 0, g: 200, b: 255, brightness: 3, temp_stops: Some(vec![stop(40.0, 0, 255, 0), stop(80.0, 255, 0, 0)]), speed: 3 };
     for (from, to) in [("rainbow", "temperature"), ("rainbow", "breathing"), ("temperature", "rainbow"), ("breathing", "temperature"), ("rainbow", "static"), ("off", "temperature")] {
         state.settings.lock().unwrap().rgb = Some(rgb(from));
         step(50.0, 50.0, false);
@@ -209,6 +216,12 @@ fn automation_drives_fans_and_lighting_through_the_bridge() {
         sent.extend(step(50.0, 50.0, false));
         assert!(!sent.is_empty(), "{from} -> {to} sent nothing");
     }
+    // The controller runs the colour cycle itself: a new speed is sent to it, once.
+    state.settings.lock().unwrap().rgb = Some(rgb("rainbow"));
+    step(50.0, 50.0, false);
+    state.settings.lock().unwrap().rgb.as_mut().unwrap().speed = 5;
+    assert_eq!(step(50.0, 50.0, false), ["rgb 0 200 255 3 1 5"]);
+    assert!(step(50.0, 50.0, false).is_empty());
     state.settings.lock().unwrap().rgb = Some(rgb("static"));
     step(50.0, 50.0, false);
 
@@ -294,7 +307,7 @@ fn a_colour_fade_does_not_wait_for_sensor_reads() {
         let bridge = bridge.clone();
         std::thread::spawn(move || (0..3).all(|_| bridge.poll().is_some()))
     };
-    lighting.breathe([255, 0, 0], 10);
+    lighting.breathe([255, 0, 0], 10, 3);
     std::thread::sleep(Duration::from_millis(1500));
     lighting.send_now("rgb 1 2 3 4 0", Some([1, 2, 3])).unwrap();
     assert!(reader.join().unwrap(), "sensor reads still answered");

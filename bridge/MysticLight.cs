@@ -26,7 +26,8 @@ namespace PcmBridge
         private const byte FlagCustomColor = 0x80;           // colour flags: use the zone's own colour
         private const byte FlagSyncJrgb = 0x80;              // speed/brightness flags of on-board zone 0
         private const byte FlagSyncJpipe = 0x30;             // colour flags of on-board zone 0 (JPIPE1 | JPIPE2)
-        private const int SpeedMedium = 1;
+        /// <summary>The controller's slow / medium / fast (0-2) for speeds 1 (slow) to 5 (fast).</summary>
+        private static readonly int[] WaveSpeeds = { 0, 0, 1, 2, 2 };
 
         public const int BrightnessMax = 10;
 
@@ -126,8 +127,11 @@ namespace PcmBridge
             Rainbow = cur[o] == EffectRainbowWave;
         }
 
-        /// <summary>Static colour (or rainbow wave) on every colour zone. brightness 0..BrightnessMax, 0 = off.</summary>
-        public void Set(int r, int g, int b, int brightness, bool rainbow)
+        /// <summary>
+        /// Static colour (or rainbow wave) on every colour zone. brightness 0..BrightnessMax, 0 = off;
+        /// speed 1..5 is for the wave.
+        /// </summary>
+        public void Set(int r, int g, int b, int brightness, bool rainbow, int speed = 3)
         {
             if (!Supported) throw new InvalidOperationException("Mystic Light denetleyicisi bulunamadı");
             r = Clamp(r, 0, 255); g = Clamp(g, 0, 255); b = Clamp(b, 0, 255);
@@ -143,12 +147,13 @@ namespace PcmBridge
 
                 byte[] next = (byte[])cur.Clone();
                 byte effect = rainbow ? EffectRainbowWave : EffectStatic;
+                int wave = WaveSpeeds[Clamp(speed, 1, WaveSpeeds.Length) - 1];
                 foreach (int o in _layout.Zones)
                 {
                     next[o] = effect;
                     next[o + 1] = (byte)r; next[o + 2] = (byte)g; next[o + 3] = (byte)b;
-                    int speed = rainbow ? SpeedMedium : next[o + 4] & 0x03;
-                    next[o + 4] = (byte)((next[o + 4] & FlagSyncJrgb) | (brightness << 2) | speed);
+                    int speedBits = rainbow ? wave : next[o + 4] & 0x03;
+                    next[o + 4] = (byte)((next[o + 4] & FlagSyncJrgb) | (brightness << 2) | speedBits);
                     next[o + 5] = (byte)r; next[o + 6] = (byte)g; next[o + 7] = (byte)b;
                     next[o + 8] = rainbow ? (byte)(next[o + 8] & ~FlagCustomColor) : (byte)(next[o + 8] | FlagCustomColor);
                 }

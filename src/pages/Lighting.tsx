@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Keyboard, Lightbulb, Play, Plus, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { call, patchSettingsLocal, useLatest, usePoll, useSettings } from "../lib/store";
-import { DEFAULT_TEMP_STOPS, TEMP_STOPS_MAX, TEMP_STOPS_MIN, tempStopsError } from "../lib/types";
+import { DEFAULT_TEMP_STOPS, LIGHT_SPEED_MAX, LIGHT_SPEED_NORMAL, TEMP_STOPS_MAX, TEMP_STOPS_MIN, hasLightSpeed, tempStopsError } from "../lib/types";
 import type { BridgeState, RgbConfig, RgbMode, TempStop } from "../lib/types";
 import { Badge, Btn, Card, Empty, Input, Notice, PageHeader, Segmented, cx } from "../components/ui";
 import { LightScheduleCard } from "../components/LightScheduleCard";
@@ -17,12 +17,12 @@ const MODES: { value: RgbMode; label: string; desc: string }[] = [
   {
     value: "temperature",
 label: t("Sıcaklığa göre"),
-desc: t("Renk, CPU ve GPU'dan sıcak olanı izler. Hangi sıcaklıkta hangi rengin yanacağını aşağıdan seçin; aradaki sıcaklıklarda renkler karışır. Renk değişirken ışık yeni renge birkaç saniyede yumuşakça geçer."),
+desc: t("Renk, CPU ve GPU'dan sıcak olanı izler. Hangi sıcaklıkta hangi rengin yanacağını aşağıdan seçin; aradaki sıcaklıklarda renkler karışır. Renk değişirken ışık yeni renge yumuşakça geçer."),
   },
   {
     value: "breathing",
 label: t("Nefes"),
-desc: t("Seçtiğiniz renk yaklaşık 5 saniyelik bir döngüyle yavaşça kısılıp yeniden parlar. Renk sürekli güncellendiği için dizüstü klavyelerde gömülü denetleyiciye biraz daha sık yazılır."),
+desc: t("Seçtiğiniz renk yumuşakça kısılıp yeniden parlar. Renk sürekli güncellendiği için dizüstü klavyelerde gömülü denetleyiciye biraz daha sık yazılır."),
   },
   { value: "off", label: t("Kapalı"), desc: t("Aydınlatma kapatılır.") },
 ];
@@ -270,6 +270,7 @@ export default function Lighting() {
   const stopsInvalid = cfg.mode === "temperature" && !!tempStopsError(stops);
   const previewColor = cfg.mode === "temperature" ? tempPreview(hotter < 0 ? null : hotter, stops) : toHex(cfg.r, cfg.g, cfg.b);
   const previewLevel = cfg.mode === "off" ? 0 : cfg.brightness / maxB;
+  const speed = cfg.speed ?? LIGHT_SPEED_NORMAL;
   const modeInfo = MODES.find((m) => m.value === cfg.mode);
   const running = bridge?.status === "running";
 
@@ -385,6 +386,36 @@ export default function Lighting() {
                   </span>
                 </div>
               </div>
+
+              {hasLightSpeed(cfg.mode, rgb?.kind) && (
+                <div>
+                  <div className="mb-1.5 text-[13px] font-semibold">{t("Hız")}</div>
+                  <div className="flex max-w-md items-center gap-4">
+                    <div className="flex-1">
+                      <input
+                        type="range"
+                        min={1}
+                        max={LIGHT_SPEED_MAX}
+                        step={1}
+                        value={speed}
+                        className="w-full"
+                        aria-label={t("Hız")}
+                        onChange={(e) => change({ speed: Number(e.target.value) }, false)}
+                      />
+                      <div className="flex justify-between text-[11px] text-faint">
+                        <span>{t("Yavaş@@ışık")}</span>
+                        <span>{t("Hızlı@@ışık")}</span>
+                      </div>
+                    </div>
+                    <span className="num w-12 self-start text-right text-sm text-accent">
+                      {speed}/{LIGHT_SPEED_MAX}
+                    </span>
+                  </div>
+                  {msi && cfg.mode === "rainbow" && (
+                    <div className="mt-1 text-[11px] text-faint">{t("Bu denetleyicide gökkuşağının üç hızı var: 1-2 yavaş, 3 orta, 4-5 hızlı.")}</div>
+                  )}
+                </div>
+              )}
 
               <div className="flex items-center gap-4">
                 <Btn variant="primary" disabled={busy || stopsInvalid} onClick={() => void apply(cfg, true)}>

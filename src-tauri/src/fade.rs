@@ -11,9 +11,7 @@ use std::time::{Duration, Instant};
 /// How long a glide across the whole colour range takes to settle (tests wait this long).
 #[cfg_attr(not(test), allow(dead_code))]
 pub const GLIDE_SETTLE_MS: u64 = 4500;
-/// How eagerly a glide follows its target, per second: it trails a moving one by 2 / this.
-const GLIDE_RATE: f32 = 2.0;
-/// One breath in or out (a full breath is twice this).
+/// One breath in or out at the normal speed (a full breath is twice this).
 pub const BREATH_MS: u64 = 2500;
 /// How far a breath dims: the colour drops to this share of itself.
 pub const BREATH_LOW: f32 = 0.06;
@@ -22,6 +20,32 @@ const STEP: Duration = Duration::from_millis(50);
 const FAST_STEP: Duration = Duration::from_millis(25);
 /// Least pause between two steps, so other lighting commands get their turn.
 const MIN_PAUSE: Duration = Duration::from_millis(5);
+
+/// Effect speeds the user can pick: 1 (slow) to 5 (fast).
+pub const SPEED_NORMAL: u8 = 3;
+pub const SPEED_MAX: u8 = 5;
+
+/// What an effect speed means for the modes the app moves itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pace {
+    /// One breath in or out.
+    pub breath_ms: u64,
+    /// How eagerly a glide follows its target, per second: it trails a moving one by 2 / this.
+    pub glide_rate: f32,
+    /// Share of the way the temperature behind the colour moves toward each new reading.
+    pub temp_alpha: f32,
+}
+
+pub fn pace(speed: u8) -> Pace {
+    let (breath_ms, glide_rate, temp_alpha) = match speed {
+        0 | 1 => (5000, 1.0, 0.15),
+        2 => (3500, 1.4, 0.2),
+        SPEED_NORMAL => (BREATH_MS, 2.0, 0.3),
+        4 => (1600, 3.0, 0.5),
+        _ => (1000, 4.5, 0.8),
+    };
+    Pace { breath_ms, glide_rate, temp_alpha }
+}
 
 /// A fade from `from` to `to` starting at `started` (pure; unit-tested).
 #[derive(Clone, Copy, Debug)]
@@ -43,20 +67,27 @@ impl Fade {
         }
         (c, x >= 1.0)
     }
+
+    /// The same fade, as far along as it is now, taking `ms` in all from here on.
+    pub fn at_pace(self, ms: u64) -> Self {
+        let x = (self.started.elapsed().as_secs_f32() / (self.ms.max(1) as f32 / 1000.0)).clamp(0.0, 1.0);
+        let now = Instant::now();
+        Fade { started: now.checked_sub(Duration::from_millis(ms).mul_f32(x)).unwrap_or(now), ms, ..self }
+    }
 }
 
-/// One glide step of `dt` seconds from `from` toward `to`, and whether it has arrived (pure;
+/// One glide step of `dt` seconds from `from` toward `to` at `rate`, and whether it has arrived (pure;
 /// unit-tested). A critically damped spring: `speed` carries over from step to step, so a new
 /// target bends the motion instead of restarting it, and it does not swing past the target.
-pub fn chase(from: [f32; 3], speed: &mut [f32; 3], to: [f32; 3], dt: f32) -> ([f32; 3], bool) {
-    let decay = (-GLIDE_RATE * dt).exp();
+pub fn chase(from: [f32; 3], speed: &mut [f32; 3], to: [f32; 3], rate: f32, dt: f32) -> ([f32; 3], bool) {
+    let decay = (-rate * dt).exp();
     let mut c = to;
     let mut arrived = true;
     for i in 0..3 {
         let off = from[i] - to[i];
-        let pull = speed[i] + GLIDE_RATE * off;
+        let pull = speed[i] + rate * off;
         let left = (off + pull * dt) * decay;
-        speed[i] = (speed[i] - GLIDE_RATE * pull * dt) * decay;
+        speed[i] = (speed[i] - rate * pull * dt) * decay;
         c[i] = to[i] + left;
         arrived &= left.abs() < 0.5 && speed[i].abs() < 1.0;
     }
@@ -80,11 +111,15 @@ struct Inner {
     glide: Option<[f32; 3]>,
     /// How fast the glide is moving, per channel (units a second).
     speed: [f32; 3],
+    /// How eagerly it glides, from the chosen effect speed.
+    rate: f32,
     brightness: u8,
     last_sent: Option<[u8; 3]>,
     thread: bool,
     /// Breathing: (bright, dim) ends; each finished fade turns round toward the other one.
     breath: Option<([f32; 3], [f32; 3])>,
+    /// Length of one breath in or out.
+    breath_ms: u64,
 }
 
 #[derive(Clone)]
@@ -118,9 +153,10 @@ impl Lighting {
     }
 
     /// Glides to `rgb` at `brightness`. A new target mid-glide is chased from where the lights are.
-    pub fn fade_to(&self, rgb: [u8; 3], brightness: u8) {
+    pub fn fade_to(&self, rgb: [u8; 3], brightness: u8, speed: u8) {
         let to = rgb.map(f32::from);
         let mut g = self.inner.lock().unwrap();
+        g.rate = pace(speed).glide_rate;
         g.breath = None;
         g.fade = None;
         let target_now = g.glide.or(g.shown);
@@ -148,21 +184,28 @@ impl Lighting {
         self.ensure_thread(&mut g);
     }
 
-    /// Breathes `rgb` in and out at `brightness` until another command replaces it.
-    pub fn breathe(&self, rgb: [u8; 3], brightness: u8) {
+    /// Breathes `rgb` in and out at `brightness` until another command replaces it. A new speed
+    /// carries on from the point the breath has reached.
+    pub fn breathe(&self, rgb: [u8; 3], brightness: u8, speed: u8) {
+        let ms = pace(speed).breath_ms;
         let hi = rgb.map(f32::from);
         let lo = hi.map(|v| (v * BREATH_LOW).round());
         let mut g = self.inner.lock().unwrap();
         if g.breath == Some((hi, lo)) && g.brightness == brightness {
+            if g.breath_ms != ms {
+                g.breath_ms = ms;
+                g.fade = g.fade.map(|f| f.at_pace(ms));
+            }
             return;
         }
         g.breath = Some((hi, lo));
+        g.breath_ms = ms;
         g.glide = None;
         g.brightness = brightness;
         g.last_sent = None;
         // Unknown starting point: start dim and breathe in.
         let from = g.shown.unwrap_or(lo);
-        g.fade = Some(Fade { from, to: hi, started: Instant::now(), ms: BREATH_MS });
+        g.fade = Some(Fade { from, to: hi, started: Instant::now(), ms });
         self.ensure_thread(&mut g);
     }
 
@@ -197,7 +240,7 @@ impl Lighting {
                 (Some(fade), _, _) => fade.at(fade.started.elapsed()),
                 (None, Some(to), Some(from)) => {
                     let mut speed = g.speed;
-                    let step = chase(from, &mut speed, to, dt);
+                    let step = chase(from, &mut speed, to, g.rate, dt);
                     g.speed = speed;
                     step
                 }
@@ -230,7 +273,7 @@ impl Lighting {
                 if let Some(fade) = g.fade {
                     g.fade = match g.breath {
                         // Turn round: breathe out after breathing in, and back.
-                        Some((hi, lo)) => Some(Fade { from: c, to: if fade.to == hi { lo } else { hi }, started: Instant::now(), ms: BREATH_MS }),
+                        Some((hi, lo)) => Some(Fade { from: c, to: if fade.to == hi { lo } else { hi }, started: Instant::now(), ms: g.breath_ms }),
                         None => None,
                     };
                 } else {
@@ -261,6 +304,35 @@ mod tests {
     }
 
     #[test]
+    fn every_speed_step_is_faster_than_the_one_before() {
+        assert_eq!(pace(SPEED_NORMAL), Pace { breath_ms: 2500, glide_rate: 2.0, temp_alpha: 0.3 }, "3 stays as it was");
+        let settle = |speed: u8| {
+            let (mut c, mut v) = ([0.0; 3], [0.0; 3]);
+            (1..2000).find(|_| {
+                let (n, done) = chase(c, &mut v, [255.0; 3], pace(speed).glide_rate, 0.025);
+                c = n;
+                done
+            })
+        };
+        for s in 1..SPEED_MAX {
+            let (a, b) = (pace(s), pace(s + 1));
+            assert!(b.breath_ms < a.breath_ms && b.temp_alpha > a.temp_alpha && b.temp_alpha <= 1.0, "{a:?} {b:?}");
+            assert!(settle(s + 1).unwrap() < settle(s).unwrap(), "{s}");
+        }
+    }
+
+    #[test]
+    fn a_new_speed_carries_on_from_the_same_colour() {
+        let started = Instant::now() - Duration::from_millis(1000);
+        let slow = Fade { from: [0.0; 3], to: [200.0; 3], started, ms: 5000 };
+        let fast = slow.at_pace(1000);
+        let (a, b) = (slow.at(started.elapsed()).0[0], fast.at(fast.started.elapsed()).0[0]);
+        assert!((a - b).abs() < 3.0, "jumps from {a} to {b}");
+        let left = Duration::from_millis(1000).saturating_sub(fast.started.elapsed());
+        assert!(left > Duration::from_millis(700) && left <= Duration::from_millis(800), "{left:?}");
+    }
+
+    #[test]
     fn a_slowly_moving_target_is_followed_without_stopping() {
         // The temperature mode: the target moves a few units once a second.
         const DT: f32 = 0.025;
@@ -272,7 +344,7 @@ mod tests {
             if i % (1.0 / DT) as usize == 0 {
                 to[0] += 4.0;
             }
-            c = chase(c, &mut speed, to, DT).0;
+            c = chase(c, &mut speed, to, pace(SPEED_NORMAL).glide_rate, DT).0;
             path.push(c[0]);
         }
         // Once it is under way, every tenth of a second moves it: on average 0.4 units.
@@ -287,8 +359,9 @@ mod tests {
         let mut c = from;
         let mut speed = [0.0; 3];
         let mut steps = Vec::new();
+        let rate = pace(SPEED_NORMAL).glide_rate;
         for _ in 0..200 {
-            let (n, done) = chase(c, &mut speed, to, 0.05);
+            let (n, done) = chase(c, &mut speed, to, rate, 0.05);
             steps.push((n[0] - c[0]).abs());
             // Straight line: red gained equals green lost.
             assert!((n[0] + n[1] - 255.0).abs() < 0.01 && n[0] <= 255.0, "{n:?}");
@@ -306,8 +379,8 @@ mod tests {
         assert!(steps[0] < steps[5], "{steps:?}");
         // The size of the steps does not change where it is: two small ones equal a big one.
         let (mut one, mut two) = ([30.0, 0.0, 0.0], [30.0, 0.0, 0.0]);
-        let big = chase(from, &mut one, to, 0.2).0;
-        let small = chase(chase(from, &mut two, to, 0.1).0, &mut two, to, 0.1).0;
+        let big = chase(from, &mut one, to, rate, 0.2).0;
+        let small = chase(chase(from, &mut two, to, rate, 0.1).0, &mut two, to, rate, 0.1).0;
         assert!((big[0] - small[0]).abs() < 0.01 && (one[0] - two[0]).abs() < 0.05, "{big:?} {small:?}");
     }
 }

@@ -219,14 +219,18 @@ namespace PcmBridge
                     return Json.Ok();
                 case "rgb":
                 {
-                    if (p.Length < 6) return Json.Error("rgb <r> <g> <b> <parlaklık> <gökkuşağı 0|1>");
+                    if (p.Length < 6) return Json.Error("rgb <r> <g> <b> <parlaklık> <gökkuşağı 0|1> [hız 1-5]");
                     int[] v = new int[4];
                     for (int i = 0; i < 4; i++)
                         if (!int.TryParse(p[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out v[i])) return Json.Error("geçersiz sayı");
+                    // Only the colour cycle has a speed here, and only on controllers that take one.
+                    int speed = 3;
+                    if (p.Length > 6 && !int.TryParse(p[6], NumberStyles.Integer, CultureInfo.InvariantCulture, out speed)) return Json.Error("geçersiz sayı");
+                    speed = Math.Max(1, Math.Min(5, speed));
                     if (_ec != null && _ec.RgbSupported) _ec.SetRgb(v[0], v[1], v[2], v[3], p[5] == "1");
                     else if (_clevo != null && _clevo.RgbSupported) _clevo.SetRgb(v[0], v[1], v[2], v[3], p[5] == "1");
-                    else if (_fusion != null && _fusion.Supported) _fusion.Set(v[0], v[1], v[2], v[3], p[5] == "1");
-                    else if (_msi != null && _msi.Supported) _msi.Set(v[0], v[1], v[2], v[3], p[5] == "1");
+                    else if (_fusion != null && _fusion.Supported) _fusion.Set(v[0], v[1], v[2], v[3], p[5] == "1", speed);
+                    else if (_msi != null && _msi.Supported) _msi.Set(v[0], v[1], v[2], v[3], p[5] == "1", speed);
                     else return Json.Error(_msi?.Message ?? "Desteklenen bir aydınlatma aygıtı bulunamadı");
                     return Json.Ok();
                 }

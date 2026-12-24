@@ -34,7 +34,7 @@ PC Monitor, çoğu bilgisayarda birikmiş üretici araçlarının (sensör izley
 
 ### Aydınlatma
 - Gigabyte / AORUS RGB Fusion 2, MSI Mystic Light, Uniwill ve Clevo dizüstü klavyeleri.
-- Sabit, nefes, gökkuşağı ve **sıcaklığa göre** renk (kendi renk duraklarınız, yumuşak geçişler).
+- Sabit, nefes, gökkuşağı ve **sıcaklığa göre** renk (kendi renk duraklarınız, yumuşak geçişler); efekt hızı ayarlanabilir.
 - Oyun başına aydınlatma; kilitte, boştayken ya da belirli saatlerde ışıkları kapatma; ekran renk modları (okuma / sıcak / gece).
 
 ### Oyun

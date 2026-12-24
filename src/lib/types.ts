@@ -265,7 +265,16 @@ export interface RgbConfig {
   brightness: number; // 0..maxBrightness
   /** Temperature mode colour stops, rising; null/absent = DEFAULT_TEMP_STOPS. */
   tempStops?: TempStop[] | null;
+  /** Speed of the moving modes, 1 (slow) to 5 (fast); absent = LIGHT_SPEED_NORMAL. */
+  speed?: number;
 }
+
+export const LIGHT_SPEED_NORMAL = 3;
+export const LIGHT_SPEED_MAX = 5;
+
+/** Whether the effect speed does anything: laptop keyboards run the rainbow at a fixed speed of their own. */
+export const hasLightSpeed = (mode: RgbMode, kind: string | undefined) =>
+  mode === "breathing" || mode === "temperature" || (mode === "rainbow" && (kind === "rgb-fusion2" || kind === "msi-mystic-light"));
 
 export interface TempStop {
   tempC: number;

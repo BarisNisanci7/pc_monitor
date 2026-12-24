@@ -4,6 +4,7 @@ import { t } from "../lib/i18n";
 import { usePoll, useSettings } from "../lib/store";
 import { FAN_PRESETS } from "../lib/format";
 import type { BridgeState, Game, GameLook, RgbConfig, RgbMode } from "../lib/types";
+import { LIGHT_SPEED_MAX, LIGHT_SPEED_NORMAL, hasLightSpeed } from "../lib/types";
 import { Btn, Field, Modal, Select } from "./ui";
 
 const LIGHT_MODES: { value: RgbMode | "keep"; label: string }[] = [
@@ -79,6 +80,16 @@ export function GameLookModal({ game, onClose }: { game: Game; onClose: () => vo
             <input type="range" min={0} max={maxB} step={1} value={Math.min(maxB, rgb.brightness)} onChange={(e) => setRgb({ ...rgb, brightness: Number(e.target.value) })} />
             <span className="num w-10 text-right text-sm text-accent">
               {Math.min(maxB, rgb.brightness)}/{maxB}
+            </span>
+          </div>
+        </Field>
+      )}
+      {rgb && hasLightSpeed(rgb.mode, bridge.data?.rgb?.kind) && (
+        <Field label={t("Hız")}>
+          <div className="flex items-center gap-3">
+            <input type="range" min={1} max={LIGHT_SPEED_MAX} step={1} value={rgb.speed ?? LIGHT_SPEED_NORMAL} onChange={(e) => setRgb({ ...rgb, speed: Number(e.target.value) })} />
+            <span className="num w-10 text-right text-sm text-accent">
+              {rgb.speed ?? LIGHT_SPEED_NORMAL}/{LIGHT_SPEED_MAX}
             </span>
           </div>
         </Field>

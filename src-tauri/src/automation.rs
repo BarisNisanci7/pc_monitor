@@ -82,10 +82,6 @@ pub fn temperature_color(temp: f32, stops: &[TempStop]) -> (u8, u8, u8) {
     (u(c[0]), u(c[1]), u(c[2]))
 }
 
-/// Share of the gap a 1 s tick closes on the lighting's temperature (~3 s time constant),
-/// so a momentary spike tints the lights a little instead of flashing them.
-pub const LIGHT_TEMP_ALPHA: f32 = 0.3;
-
 /// The colour the temperature mode wants at `temp` (the user's stops, or the built-in ramp
 /// when they are missing or invalid); the fixed colour when there is no temperature.
 pub fn temperature_target(cfg: &RgbConfig, temp: Option<f32>) -> (u8, u8, u8) {
@@ -105,12 +101,13 @@ pub fn rgb_command(cfg: &RgbConfig, temp: Option<f32>) -> String {
         _ => (cfg.r, cfg.g, cfg.b),
     };
     let brightness = if cfg.mode == "off" { 0 } else { cfg.brightness };
-    let rainbow = if cfg.mode == "rainbow" { 1 } else { 0 };
-    if cfg.mode == "breathing" {
+    match cfg.mode.as_str() {
         // Not a bridge command: tells the loop the breathing target changed.
-        return format!("breathe {r} {g} {b} {brightness}");
+        "breathing" => format!("breathe {r} {g} {b} {brightness}"),
+        // The controller runs this one, so it has to know the speed.
+        "rainbow" => format!("rgb {r} {g} {b} {brightness} 1 {}", cfg.speed),
+        _ => format!("rgb {r} {g} {b} {brightness} 0"),
     }
-    format!("rgb {r} {g} {b} {brightness} {rainbow}")
 }
 
 /// Fans during a game: the game's own preset, else the general in-game one, else the usual one.
@@ -368,9 +365,10 @@ impl Automation {
             (Some(a), Some(b)) => Some(a.max(b)),
             (a, b) => a.or(b),
         };
-        // Smoothed: the first reading is taken as is, later ones move it a share of the way.
+        // Smoothed, so a momentary spike tints the lights a little instead of flashing them:
+        // the first reading is taken as is, later ones move it a share of the way.
         let hottest = match (hottest, self.light_temp) {
-            (Some(t), Some(prev)) => Some(prev + (t - prev) * LIGHT_TEMP_ALPHA),
+            (Some(t), Some(prev)) => Some(prev + (t - prev) * crate::fade::pace(cfg.speed).temp_alpha),
             (t, _) => t,
         };
         self.light_temp = hottest;
@@ -384,11 +382,11 @@ impl Automation {
         if cfg.mode == "temperature" {
             // Every tick: the fader glides to a new colour instead of jumping to it.
             let (r, g, b) = temperature_target(cfg, hottest);
-            state.lighting.fade_to([r, g, b], cfg.brightness);
+            state.lighting.fade_to([r, g, b], cfg.brightness, cfg.speed);
             self.last_rgb = Some(cmd);
         } else if cfg.mode == "breathing" {
             // The fader keeps breathing on its own until something else is sent.
-            state.lighting.breathe([cfg.r, cfg.g, cfg.b], cfg.brightness);
+            state.lighting.breathe([cfg.r, cfg.g, cfg.b], cfg.brightness, cfg.speed);
             self.last_rgb = Some(cmd);
         } else if state.lighting.send_now(&cmd, rgb_shown(cfg)).is_ok() {
             self.last_rgb = Some(cmd);
@@ -479,13 +477,13 @@ mod tests {
         assert_eq!(temperature_color(95.0, &d), (255, 0, 0));
         let (r, g, _) = temperature_color(75.0, &d);
         assert!(r == 255 && g > 150);
-        let cfg = RgbConfig { mode: "temperature".into(), r: 1, g: 2, b: 3, brightness: 4, temp_stops: None };
+        let cfg = RgbConfig { mode: "temperature".into(), r: 1, g: 2, b: 3, brightness: 4, temp_stops: None, speed: 2 };
         assert_eq!(rgb_command(&cfg, Some(95.0)), "rgb 255 0 0 4 0");
         assert_eq!(rgb_command(&cfg, None), "rgb 1 2 3 4 0");
         let off = RgbConfig { mode: "off".into(), ..cfg.clone() };
         assert_eq!(rgb_command(&off, None), "rgb 1 2 3 0 0");
         let rainbow = RgbConfig { mode: "rainbow".into(), ..cfg };
-        assert_eq!(rgb_command(&rainbow, None), "rgb 1 2 3 4 1");
+        assert_eq!(rgb_command(&rainbow, None), "rgb 1 2 3 4 1 2");
     }
 
     #[test]
@@ -522,7 +520,7 @@ mod tests {
         let s = |temp_c: f32, r: u8, g: u8, b: u8| TempStop { temp_c, r, g, b };
         // Green when cool, blue in between, red when hot.
         let stops = vec![s(40.0, 0, 255, 0), s(60.0, 0, 0, 255), s(80.0, 255, 0, 0)];
-        let cfg = RgbConfig { mode: "temperature".into(), r: 9, g: 9, b: 9, brightness: 5, temp_stops: Some(stops.clone()) };
+        let cfg = RgbConfig { mode: "temperature".into(), r: 9, g: 9, b: 9, brightness: 5, temp_stops: Some(stops.clone()), speed: 3 };
         assert_eq!(rgb_command(&cfg, Some(30.0)), "rgb 0 255 0 5 0");
         assert_eq!(rgb_command(&cfg, Some(60.0)), "rgb 0 0 255 5 0");
         assert_eq!(rgb_command(&cfg, Some(90.0)), "rgb 255 0 0 5 0");

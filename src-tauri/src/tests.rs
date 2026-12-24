@@ -451,8 +451,19 @@ fn light_schedule_probes_this_machine() {
 }
 
 #[test]
+fn lighting_saved_before_the_speed_setting_keeps_its_speed() {
+    let old = r#"{"mode":"rainbow","r":1,"g":2,"b":3,"brightness":4}"#;
+    let cfg: state::RgbConfig = serde_json::from_str(old).unwrap();
+    assert_eq!(cfg.speed, crate::fade::SPEED_NORMAL);
+    assert!(crate::check_rgb(&cfg).is_ok());
+    for speed in [0, 6] {
+        assert!(crate::check_rgb(&state::RgbConfig { speed, ..cfg.clone() }).is_err(), "{speed}");
+    }
+}
+
+#[test]
 fn breathing_command_and_turnaround() {
-    let cfg = state::RgbConfig { mode: "breathing".into(), r: 200, g: 100, b: 0, brightness: 4, temp_stops: None };
+    let cfg = state::RgbConfig { mode: "breathing".into(), r: 200, g: 100, b: 0, brightness: 4, temp_stops: None, speed: 3 };
     assert_eq!(automation::rgb_command(&cfg, Some(90.0)), "breathe 200 100 0 4");
     let hi = [200.0, 100.0, 0.0];
     let lo = hi.map(|v: f32| (v * crate::fade::BREATH_LOW).round());
@@ -557,9 +568,9 @@ fn live_lights() {
     assert!(crate::util::wait_until(Duration::from_secs(40), || b.is_running()), "{:?}", b.state().message);
     println!("own lighting connection: {}", b.has_light_line());
     let lights = crate::fade::Lighting::new(b.clone());
-    let cfg = state::RgbConfig { mode: "temperature".into(), r: 0, g: 0, b: 0, brightness: 10, temp_stops: None };
+    let cfg = state::RgbConfig { mode: "temperature".into(), r: 0, g: 0, b: 0, brightness: 10, temp_stops: None, speed: 3 };
     for _ in 0..3 {
-        lights.breathe([255, 0, 120], 10);
+        lights.breathe([255, 0, 120], 10, 3);
         for _ in 0..15 {
             b.poll();
             std::thread::sleep(Duration::from_secs(1));
@@ -568,7 +579,7 @@ fn live_lights() {
         for i in 0..20 {
             b.poll();
             let (r, g, bl) = crate::automation::temperature_target(&cfg, Some(40.0 + i as f32 * 2.6));
-            lights.fade_to([r, g, bl], 10);
+            lights.fade_to([r, g, bl], 10, 3);
             std::thread::sleep(Duration::from_secs(1));
         }
     }

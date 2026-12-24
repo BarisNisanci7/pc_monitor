@@ -60,6 +60,7 @@ const en: Record<string, string> = {
   "Bilinmeyen fan profili: {preset}": "Unknown fan profile: {preset}",
   "Geçersiz fan profili: {preset}": "Invalid fan profile: {preset}",
   "Geçersiz aydınlatma modu": "Invalid lighting mode",
+  "Efekt hızı 1 ile 5 arasında olmalı": "The effect speed must be between 1 and 5",
   "Kısayol atanamadı ({hotkey}): {error}": "Couldn't assign the shortcut ({hotkey}): {error}",
   "Geçersiz ekran renk modu": "Invalid screen colour mode",
   "Geçersiz dil": "Invalid language",

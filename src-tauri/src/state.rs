@@ -194,6 +194,13 @@ pub struct RgbConfig {
     /// Colour stops of the temperature mode, in rising temperature; None = the built-in ramp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub temp_stops: Option<Vec<TempStop>>,
+    /// How fast the moving modes go: 1 (slow) to 5 (fast). 3 is the speed they had before this setting.
+    #[serde(default = "normal_light_speed")]
+    pub speed: u8,
+}
+
+fn normal_light_speed() -> u8 {
+    crate::fade::SPEED_NORMAL
 }
 
 /// One point of the temperature colour ramp: at `temp_c` the lights show (r, g, b).

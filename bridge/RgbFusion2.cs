@@ -27,6 +27,13 @@ namespace PcmBridge
 
         private const byte EffectStatic = 1;
         private const byte EffectColorCycle = 4;
+        /// <summary>
+        /// Colour cycle for speeds 1 (slow) to 5 (fast): ms spent on each colour, within OpenRGB's range
+        /// (300-1200), and how much of that is the fade to the next one. OpenRGB always fades for 200 ms
+        /// less; at the fast end that leaves so little that the colours jump, so there the fade fills it.
+        /// </summary>
+        private static readonly int[] CyclePeriods = { 1200, 900, 700, 500, 300 };
+        private static readonly int[] CycleFades = { 1000, 700, 500, 500, 300 };
 
         public const int BrightnessMax = 10;
 
@@ -159,8 +166,11 @@ namespace PcmBridge
         /// <summary>Colours are arriving one after another.</summary>
         private bool Fading => _applied && !Rainbow && unchecked(Environment.TickCount - _setAt) < FadeGapMs;
 
-        /// <summary>Static colour (or colour cycle) on every zone. brightness 0..BrightnessMax, 0 = off.</summary>
-        public void Set(int r, int g, int b, int brightness, bool rainbow)
+        /// <summary>
+        /// Static colour (or colour cycle) on every zone. brightness 0..BrightnessMax, 0 = off;
+        /// speed 1..5 is for the colour cycle.
+        /// </summary>
+        public void Set(int r, int g, int b, int brightness, bool rainbow, int speed = 3)
         {
             if (!Supported) throw new InvalidOperationException("RGB Fusion denetleyicisi bulunamadı");
             r = Clamp(r, 0, 255); g = Clamp(g, 0, 255); b = Clamp(b, 0, 255);
@@ -190,10 +200,9 @@ namespace PcmBridge
                     PutU32(p, 14, (uint)((r << 16) | (g << 8) | b));
                     if (rainbow)
                     {
-                        const int speed = 4; // OpenRGB scale 0..9
-                        int period = speed * 100 + 300;
-                        PutU16(p, 22, period);
-                        PutU16(p, 24, period - 200);
+                        int cycle = Clamp(speed, 1, CyclePeriods.Length) - 1;
+                        PutU16(p, 22, CyclePeriods[cycle]);
+                        PutU16(p, 24, CycleFades[cycle]);
                         p[30] = 7;
                     }
                     Write(p);
