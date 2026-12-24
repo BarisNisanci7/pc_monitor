@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 import { call, usePoll, useSettings } from "../lib/store";
 import { DASH, fmtTime } from "../lib/format";
 import { t, tb } from "../lib/i18n";
-import type { BridgeState, NetApp, NetConn, NetRule, NetSnapshot, NetView, NewAppsView } from "../lib/types";
+import type { BridgeState, NetApp, NetConn, NetRule, NetSnapshot, NetView, NewAppsView, WifiInfo } from "../lib/types";
 import { NetworkCard, fmtRate } from "../components/NetworkCard";
 import { Badge, Btn, Card, Empty, Field, Input, Modal, Notice, PageHeader, Stat, Toggle, cx } from "../components/ui";
 
@@ -13,6 +13,8 @@ const fmtKbps = (k: number) => (k >= 1000 ? `${+(k / 1000).toFixed(1)} Mbit/s` :
 const fmtEndpoint = (c: NetConn) => (c.addr.includes(":") ? `[${c.addr}]:${c.port}` : `${c.addr}:${c.port}`);
 const PROTECTED = ["pc-monitor.exe", "pcmbridge.exe", "svchost.exe", "lsass.exe", "services.exe", "wininit.exe", "csrss.exe"];
 const ruleable = (name: string) => name.toLowerCase().endsWith(".exe") && !PROTECTED.includes(name.toLowerCase());
+/** So many that the speed below the list still shows without scrolling. */
+const FIRST_APPS = 10;
 const PRESETS = [512, 1000, 2000, 5000, 10000, 20000];
 
 function signalColor(pct: number | null): string {
@@ -22,70 +24,66 @@ function signalColor(pct: number | null): string {
   return "var(--color-ok)";
 }
 
-function WifiCard({ snap }: { snap: NetSnapshot | null }) {
-  const w = snap?.wifi;
+function WifiCard({ w }: { w: WifiInfo }) {
   const [settings, update] = useSettings();
   const details = settings?.wifiDetails ?? false;
   return (
     <Card title={t("Kablosuz bağlantı")} icon={<Wifi />} bodyClass="flex flex-col gap-3">
-      {!w ? (
-        <Empty>{snap ? t("Kablosuz ağa bağlı değil") : t("Okunuyor…")}</Empty>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 gap-3">
-            <Stat label={t("Sinyal")} value={w.signal ?? DASH} unit={w.signal != null ? "%" : undefined} color={signalColor(w.signal)} />
-            <Stat label="RSSI" value={w.rssiDbm ?? DASH} unit={w.rssiDbm != null ? "dBm" : undefined} />
-            <Stat label={t("Bant / kanal")} value={w.band ?? DASH} unit={w.channel != null ? t("kanal {n}", { n: w.channel }) : undefined} />
-            {details && <Stat label={t("Ağ adı")} value={w.ssid ?? DASH} />}
-          </div>
-          <div className="num flex flex-wrap gap-x-4 gap-y-1 text-xs text-dim">
-            <span className="truncate">{w.adapter}</span>
-            {w.standard && <span>{w.standard}</span>}
-            {w.rxMbps != null && <span>{t("Alma {rx} / gönderme {tx} Mbit/s", { rx: Math.round(w.rxMbps), tx: Math.round(w.txMbps ?? 0) })}</span>}
-          </div>
-          {w.locationBlocked && (
-            <p className="text-[11px] leading-snug text-faint">
-              {t("Windows ağ adını ve Wi-Fi standardını yalnızca konum izni açıkken verir (Ayarlar › Gizlilik › Konum › Masaüstü uygulamalarının konumunuza erişmesine izin ver). Sinyal, bant ve kanal izin olmadan da görünür.")}
-            </p>
-          )}
-          <div className="flex items-center gap-3">
-            <Btn small variant="ghost" disabled={!settings} onClick={() => update({ wifiDetails: !details })}>
-              {details ? t("Ağ adını gizle") : t("Ağ adını göster")}
-            </Btn>
-            {!details && (
-              <span className="text-[11px] leading-snug text-faint">
-                {t("Ağ adını okumak için Windows konum izni ister. Uygulama konumunuza bakmaz.")}
-              </span>
-            )}
-          </div>
-        </>
+      <div className="grid grid-cols-2 gap-3">
+        <Stat label={t("Sinyal")} value={w.signal ?? DASH} unit={w.signal != null ? "%" : undefined} color={signalColor(w.signal)} />
+        <Stat label="RSSI" value={w.rssiDbm ?? DASH} unit={w.rssiDbm != null ? "dBm" : undefined} />
+        <Stat label={t("Bant / kanal")} value={w.band ?? DASH} unit={w.channel != null ? t("kanal {n}", { n: w.channel }) : undefined} />
+        {details && <Stat label={t("Ağ adı")} value={w.ssid ?? DASH} />}
+      </div>
+      <div className="num flex flex-wrap gap-x-4 gap-y-1 text-xs text-dim">
+        <span className="truncate">{w.adapter}</span>
+        {w.standard && <span>{w.standard}</span>}
+        {w.rxMbps != null && <span>{t("Alma {rx} / gönderme {tx} Mbit/s", { rx: Math.round(w.rxMbps), tx: Math.round(w.txMbps ?? 0) })}</span>}
+      </div>
+      {w.locationBlocked && (
+        <p className="text-[11px] leading-snug text-faint">
+          {t("Windows ağ adını ve Wi-Fi standardını yalnızca konum izni açıkken verir (Ayarlar › Gizlilik › Konum › Masaüstü uygulamalarının konumunuza erişmesine izin ver). Sinyal, bant ve kanal izin olmadan da görünür.")}
+        </p>
       )}
+      <div className="flex items-center gap-3">
+        <Btn small variant="ghost" disabled={!settings} onClick={() => update({ wifiDetails: !details })}>
+          {details ? t("Ağ adını gizle") : t("Ağ adını göster")}
+        </Btn>
+        {!details && (
+          <span className="text-[11px] leading-snug text-faint">
+            {t("Ağ adını okumak için Windows konum izni ister. Uygulama konumunuza bakmaz.")}
+          </span>
+        )}
+      </div>
     </Card>
   );
 }
 
 function GameServerCard({ snap, view }: { snap: NetSnapshot | null; view: NetView | null }) {
   const g = snap?.game;
-  return (
-    <Card title={t("Oyun sunucusu")} icon={<Gamepad2 />} bodyClass="flex flex-col gap-3">
-      {g ? (
-        <>
-          <div className="grid grid-cols-2 gap-3">
-            <Stat label={t("Ping")} value={g.pingMs ?? DASH} unit={g.pingMs != null ? "ms" : undefined} color={g.pingMs == null ? undefined : g.pingMs >= 100 ? "var(--color-hot)" : g.pingMs >= 50 ? "var(--color-warn)" : "var(--color-ok)"} />
-            <Stat label={t("Trafik")} value={`↓${fmtRate(g.rxBps)}`} unit={`↑${fmtRate(g.txBps)}`} />
-          </div>
-          <div className="num text-xs text-dim">
-            {g.game} · {g.process} · {g.proto.toUpperCase()} {g.remote}:{g.port}
-          </div>
-          {g.pingMs == null && <p className="text-[11px] leading-snug text-faint">{t("Bu sunucu ping isteklerine yanıt vermiyor; birçok oyun sunucusu bunu kapatır.")}</p>}
-        </>
-      ) : (
-        <Empty>
+  // Nothing to show most of the time: then one line instead of an empty card.
+  if (!g)
+    return (
+      <Card className="flex-1" bodyClass="flex flex-1 items-center gap-2.5 px-4 py-3 text-xs text-dim">
+        <Gamepad2 className="size-4 shrink-0 text-faint" />
+        <p className="leading-snug">
+          <span className="font-medium text-text">{t("Oyun sunucusu")}:</span>{" "}
           {!view?.running || !view.available
             ? t("Oyunun bağlandığı sunucu, sensör köprüsü yönetici olarak çalışırken bir oyun oturumu sırasında burada görünür.")
             : t("Şu an çalışan bir oyun yok.")}
-        </Empty>
-      )}
+        </p>
+      </Card>
+    );
+  return (
+    <Card title={t("Oyun sunucusu")} icon={<Gamepad2 />} className="flex-1" bodyClass="flex flex-col gap-3">
+      <div className="grid grid-cols-2 gap-3">
+        <Stat label={t("Ping")} value={g.pingMs ?? DASH} unit={g.pingMs != null ? "ms" : undefined} color={g.pingMs == null ? undefined : g.pingMs >= 100 ? "var(--color-hot)" : g.pingMs >= 50 ? "var(--color-warn)" : "var(--color-ok)"} />
+        <Stat label={t("Trafik")} value={`↓${fmtRate(g.rxBps)}`} unit={`↑${fmtRate(g.txBps)}`} />
+      </div>
+      <div className="num text-xs text-dim">
+        {g.game} · {g.process} · {g.proto.toUpperCase()} {g.remote}:{g.port}
+      </div>
+      {g.pingMs == null && <p className="text-[11px] leading-snug text-faint">{t("Bu sunucu ping isteklerine yanıt vermiyor; birçok oyun sunucusu bunu kapatır.")}</p>}
     </Card>
   );
 }
@@ -397,9 +395,10 @@ export default function Network() {
   const ordered = useHeldOrder(all, (a) => a.name.toLowerCase(), held);
   const q = query.trim().toLowerCase();
   const apps = ordered.filter((a) => !q || a.name.toLowerCase().includes(q) || (a.remote ?? "").includes(q) || (a.remoteHost ?? "").toLowerCase().includes(q));
-  const shown = showAll ? apps : apps.slice(0, 15);
+  const shown = showAll ? apps : apps.slice(0, FIRST_APPS);
   const running = bridge?.status === "running";
   const status = view.data?.rules;
+  const wifi = snap.data?.wifi;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -415,14 +414,6 @@ export default function Network() {
         }
       />
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto pr-1 [&>*]:shrink-0">
-        <div className="grid grid-cols-12 gap-4">
-          <NetworkCard className="col-span-12 xl:col-span-7" />
-          <div className="col-span-12 flex flex-col gap-4 xl:col-span-5">
-            <WifiCard snap={snap.data} />
-            <GameServerCard snap={snap.data} view={view.data} />
-          </div>
-        </div>
-
         <Card
           title={t("Uygulamalar")}
           icon={<Gauge />}
@@ -489,7 +480,7 @@ export default function Network() {
                   })}
                 </tbody>
               </table>
-              {apps.length > 15 && (
+              {apps.length > FIRST_APPS && (
                 <button className="cursor-pointer border-t border-line/60 py-2 text-xs text-dim hover:text-text" onClick={() => setShowAll(!showAll)}>
                   {showAll ? t("Daha az göster") : t("Tümünü göster ({n})", { n: apps.length })}
                 </button>
@@ -497,6 +488,14 @@ export default function Network() {
             </>
           )}
         </Card>
+
+        <div className="grid grid-cols-12 gap-4">
+          <NetworkCard title={t("Hız ve ping")} className={cx("col-span-12", wifi && "xl:col-span-7")} />
+          <div className={cx("col-span-12 flex flex-col gap-4", wifi && "xl:col-span-5")}>
+            {wifi && <WifiCard w={wifi} />}
+            <GameServerCard snap={snap.data} view={view.data} />
+          </div>
+        </div>
 
         {view.data?.running && view.data.available && <NewAppsCard onRule={(app, path) => setEditing({ app, path })} />}
 

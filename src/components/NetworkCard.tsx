@@ -31,7 +31,7 @@ function pingColor(ms: number | null | undefined): string {
 }
 
 /** Live download / upload of the connected adapters and the round-trip time to a host. */
-export function NetworkCard({ className }: { className?: string }) {
+export function NetworkCard({ title = t("Ağ"), className }: { title?: string; className?: string }) {
   const [settings, update] = useSettings();
   const net = usePoll<NetSnapshot>(() => api.getNetwork(), 2000);
   const [hist, setHist] = useState<{ rx: (number | null)[]; tx: (number | null)[]; ping: (number | null)[] }>({ rx: [], tx: [], ping: [] });
@@ -59,6 +59,9 @@ export function NetworkCard({ className }: { className?: string }) {
   const avg = answered.length ? Math.round(answered.reduce((a, b) => a + b, 0) / answered.length) : null;
   const jitter = answered.length > 1 ? Math.round(answered.slice(1).reduce((s, p, i) => s + Math.abs(p - answered[i]), 0) / (answered.length - 1)) : null;
 
+  const connected = d?.adapters.filter((a) => a.connected) ?? [];
+  const idle = d?.adapters.filter((a) => !a.connected) ?? [];
+
   const saveHost = () => {
     if (host == null || !settings) return;
     if (host.trim() !== settings.pingHost) update({ pingHost: host.trim() });
@@ -66,7 +69,7 @@ export function NetworkCard({ className }: { className?: string }) {
   };
 
   return (
-    <Card title={t("Ağ")} icon={<Network />} className={className} bodyClass="flex flex-col gap-3 p-4">
+    <Card title={title} icon={<Network />} className={className} bodyClass="flex flex-col gap-3 p-4">
       {!d ? (
         <Empty>{net.error ?? t("Okunuyor…")}</Empty>
       ) : (
@@ -120,24 +123,29 @@ export function NetworkCard({ className }: { className?: string }) {
           </div>
           {d.pingError && <div className="text-xs text-warn">{tb(d.pingError)}</div>}
           <div className="flex flex-col gap-1.5 border-t border-line/60 pt-3">
-            {d.adapters.map((a) => (
+            {connected.map((a) => (
               <div key={a.index} className="flex flex-wrap items-center gap-2 text-xs">
-                <span className={a.connected ? "font-medium" : "text-faint"}>{a.name}</span>
-                <Badge tone={a.connected ? "ok" : "dim"}>{a.connected ? KIND[a.kind] ?? a.kind : t("Bağlı değil")}</Badge>
+                <span className="font-medium">{a.name}</span>
+                <Badge tone="ok">{KIND[a.kind] ?? a.kind}</Badge>
                 <span className="truncate text-faint">{a.description}</span>
-                {a.connected && (
-                  <span className="num ml-auto text-dim">
-                    {a.linkMbps != null && `${t("Bağlantı")} ${a.linkMbps >= 1000 ? (a.linkMbps / 1000).toFixed(1) + " Gbit/s" : a.linkMbps.toFixed(0) + " Mbit/s"} · `}
-                    {t("Toplam")} ↓{fmtTotal(a.rxTotal)} ↑{fmtTotal(a.txTotal)}
-                  </span>
-                )}
+                <span className="num ml-auto text-dim">
+                  {a.linkMbps != null && `${t("Bağlantı")} ${a.linkMbps >= 1000 ? (a.linkMbps / 1000).toFixed(1) + " Gbit/s" : a.linkMbps.toFixed(0) + " Mbit/s"} · `}
+                  {t("Toplam")} ↓{fmtTotal(a.rxTotal)} ↑{fmtTotal(a.txTotal)}
+                </span>
               </div>
             ))}
+            {/* One Wi-Fi card can show up as five adapters: all that are not connected share a line. */}
+            {idle.length > 0 && (
+              <div className="flex items-center gap-2 text-xs text-faint" title={idle.map((a) => `${a.name}: ${a.description}`).join("\n")}>
+                <Badge>{t("Bağlı değil")}</Badge>
+                <span className="min-w-0 truncate">{idle.map((a) => a.name).join(", ")}</span>
+              </div>
+            )}
             {!d.adapters.length && <Empty>{t("Ağ bağdaştırıcısı bulunamadı")}</Empty>}
           </div>
           {settings && (
             <label className="flex items-center gap-2 text-xs text-dim">
-              {t("Ping adresi")}
+              <span className="shrink-0">{t("Ping adresi")}</span>
               <Input
                 className="h-7 w-40 text-xs"
                 value={host ?? settings.pingHost}

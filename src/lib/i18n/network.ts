@@ -1,7 +1,7 @@
 // Network page (Wi-Fi, game server, per-app traffic, network rules) and its backend messages.
 const en: Record<string, string> = {
   "Kablosuz bağlantı": "Wireless connection",
-  "Kablosuz ağa bağlı değil": "Not connected to Wi-Fi",
+  "Hız ve ping": "Speed and ping",
   "Sinyal": "Signal",
   "Bant / kanal": "Band / channel",
   "kanal {n}": "channel {n}",
