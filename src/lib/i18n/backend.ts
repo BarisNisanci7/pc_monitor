@@ -58,7 +58,9 @@ const en: Record<string, string> = {
   "Geçersiz fan değeri": "Invalid fan value",
   "Eğri en az iki nokta içermeli": "The curve needs at least two points",
   "Bilinmeyen fan profili: {preset}": "Unknown fan profile: {preset}",
+  "Bilinmeyen profil: {id}": "Unknown profile: {id}",
   "Geçersiz fan profili: {preset}": "Invalid fan profile: {preset}",
+  "Geçersiz parlaklık: %{percent}": "Invalid brightness: {percent}%",
   "Geçersiz aydınlatma modu": "Invalid lighting mode",
   "Efekt hızı 1 ile 5 arasında olmalı": "The effect speed must be between 1 and 5",
   "Kısayol atanamadı ({hotkey}): {error}": "Couldn't assign the shortcut ({hotkey}): {error}",
@@ -109,6 +111,29 @@ const en: Record<string, string> = {
   "Boşta kalma süresi en fazla 240 dakika olabilir": "The idle time can be at most 240 minutes",
   "Saatler SS:DD biçiminde olmalı (ör. 23:00)": "Times must be in HH:MM format (e.g. 23:00)",
   "Başlangıç ve bitiş saati aynı olamaz": "The start and end times can't be the same",
+
+  // ---------- nightfan.rs ----------
+  "Gece fan sınırı %30 ile %90 arasında olmalı": "The night fan limit must be between 30% and 90%",
+
+  // ---------- fantest.rs ----------
+  "Pompa ölçülmez: durması işlemciyi hızla ısıtır": "Pumps are not measured: the CPU heats up quickly when one stops",
+  "Dizüstü fanları ölçülmez: durmaları işlemciyi hızla ısıtır": "Laptop fans are not measured: the CPU heats up quickly when they stop",
+  "Bu fan devrini bildirmiyor, ölçülemez": "This fan does not report its speed, so it can't be measured",
+  "Oyun sırasında fan ölçülmez": "Fans are not measured during a game",
+  "İşlemci sıcaklığı okunamadan fan ölçülmez": "Fans are not measured while the CPU temperature can't be read",
+  "Bilgisayar şu an sıcak: ölçüm için işlemci ve ekran kartı 75°C'nin altında olmalı": "The computer is warm right now: the CPU and GPU must be below 75°C to measure",
+  "Fan bulunamadı": "Fan not found",
+  "Şu an başka bir fan deneniyor": "Another fan is being tried out right now",
+  "Bu fan şu an deneniyor": "This fan is being tried out right now",
+  "Fan adı en fazla 40 karakter olabilir": "A fan name can have at most 40 characters",
+
+  // ---------- turbo.rs, shortcuts.rs ----------
+  "Denetlenebilen fan bulunamadı": "No fan that can be controlled was found",
+  "Turbo soğutma sürüyor; önce onu durdurun": "Turbo cooling is running; stop it first",
+  "Bu tuşlar kısayol olamaz: {keys}": "These keys can't be a shortcut: {keys}",
+  "Bu kısayol başka bir iş için kullanılıyor: {keys}": "This shortcut is already used for something else: {keys}",
+  "Önce Aydınlatma sayfasından bir ışık seçin": "Pick a light on the Lighting page first",
+  "Işıklar zaten kapalı; açmak için Aydınlatma sayfasından bir ışık seçin": "The lights are already off; pick a light on the Lighting page to turn them on",
 
   // ---------- logs.rs: log analysis rules ----------
   "Eksik bağımlılık": "Missing dependency",
@@ -268,6 +293,10 @@ const en: Record<string, string> = {
   "Dizüstü EC (Clevo)": "Laptop EC (Clevo)",
   "CPU Fanı": "CPU Fan",
   "GPU Fanı": "GPU Fan",
+  // cooling guard
+  "Kritik sıcaklık 70 ile 110 °C arasında olmalı (0 = kapalı)": "The critical temperature must be between 70 and 110 °C (0 = off)",
+  "Kapatma süresi 1 ile 30 dakika arasında olmalı": "The time before shutting down must be between 1 and 30 minutes",
+  "Kapatma iptal edilemedi: {error}": "Couldn't cancel the shutdown: {error}",
   // update, settings backup
   "{name} açıkken güncelleme kurulmaz; önce oyunu kapatın": "Updates are not installed while {name} is running; close the game first",
   "Sensör köprüsü kapanmadı; güncelleme kurulmadı. Uygulamayı kapatıp yeniden deneyin.": "The sensor bridge did not close, so the update was not installed. Close the app and try again.",

@@ -17,7 +17,7 @@ function describe(s: BackupSection, b: BackupPreview): { label: string; hint: st
     case "fans":
       return {
         label: t("Fan profili ve eğrileri ({n})", { n: b.fanCurves }),
-        hint: b.sameMachine ? t("Şimdiki eğrilerin yerine geçer.") : t("Yedek başka bir bilgisayardan. Fanların adı ve sınırı farklı olabilir, bu yüzden kapalı geldi."),
+        hint: b.sameMachine ? t("Şimdiki eğrilerin yerine geçer. Soğutma koruması, gece sınırı ve fan adları da gelir.") : t("Yedek başka bir bilgisayardan. Fanların adı ve sınırı farklı olabilir, bu yüzden kapalı geldi."),
       };
     case "lights":
       return { label: t("Aydınlatma"), hint: t("Renkler ve ışıkların kapanma saatleri.") };

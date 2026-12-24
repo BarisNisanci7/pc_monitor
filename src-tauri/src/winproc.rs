@@ -142,6 +142,7 @@ extern "system" {
     fn LocalFree(mem: *mut c_void) -> *mut c_void;
 }
 
+pub const PLAN_BALANCED: &str = "381b4222-f694-41f0-9685-ff5bb260df2e";
 pub const PLAN_HIGH_PERFORMANCE: &str = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
 
 #[derive(Serialize, Clone, Debug)]
@@ -175,6 +176,17 @@ fn guid_from_string(s: &str) -> Option<GUID> {
         data3: u16::from_str_radix(&hex[12..16], 16).ok()?,
         data4: d4,
     })
+}
+
+/// Whether the calling thread shows a menu right now.
+pub fn menu_open() -> bool {
+    use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetGUIThreadInfo, GUITHREADINFO, GUI_INMENUMODE, GUI_POPUPMENUMODE};
+    unsafe {
+        let mut info: GUITHREADINFO = std::mem::zeroed();
+        info.cbSize = size_of::<GUITHREADINFO>() as u32;
+        GetGUIThreadInfo(GetCurrentThreadId(), &mut info) != 0 && info.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE) != 0
+    }
 }
 
 pub fn active_power_plan() -> Option<String> {

@@ -153,6 +153,8 @@ const en: Record<string, string> = {
 
   // LightScheduleCard
   "SS:DD": "HH:MM",
+  "Başlangıç saati": "Start time",
+  "Bitiş saati": "End time",
   "Işık Zamanlaması": "Light Schedule",
   "Ekran kilitlenince ışıkları kapat": "Turn lights off when the screen locks",
   "Kilit açılınca seçtiğiniz mod geri gelir.": "Your chosen mode returns when you unlock.",

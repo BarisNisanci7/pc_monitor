@@ -47,12 +47,17 @@ pub fn validate(s: &LightSchedule) -> Result<(), String> {
         return Err("Boşta kalma süresi en fazla 240 dakika olabilir".into());
     }
     if s.hours_enabled {
-        let (Some(a), Some(b)) = (parse_hhmm(&s.off_from), parse_hhmm(&s.off_to)) else {
-            return Err("Saatler SS:DD biçiminde olmalı (ör. 23:00)".into());
-        };
-        if a == b {
-            return Err("Başlangıç ve bitiş saati aynı olamaz".into());
-        }
+        check_hours(&s.off_from, &s.off_to)?;
+    }
+    Ok(())
+}
+
+pub fn check_hours(from: &str, to: &str) -> Result<(), String> {
+    let (Some(a), Some(b)) = (parse_hhmm(from), parse_hhmm(to)) else {
+        return Err("Saatler SS:DD biçiminde olmalı (ör. 23:00)".into());
+    };
+    if a == b {
+        return Err("Başlangıç ve bitiş saati aynı olamaz".into());
     }
     Ok(())
 }
@@ -64,6 +69,11 @@ pub fn in_window(now: u32, from: u32, to: u32) -> bool {
     } else {
         now >= from || now < to
     }
+}
+
+/// The same for "HH:MM" texts; false when they are unusable.
+pub fn in_hours(now: u32, from: &str, to: &str) -> bool {
+    matches!((parse_hhmm(from), parse_hhmm(to)), (Some(a), Some(b)) if a != b && in_window(now, a, b))
 }
 
 /// What the system looks like right now.
@@ -84,14 +94,7 @@ pub fn off_reason(s: &LightSchedule, p: &Probe) -> Option<&'static str> {
     if s.idle_minutes > 0 && !p.in_game && p.idle_secs >= s.idle_minutes * 60 {
         return Some("idle");
     }
-    if s.hours_enabled {
-        if let (Some(a), Some(b)) = (parse_hhmm(&s.off_from), parse_hhmm(&s.off_to)) {
-            if a != b && in_window(p.minute_of_day, a, b) {
-                return Some("hours");
-            }
-        }
-    }
-    None
+    (s.hours_enabled && in_hours(p.minute_of_day, &s.off_from, &s.off_to)).then_some("hours")
 }
 
 /// The lock screen (and a UAC prompt) runs on the secure desktop, which a normal

@@ -20,6 +20,8 @@ const en: Record<string, string> = {
   "Süre, FPS ve en yüksek sıcaklıklar bildirim olarak gelir. Kapalıyken de Oyun Geçmişi sayfasına kaydedilir.": "Play time, FPS and peak temperatures arrive as a notification. Sessions are saved to the Play History page either way.",
   "Soğutma zayıflayınca bildir": "Notify when cooling gets weaker",
   "İşlemci ya da ekran kartı aynı yükte eskisinden en az 5°C daha sıcaksa ayda en çok bir kez bildirir. İlk üç hafta yalnızca veri toplar.": "Notifies at most once a month when the CPU or GPU runs at least 5°C warmer than before at the same load. The first three weeks only collect data.",
+  "Donanım hatası olunca bildir": "Notify on hardware errors",
+  "Windows işlemci, bellek ya da PCIe hatası (WHEA) kaydedince bildirir. Düzeltilen hatalar için parça başına günde en çok bir kez; oyundaysanız oyundan sonra.": "Notifies when Windows records a processor, memory or PCIe error (WHEA). Corrected errors at most once a day per part; while you play, after the game.",
   "Yeni bir uygulama internete çıkınca bildir": "Notify when a new app goes online",
   "İlk üç gün bilgisayarınızdaki uygulamaları öğrenir. Windows'un kendi bileşenleri sayılmaz. Sensör köprüsü gerekir.": "The first three days learn the apps on your computer. Windows' own components do not count. Needs the sensor bridge.",
   "Bir sorun bildirirken bu klasördeki son dosyayı ekleyin. Kayıtlar yalnızca bu bilgisayarda durur.": "Attach the latest file in this folder when you report a problem. Logs stay on this computer.",

@@ -4,6 +4,7 @@ import { useHardware, useSettings, useTelemetry } from "../lib/store";
 import { fanPresetLabel, fmt, fmtMb, pct, tail, tempColor } from "../lib/format";
 import { Bar, CoreGrid, Legend, LineChart, RingGauge, Sparkline } from "../components/charts";
 import { Badge, Card, Empty, PageHeader, Stat } from "../components/ui";
+import { QuickProfileCard } from "../components/QuickProfileCard";
 import { NetworkCard } from "../components/NetworkCard";
 import { t } from "../lib/i18n";
 
@@ -91,6 +92,7 @@ export default function Dashboard() {
         }
       />
       <div className="-mr-2 grid min-h-0 flex-1 grid-cols-12 gap-4 overflow-auto pb-1 pr-2" style={{ gridAutoRows: "min-content" }}>
+        <QuickProfileCard className="col-span-12" />
         <MetricTile
           icon={<Cpu />}
           name={t("İşlemci")}

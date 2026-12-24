@@ -179,6 +179,9 @@ pub(crate) fn curve_target(points: &[(f32, f32)], temp: f32) -> Option<f32> {
     pts.last().map(|p| p.1)
 }
 
+/// Curve source: the hotter of CPU and GPU instead of one sensor.
+pub const HOTTEST: &str = "hottest";
+
 /// Seconds of temperature a fan curve averages over (one sample per tick).
 pub(crate) const FAN_TEMP_WINDOW: usize = 8;
 /// Most a curve-driven fan may change per tick, in percentage points.
@@ -223,15 +226,41 @@ impl FanSmoother {
     }
 }
 
-pub(crate) fn apply_fan_curves(state: &AppState, poll: &Poll) {
+/// The temperature to steer by: a rise counts at once, a fall only once it leaves the
+/// hysteresis band. Until then the fan still goes where the last one sends it.
+pub(crate) fn held(temp: f32, last: Option<f32>, band: f32) -> f32 {
+    last.filter(|l| temp < *l && l - temp < band).unwrap_or(temp)
+}
+
+/// A duty kept under the night limit. Slowing a pump down is never worth it.
+pub(crate) fn within(target: f32, limit: Option<f32>, fan: &crate::bridge::FanControl) -> f32 {
+    let top = limit.filter(|_| !fan.is_pump()).unwrap_or(100.0);
+    target.clamp(0.0, top)
+}
+
+pub(crate) fn hotter(cpu: Option<f32>, gpu: Option<f32>) -> Option<f32> {
+    match (cpu, gpu) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+/// `hottest`: the hotter of CPU and GPU. `limit`: most a fan may run at now, pumps aside.
+/// `busy`: a fan being tried out, which is left alone.
+pub(crate) fn apply_fan_curves(state: &AppState, poll: &Poll, hottest: Option<f32>, limit: Option<f32>, busy: Option<&str>) {
     let mut curves = state.fan_curves.lock().unwrap();
     let mut curve_ids = Vec::new();
     for c in curves.iter_mut().filter(|c| c.enabled) {
-        if !poll.controls.iter().any(|k| k.id == c.control_id) {
+        let Some(control) = poll.controls.iter().find(|k| k.id == c.control_id) else { continue };
+        curve_ids.push(c.control_id.clone());
+        if busy == Some(c.control_id.as_str()) {
             continue;
         }
-        curve_ids.push(c.control_id.clone());
-        let temp = poll.sensors.iter().find(|s| s.id == c.source_sensor_id).and_then(|s| s.value);
+        let temp = if c.source_sensor_id == HOTTEST {
+            hottest
+        } else {
+            poll.sensors.iter().find(|s| s.id == c.source_sensor_id).and_then(|s| s.value)
+        };
         let Some(temp) = temp else {
             // Lost the temperature source: never leave a fan pinned to a stale value.
             if c.last_percent.take().is_some() {
@@ -241,14 +270,9 @@ pub(crate) fn apply_fan_curves(state: &AppState, poll: &Poll) {
             continue;
         };
         let temp = c.smoother.temp(temp);
-        // Rising temperature reacts immediately; falling waits for the hysteresis band.
-        if let Some(last) = c.last_temp {
-            if temp < last && last - temp < c.hysteresis_c {
-                continue;
-            }
-        }
+        let temp = held(temp, c.last_temp, c.hysteresis_c);
         let Some(target) = curve_target(&c.points, temp) else { continue };
-        let target = c.smoother.step(target.clamp(0.0, 100.0));
+        let target = c.smoother.step(within(target, limit, control));
         c.last_temp = Some(temp);
         if c.last_percent.map(|p| (p - target).abs() >= 1.0).unwrap_or(true)
             && state.bridge.command(&format!("set {} {}", c.control_id, target)).is_ok()
@@ -296,7 +320,7 @@ pub fn spawn(app: AppHandle, state: Arc<AppState>) {
 }
 
 /// Fan setup in force, so cooling is only compared under the same one.
-fn fan_setup(state: &AppState, game: Option<&str>) -> u32 {
+pub(crate) fn fan_setup(state: &AppState, game: Option<&str>) -> u32 {
     let preset = {
         let s = state.settings.lock().unwrap();
         let look = game.and_then(|id| s.game_looks.get(id)).map(|l| l.fan_preset.clone()).filter(|p| p != "none");
@@ -307,16 +331,17 @@ fn fan_setup(state: &AppState, game: Option<&str>) -> u32 {
     } else {
         vec![]
     };
-    crate::cooling::setup_id(&format!("{preset}|{}", curves.join("|")))
+    let night = state.bridge.fan_limit().map(|l| format!("|max{l}")).unwrap_or_default();
+    crate::cooling::setup_id(&format!("{preset}|{}{night}", curves.join("|")))
 }
 
-/// Cooling health and programs new to the internet.
+/// Cooling health, hardware errors and programs new to the internet.
 fn watch_health(state: &AppState, s: &TelemetrySample, tick: u64, bridge: bool, notify: &mut dyn FnMut(&str, String)) {
     use crate::cooling::{self, Part};
     let in_game = s.game.is_some();
-    let (cooling_alert, new_app_alert) = {
+    let (cooling_alert, new_app_alert, hardware_alert) = {
         let s = state.settings.lock().unwrap();
-        (s.cooling_alert, s.new_app_alert)
+        (s.cooling_alert, s.new_app_alert, s.hardware_alert)
     };
     let day = cooling::day_of(s.t, crate::sensorlog::local_offset_ms());
     let setup = fan_setup(state, s.game.as_ref().map(|g| g.id.as_str()));
@@ -330,6 +355,13 @@ fn watch_health(state: &AppState, s: &TelemetrySample, tick: u64, bridge: bool, 
             for (part, diff) in c.due_alerts(day) {
                 notify(cooling::TITLE, cooling::body(part, diff));
             }
+        }
+    }
+    // Reading the log takes a few hundredths of a second; what happens in a game is told after it.
+    if !in_game && tick % 60 == 30 {
+        let news = state.whea.lock().unwrap().look(crate::util::now_ms());
+        if hardware_alert && !news.is_empty() {
+            notify(crate::whea::TITLE, crate::whea::body(&news, crate::i18n::en()));
         }
     }
     if bridge && tick % 3 == 0 {
@@ -373,6 +405,8 @@ fn run(app: AppHandle, state: Arc<AppState>) {
     let mut tick: u64 = 0;
     let mut automation = crate::automation::Automation::default();
     let mut rivals = crate::rivals::LightWatch::default();
+    let mut guard_shown = crate::guard::GuardView::default();
+    let mut turbo_shown = None;
     let mut fullscreen = crate::overlay::FullscreenWatch::default();
     let mut power_source = crate::powersource::PowerSourceWatch::default();
     let mut sensor_log = crate::sensorlog::SensorLog::new(&state.data_dir);
@@ -446,6 +480,8 @@ fn run(app: AppHandle, state: Arc<AppState>) {
             crate::keyhook::set_block_win(block_win);
         }
 
+        let names = state.settings.lock().unwrap().fan_info.iter().filter(|(_, f)| !f.name.is_empty()).map(|(id, f)| (id.clone(), f.name.clone())).collect();
+        state.bridge.set_fan_names(names);
         let poll = state.bridge.poll();
         let sensors: &[Sensor] = poll.as_ref().map(|p| p.sensors.as_slice()).unwrap_or(&[]);
 
@@ -505,7 +541,7 @@ fn run(app: AppHandle, state: Arc<AppState>) {
                 if let Some(id) = &c.fan_sensor_id {
                     used.push(id.clone());
                 }
-                fans.push(FanReading { id: c.id.clone(), name: c.name.clone(), rpm: c.rpm, percent: c.percent });
+                fans.push(FanReading { id: c.id.clone(), name: c.shown_name().to_string(), rpm: c.rpm, percent: c.percent });
             }
             for s in p.sensors.iter().filter(|s| s.kind == "Fan" && !used.contains(&s.id)) {
                 fans.push(FanReading { id: s.id.clone(), name: s.name.clone(), rpm: s.value, percent: None });
@@ -556,14 +592,34 @@ fn run(app: AppHandle, state: Arc<AppState>) {
         if tick % 5 == 0 {
             watch_conflicts(&app, &state, &procs, poll.as_ref());
         }
+        let gpu_temp = sample.gpu.as_ref().and_then(|g| g.temp_c);
+        // Before the automation: it runs the fans at full speed while the guard asks for it.
+        let guard = crate::guard::act(&state, poll.as_ref(), sample.cpu.temp_c, gpu_temp, &mut notify);
+        if guard != guard_shown {
+            let _ = app.emit("guard", &guard);
+            guard_shown = guard;
+        }
+        if crate::fantest::act(&state, poll.as_ref(), sample.cpu.temp_c, gpu_temp) {
+            let settings = state.settings.lock().unwrap().clone();
+            let _ = app.emit("settings", settings);
+        }
         automation.tick(
             &mut notify,
             &state,
             poll.as_ref(),
             sample.cpu.temp_c,
-            sample.gpu.as_ref().and_then(|g| g.temp_c),
+            gpu_temp,
             sample.game.as_ref().map(|g| g.id.as_str()),
         );
+        let turbo = state.turbo.lock().unwrap().left();
+        if turbo != turbo_shown {
+            let _ = app.emit("turbo", turbo);
+            turbo_shown = turbo;
+        }
+        // The power plan can be changed from anywhere, so this is not only done on our own changes.
+        if tick % 3 == 0 {
+            crate::sync_tray(&app, false);
+        }
 
         let in_front = crate::winproc::foreground_pid().is_some_and(|p| running_game_pids.contains(&p));
         let playing = sample.game.as_ref().map(|g| (g.id.as_str(), g.name.as_str()));

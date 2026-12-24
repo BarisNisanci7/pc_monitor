@@ -798,10 +798,8 @@ fn bridge_connections_parse_with_and_without_the_list() {
     assert!(p.net_apps[0].conns.is_empty());
 }
 
-/// A program from the library that is always running (Wallpaper Engine) must not keep the
-/// session from the game that is actually being played.
-#[test]
-fn game_session_follows_the_game_in_front() {
+/// An app with three games in its library, for sessions made of invented processes.
+fn app_with_games(settings: state::Settings, dir: &str) -> state::AppState {
     use std::sync::Mutex;
     let bridge = bridge::Bridge::new();
     let game = |id: &str, dir: &str| Game {
@@ -812,22 +810,10 @@ fn game_session_follows_the_game_in_front() {
         exe: None,
         running: false,
     };
-    // Nothing here may touch the real machine: no plan, no priorities, no pinning, no muting.
-    let settings = state::Settings {
-        auto_optimize: true,
-        power_plan_on_game: "none".into(),
-        game_priority: "normal".into(),
-        background_priority: "normal".into(),
-        pin_game_to_preferred: false,
-        pin_background: false,
-        mute_notifications_in_game: false,
-        background_apps: vec![],
-        ..Default::default()
-    };
-    let st = state::AppState {
+    state::AppState {
         lighting: crate::fade::Lighting::new(bridge.clone()),
         hardware: hardware::detect(),
-        data_dir: temp("game-session"),
+        data_dir: temp(dir),
         bridge_exe: None,
         settings: Mutex::new(settings),
         history: Default::default(),
@@ -840,9 +826,37 @@ fn game_session_follows_the_game_in_front() {
         overlay_size: Mutex::new((320.0, 200.0)),
         load_problems: Default::default(),
         cooling: Default::default(),
+        whea: Default::default(),
         new_apps: Default::default(),
         conflicts: Default::default(),
-    };
+        guard: Default::default(),
+        fan_test: Default::default(),
+        turbo: Default::default(),
+        brightness: Default::default(),
+    }
+}
+
+/// Settings under which a game session leaves the real machine alone: no plan, no priorities,
+/// no pinning, no muting.
+fn harmless_session() -> state::Settings {
+    state::Settings {
+        auto_optimize: true,
+        power_plan_on_game: "none".into(),
+        game_priority: "normal".into(),
+        background_priority: "normal".into(),
+        pin_game_to_preferred: false,
+        pin_background: false,
+        mute_notifications_in_game: false,
+        background_apps: vec![],
+        ..Default::default()
+    }
+}
+
+/// A program from the library that is always running (Wallpaper Engine) must not keep the
+/// session from the game that is actually being played.
+#[test]
+fn game_session_follows_the_game_in_front() {
+    let st = app_with_games(harmless_session(), "game-session");
     // Process ids far above anything Windows hands out.
     let (always, played, other, desktop) = (4_000_000_001u32, 4_000_000_002u32, 4_000_000_003u32, 4_000_000_009u32);
     let snap = |pid: u32, exe: &str, start_time: u64| state::ProcSnap {
@@ -878,4 +892,100 @@ fn game_session_follows_the_game_in_front() {
     // Two already running and neither in front (app started mid-game): the newest one.
     optimizer::tick_with(&st, &[a(), p(), o()], None);
     assert_eq!(active().as_deref(), Some("other"));
+}
+
+/// A profile chosen during a game sets the fans' usual preset at once; the plan the game holds
+/// changes when the game ends. The game's plan is the one in use anyway, so nothing really switches.
+#[test]
+fn profile_chosen_during_a_game_waits_with_the_power_plan() {
+    use std::cell::RefCell;
+    let in_use = winproc::active_power_plan().unwrap();
+    let st = app_with_games(state::Settings { power_plan_on_game: in_use.clone(), ..harmless_session() }, "quick-profile");
+    {
+        let mut s = st.settings.lock().unwrap();
+        s.quick_profiles.silent.power_plan = "quiet-plan".into();
+        s.quick_profiles.balanced.power_plan = in_use.clone();
+        s.quick_profiles.performance.power_plan = "gone-plan".into();
+        s.quick_profiles.silent.brightness.insert("one".into(), 30);
+        s.quick_profiles.silent.rgb = Some(state::RgbConfig { mode: "off".into(), r: 0, g: 0, b: 0, brightness: 0, temp_stops: None, speed: 3 });
+    }
+    let available = [in_use.clone(), "quiet-plan".to_string()];
+    let switched = RefCell::new(Vec::<String>::new());
+    let choose = |id: &str| {
+        crate::quickprofile::choose(&st, id, &available, |plan| {
+            switched.borrow_mut().push(plan.into());
+            Ok(())
+        })
+    };
+    let usual = || st.optimizer.lock().unwrap().usual_power_plan(Some(in_use.clone()));
+
+    // No game: everything at once, and it is written down. Its lights replace "lights off".
+    st.settings.lock().unwrap().lights_off = true;
+    choose("silent").unwrap();
+    assert!(!st.settings.lock().unwrap().lights_off);
+    assert_eq!(switched.take(), ["quiet-plan"]);
+    let s = st.settings.lock().unwrap().clone();
+    assert_eq!((s.quick_profiles.chosen.as_str(), s.fan_preset.as_str()), ("silent", "silent"));
+    assert_eq!(s.rgb, s.quick_profiles.silent.rgb);
+    let on_disk: state::Settings = serde_json::from_str(&std::fs::read_to_string(st.data_dir.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(on_disk.fan_preset, "silent");
+    assert_eq!(st.brightness.waiting(), s.quick_profiles.silent.brightness, "the monitors are told by their own thread");
+    // A plan this computer lacks is left out, and lights nobody asked for stay.
+    st.settings.lock().unwrap().lights_off = true;
+    choose("performance").unwrap();
+    assert!(std::mem::take(&mut st.settings.lock().unwrap().lights_off));
+    assert!(switched.take().is_empty());
+    assert_eq!(st.settings.lock().unwrap().rgb, s.rgb);
+    assert!(choose("turbo").is_err());
+
+    // During a game that has its own plan.
+    let played = state::ProcSnap { pid: 4_000_000_002, name: "p.exe".into(), exe: Some("Z:\\lib\\played\\p.exe".into()), cpu: 0.0, mem_mb: 0.0, start_time: 200 };
+    optimizer::tick_with(&st, &[played], Some(4_000_000_002));
+    assert_eq!(usual(), Some(in_use.clone()));
+    choose("silent").unwrap();
+    assert!(switched.take().is_empty(), "the game keeps its plan");
+    assert_eq!(usual().as_deref(), Some("quiet-plan"));
+    assert_eq!(st.settings.lock().unwrap().fan_preset, "silent");
+    // Back to the plan in use before the game ends, so that the end switches nothing here.
+    choose("balanced").unwrap();
+    assert_eq!(usual(), Some(in_use.clone()));
+    for _ in 0..4 {
+        optimizer::tick_with(&st, &[], None);
+    }
+    assert_eq!(winproc::active_power_plan(), Some(in_use));
+}
+
+#[test]
+fn editing_the_active_profile_acts_at_once() {
+    use crate::quickprofile::{choose, edit, Profile};
+    let st = app_with_games(harmless_session(), "quick-profile-edit");
+    let available = [winproc::PLAN_BALANCED.to_string(), winproc::PLAN_HIGH_PERFORMANCE.to_string()];
+    let in_use = std::cell::RefCell::new(winproc::PLAN_BALANCED.to_string());
+    let set = |plan: &str| {
+        *in_use.borrow_mut() = plan.to_string();
+        Ok(())
+    };
+    let profile = |fans: &str, plan: &str| Profile { fan_preset: fans.into(), power_plan: plan.into(), rgb: None, brightness: Default::default() };
+    let change = |id: &str, p: Profile| {
+        let now = in_use.borrow().clone();
+        edit(&st, id, p, Some(now), &available, set)
+    };
+    let fans = || st.settings.lock().unwrap().fan_preset.clone();
+
+    choose(&st, "silent", &available, set).unwrap();
+    // Another profile: only stored.
+    change("performance", profile("max", winproc::PLAN_HIGH_PERFORMANCE)).unwrap();
+    assert_eq!((fans().as_str(), in_use.borrow().as_str()), ("silent", winproc::PLAN_BALANCED));
+    assert_eq!(st.settings.lock().unwrap().quick_profiles.performance.fan_preset, "max");
+    // The active one: in use straight away.
+    change("silent", profile("balanced", winproc::PLAN_HIGH_PERFORMANCE)).unwrap();
+    assert_eq!((fans().as_str(), in_use.borrow().as_str()), ("balanced", winproc::PLAN_HIGH_PERFORMANCE));
+    // Chosen, but the fans were changed by hand since: not active any more, only stored.
+    st.settings.lock().unwrap().fan_preset = "max".into();
+    change("silent", profile("silent", "none")).unwrap();
+    assert_eq!(fans(), "max");
+    let on_disk: state::Settings = serde_json::from_str(&std::fs::read_to_string(st.data_dir.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(on_disk.quick_profiles.silent, profile("silent", "none"));
+    assert!(change("silent", profile("turbo", "none")).is_err() && change("turbo", Profile::default()).is_err());
+    assert_eq!(st.settings.lock().unwrap().quick_profiles.silent, profile("silent", "none"));
 }

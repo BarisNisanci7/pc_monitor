@@ -7,6 +7,9 @@ import type { Lang } from "./lib/i18n";
 import { fmt, tempColor } from "./lib/format";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { BrightnessTrouble } from "./components/BrightnessCard";
+import { GuardBanner } from "./components/GuardBanner";
+import { TurboBanner } from "./components/TurboBanner";
 import { LoadProblemBanner } from "./components/LoadProblemBanner";
 import { OsdBlockedBanner } from "./components/OsdBlockedBanner";
 import { RivalsBanner } from "./components/RivalsBanner";
@@ -180,6 +183,9 @@ function MainApp() {
         <SidebarStatus />
       </aside>
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <GuardBanner />
+        <TurboBanner />
+        <BrightnessTrouble />
         <LoadProblemBanner />
         <OsdBlockedBanner />
         <RivalsBanner />

@@ -235,6 +235,11 @@ impl Optimizer {
         true
     }
 
+    /// The plan outside the game: what comes back when the session ends, else the one in use.
+    pub fn usual_power_plan(&self, in_use: Option<String>) -> Option<String> {
+        self.session.as_ref().and_then(|s| s.prev_power.clone()).or(in_use)
+    }
+
     pub fn log(&mut self, level: &str, msg: String) {
         self.push_log(level, msg);
     }

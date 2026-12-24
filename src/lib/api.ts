@@ -31,6 +31,11 @@ export const api = {
   installUpdate: () => invoke<void>("install_update"),
   takeUpdateOutcome: () => invoke<T.UpdateOutcome | null>("take_update_outcome"),
 
+  // cooling guard
+  getGuard: () => invoke<T.GuardView>("get_guard"),
+  closeFanWarning: (id: string) => invoke<void>("close_fan_warning", { id }),
+  cancelHeatShutdown: () => invoke<void>("cancel_heat_shutdown"),
+
   // other programs on the same lights / fans
   getRivals: () => invoke<T.Rival[]>("get_rivals"),
   dismissRival: (id: string) => invoke<void>("dismiss_rival", { id }),
@@ -47,6 +52,7 @@ export const api = {
 
   // battery (read-only)
   getBatteries: () => invoke<T.BatteryInfo[]>("get_batteries"),
+  getHealth: () => invoke<T.SystemHealth>("get_health"),
   getDiskHealth: () => invoke<T.DiskHealth[]>("get_disk_health"),
   getNetwork: () => invoke<T.NetSnapshot>("get_network"),
   getNetApps: () => invoke<T.NetView>("get_net_apps"),
@@ -62,6 +68,10 @@ export const api = {
   bridgeStop: () => invoke<void>("bridge_stop"),
   fanSet: (controlId: string, percent: number) => invoke<void>("fan_set", { controlId, percent }),
   fanAuto: (controlId: string) => invoke<void>("fan_auto", { controlId }),
+  startFanTest: (controlId: string, kind: "find" | "measure") => invoke<void>("start_fan_test", { controlId, kind }),
+  /** Ends the running test, or closes the result of the last one. */
+  stopFanTest: () => invoke<void>("stop_fan_test"),
+  getFanTest: () => invoke<T.FanTestView>("get_fan_test"),
   getFanCurves: () => invoke<T.FanCurve[]>("get_fan_curves"),
   saveFanCurve: (curve: T.FanCurve) => invoke<void>("save_fan_curve", { curve }),
   deleteFanCurve: (controlId: string) => invoke<void>("delete_fan_curve", { controlId }),
@@ -92,6 +102,17 @@ export const api = {
     invoke<void>("set_process_priority", { pid, priority }),
   setProcessAffinity: (pid: number, mask: string) =>
     invoke<void>("set_process_affinity", { pid, mask }),
+  getQuickProfile: () => invoke<T.QuickProfileView>("get_quick_profile"),
+  chooseQuickProfile: (id: T.QuickProfileId) => invoke<void>("choose_quick_profile", { id }),
+  editQuickProfile: (id: T.QuickProfileId, profile: T.QuickProfile) => invoke<void>("edit_quick_profile", { id, profile }),
+  getBrightness: () => invoke<T.BrightnessView>("get_brightness"),
+  /** Has the monitors read again; the answer comes as a `brightness` event. */
+  rereadBrightness: () => invoke<void>("reread_brightness"),
+  setBrightness: (key: string, percent: number) => invoke<void>("set_brightness", { key, percent }),
+  /** Seconds to go; null = off. */
+  getTurbo: () => invoke<number | null>("get_turbo"),
+  toggleTurbo: () => invoke<boolean>("toggle_turbo"),
+  toggleLights: () => invoke<boolean>("toggle_lights"),
   listPowerPlans: () => invoke<T.PowerPlan[]>("list_power_plans"),
   setPowerPlan: (guid: string) => invoke<void>("set_power_plan", { guid }),
 
@@ -160,6 +181,9 @@ export const events = {
   osdBlocked: (cb: (game: string | null) => void): Promise<UnlistenFn> =>
     listen<string | null>("osd-blocked", (e) => cb(e.payload)),
   rivals: (cb: (r: T.Rival[]) => void): Promise<UnlistenFn> => listen<T.Rival[]>("rivals", (e) => cb(e.payload)),
+  brightness: (cb: (v: T.BrightnessView) => void): Promise<UnlistenFn> => listen<T.BrightnessView>("brightness", (e) => cb(e.payload)),
+  turbo: (cb: (left: number | null) => void): Promise<UnlistenFn> => listen<number | null>("turbo", (e) => cb(e.payload)),
+  guard: (cb: (g: T.GuardView) => void): Promise<UnlistenFn> => listen<T.GuardView>("guard", (e) => cb(e.payload)),
   /** Download of a new version, 0–100. */
   updateProgress: (cb: (percent: number) => void): Promise<UnlistenFn> => listen<number>("update-progress", (e) => cb(e.payload)),
   colorMode: (cb: (s: T.ColorModeStatus) => void): Promise<UnlistenFn> =>

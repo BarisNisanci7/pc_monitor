@@ -25,6 +25,7 @@ PC Monitor replaces the stack of vendor tools most PCs end up with (a sensor vie
 - **CPU power limits (read-only)** — AMD Ryzen PPT / TDC / EDC / thermal limits; Intel PL1 / PL2 from MSR, MMIO and the laptop EC, with the reason the CPU is being held back right now.
 - **Telemetry** — a live dashboard you can rearrange, drag to a second monitor and run full screen; throttle history, continuous CSV logging and a "save the last 5 minutes" button.
 - **Hardware** — CPU topology (P/E cores, dual CCD / V-Cache), GPUs, monitors, NVMe health, BIOS and driver versions.
+- **System health (read-only)** — memory speed (is EXPO / XMP on), Resizable BAR, the PCIe link of the graphics card and SSDs, Secure Boot, TPM; a notification when Windows records a hardware error (WHEA).
 - **Battery (laptops)** — charge, wear, capacity, cycle count, live charge/discharge power and time left. Switches power plan and refresh rate when you plug in or unplug.
 
 ### Network
@@ -50,6 +51,12 @@ PC Monitor replaces the stack of vendor tools most PCs end up with (a sensor vie
 - English and Turkish interface.
 - Update notification when a new release is out; download, verify and install it with one click.
 - Settings backup: fan curves, lighting, macros and rules in one file, restored part by part.
+- Cooling guard: warns when a fan or pump stops, runs every fan at 100% at a critical temperature, and can shut the PC down if it does not cool down (off by default).
+- Quiet hours for the fans: presets and curves stay under a speed you choose at night; the cooling guard still goes over it. A fan curve can follow the hotter of CPU and GPU.
+- Fan tools: find out which fan a header drives, name it, and measure the speed it starts at and its top speed (never on a pump or a laptop fan; ends by itself when something gets warm).
+- Quick profiles: Silent, Balanced and Performance change the fan preset, power plan, lighting and monitor brightness with one click. While a game runs its own settings are used; otherwise the last change counts, be it a profile, a change by hand or the charger.
+- Tray menu and global shortcuts: switch the quick profile, turbo cooling (every fan at full speed for two minutes) and lights off; monitor brightness is in the tray menu too. The shortcuts are empty until you set them in Settings.
+- Monitor brightness: a slider for each monitor that supports DDC/CI, on the Lighting page. Monitors that do not are left out; some have to have DDC/CI switched on in their own menu.
 - Tells you when another program (Gigabyte Control Center, iCUE, Armoury Crate…) can control the same lights or fans.
 
 ## Screenshots
@@ -115,9 +122,16 @@ Tests (on real hardware and a temporary folder): `cargo test --lib -- --test-thr
 | Path | Contents |
 |---|---|
 | `src-tauri/src/telemetry.rs` | 1 Hz sampling loop, fan curves, FPS, tray tooltip, CSV logging |
+| `src-tauri/src/guard.rs` | Cooling guard: stopped fans, critical temperature, shutdown |
+| `src-tauri/src/nightfan.rs` | Night fan limit |
+| `src-tauri/src/fantest.rs` | Finding, naming and measuring a fan |
 | `src-tauri/src/automation.rs`, `fade.rs` | Fan presets, lighting modes and transitions, temperature and throttle alerts |
 | `src-tauri/src/hardware.rs`, `gpu.rs`, `disks.rs`, `drivers.rs` | CPU topology, GPU (NVML / PDH), monitors, NVMe health, driver versions |
 | `src-tauri/src/battery.rs`, `powersource.rs` | Battery details, plug-in / unplug automation |
+| `src-tauri/src/quickprofile.rs` | One-click profiles: fans, power plan and lighting |
+| `src-tauri/src/shortcuts.rs`, `turbo.rs` | What the tray menu and global shortcuts do, turbo cooling |
+| `src-tauri/src/health.rs`, `whea.rs` | System health (memory speed, ReBAR, PCIe, Secure Boot, TPM); the hardware errors Windows recorded |
+| `src-tauri/src/brightness.rs`, `ddc.rs` | Monitor brightness; talking to the monitors over DDC/CI |
 | `src-tauri/src/net.rs`, `netrules.rs` | Network adapters, ping, per-app traffic, upload limits and blocking |
 | `src-tauri/src/games.rs`, `optimizer.rs` | Library scanning, game mode and restore |
 | `src-tauri/src/keyhook.rs` | Macros, key remapping, Windows-key lock |

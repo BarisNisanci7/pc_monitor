@@ -25,6 +25,7 @@ PC Monitor, çoğu bilgisayarda birikmiş üretici araçlarının (sensör izley
 - **İşlemci güç limitleri (salt okunur)** — AMD Ryzen'de PPT / TDC / EDC / sıcaklık; Intel'de MSR, MMIO ve dizüstü EC'den PL1 / PL2 ve işlemciyi o an neyin kıstığı.
 - **Telemetri** — düzeni değiştirilebilen, ikinci monitöre sürüklenip tam ekran yapılabilen canlı panel; kısılma geçmişi, sürekli CSV kaydı ve "son 5 dakikayı kaydet".
 - **Donanım** — işlemci topolojisi (P/E çekirdek, çift CCD / V-Cache), ekran kartları, monitörler, NVMe sağlığı, BIOS ve sürücü sürümleri.
+- **Sistem sağlığı (salt okunur)** — bellek hızı (EXPO / XMP açık mı), Resizable BAR, ekran kartı ve SSD'lerin PCIe bağlantısı, Secure Boot, TPM; Windows bir donanım hatası (WHEA) kaydedince bildirim.
 - **Pil (dizüstü)** — şarj, yıpranma, kapasite, döngü sayısı, anlık şarj / deşarj gücü ve kalan süre. Prize takınca / çekince güç planını ve ekran yenileme hızını değiştirir.
 
 ### Ağ
@@ -50,6 +51,12 @@ PC Monitor, çoğu bilgisayarda birikmiş üretici araçlarının (sensör izley
 - Türkçe ve İngilizce arayüz.
 - Yeni sürüm çıkınca bildirim; tek tıkla indirme, doğrulama ve kurulum.
 - Ayar yedeği: fan eğrileri, aydınlatma, makrolar ve kurallar tek dosyada, bölüm bölüm geri yüklenir.
+- Soğutma koruması: fan ya da pompa durunca uyarır, kritik sıcaklıkta bütün fanları %100 yapar, istenirse soğumayan bilgisayarı kapatır (varsayılan kapalı).
+- Gece fan sınırı: seçtiğiniz saatlerde hazır profiller ve eğriler belirlediğiniz hızı geçmez; soğutma koruması gerekirse bu sınırı aşar. Fan eğrisi CPU ve GPU'dan sıcak olanı izleyebilir.
+- Fan araçları: bir girişe hangi fanın bağlı olduğunu bulma, fana ad verme, dönmeye başladığı hızı ve en yüksek devrini ölçme (pompada ve dizüstü fanlarında ölçülmez; ısınma olursa kendiliğinden bırakır).
+- Hızlı profiller: Sessiz, Dengeli ve Performans; fan profilini, güç planını, aydınlatmayı ve monitör parlaklığını tek tıkla değiştirir. Oyun sürerken oyunun kendi ayarları geçerlidir; oyun yokken en son değişiklik geçerlidir (profil, elle değişiklik ya da fiş).
+- Tepsi menüsü ve genel kısayollar: hızlı profil değiştirme, turbo soğutma (bütün fanlar iki dakika tam hızda) ve ışıkları kapatma; monitör parlaklığı da tepsi menüsünde. Kısayollar, Ayarlar'dan siz verene kadar boştur.
+- Monitör parlaklığı: Aydınlatma sayfasında, DDC/CI destekleyen her monitör için bir kaydırıcı. Desteklemeyen monitör listede görünmez; bazı monitörlerde DDC/CI'nin monitörün kendi menüsünden açılması gerekir.
 - Aynı ışık ya da fanları yönetebilen başka bir program (Gigabyte Control Center, iCUE, Armoury Crate…) açıksa uyarır.
 
 ## Ekran görüntüleri
@@ -115,9 +122,16 @@ Testler (gerçek donanım + geçici klasör üzerinde): `src-tauri` içinde `car
 | Yol | İçerik |
 |---|---|
 | `src-tauri/src/telemetry.rs` | 1 Hz örnekleme döngüsü, fan eğrileri, FPS, tepsi ipucu, CSV kaydı |
+| `src-tauri/src/guard.rs` | Soğutma koruması: duran fanlar, kritik sıcaklık, kapatma |
+| `src-tauri/src/nightfan.rs` | Gece fan sınırı |
+| `src-tauri/src/fantest.rs` | Fanı bulma, adlandırma ve ölçme |
 | `src-tauri/src/automation.rs`, `fade.rs` | Fan profilleri, aydınlatma modları ve geçişleri, sıcaklık ve kısılma uyarıları |
 | `src-tauri/src/hardware.rs`, `gpu.rs`, `disks.rs`, `drivers.rs` | CPU topolojisi, GPU (NVML / PDH), monitörler, NVMe sağlığı, sürücü sürümleri |
 | `src-tauri/src/battery.rs`, `powersource.rs` | Pil bilgileri, prize takma / çekme otomasyonu |
+| `src-tauri/src/quickprofile.rs` | Tek tık profiller: fan, güç planı, aydınlatma |
+| `src-tauri/src/shortcuts.rs`, `turbo.rs` | Tepsi menüsü ve kısayolların yaptığı işler, turbo soğutma |
+| `src-tauri/src/health.rs`, `whea.rs` | Sistem sağlığı (bellek hızı, ReBAR, PCIe, Secure Boot, TPM); Windows'un donanım hatası kayıtları |
+| `src-tauri/src/brightness.rs`, `ddc.rs` | Monitör parlaklığı; monitörlerle DDC/CI üzerinden konuşma |
 | `src-tauri/src/net.rs`, `netrules.rs` | Ağ bağdaştırıcıları, ping, uygulama başına trafik, yükleme sınırı ve engelleme |
 | `src-tauri/src/games.rs`, `optimizer.rs` | Kütüphane tarama, oyun modu ve geri yükleme |
 | `src-tauri/src/keyhook.rs` | Makrolar, tuş atama, Windows tuşu kilidi |

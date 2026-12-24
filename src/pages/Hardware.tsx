@@ -7,6 +7,7 @@ import { BatteryCard } from "../components/BatteryCard";
 import { CoolingCard } from "../components/CoolingCard";
 import { DiskHealthCard } from "../components/DiskHealthCard";
 import { DriversCard } from "../components/DriversCard";
+import { SystemHealthCard } from "../components/SystemHealthCard";
 import { Badge, Card, Empty, PageHeader } from "../components/ui";
 import type { CoreGroupKind, CpuTopologyKind } from "../lib/types";
 import { t, tb } from "../lib/i18n";
@@ -75,6 +76,8 @@ export default function Hardware() {
           <Row k={t("Oyun maskesi")} v={<span className="num">{cpu.gameMask ?? t("— (yönlendirme yok)")}</span>} />
           <Row k={t("Arka plan maskesi")} v={<span className="num">{cpu.backgroundMask ?? "—"}</span>} />
         </Card>
+
+        <SystemHealthCard />
 
         <BatteryCard />
 

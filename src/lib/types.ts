@@ -189,6 +189,15 @@ export interface FanControl {
   backend: string;
 }
 
+export type FanPhase = "find" | "top" | "stop" | "climb" | "kick";
+export type FanOutcome = "found" | "measured" | "noSpin" | "noControl" | "noRestart" | "hot" | "cancelled" | "lost";
+
+/** The fan being tried out, or how the last try ended. */
+export interface FanTestView {
+  running: { id: string; phase: FanPhase; percent: number; rpm: number | null } | null;
+  ended: { id: string; outcome: FanOutcome } | null;
+}
+
 export interface BridgeState {
   status: BridgeStatus;
   elevated: boolean;
@@ -205,6 +214,8 @@ export interface BridgeState {
   fanBoost: boolean | null;
   /** AMD Precision Boost limits from the SMU PM table (needs the elevated bridge + PawnIO); null when unavailable. */
   cpuLimits: CpuLimits | null;
+  /** Night fan limit in force right now, %. */
+  fanLimit: number | null;
 }
 
 export interface LimitPair {
@@ -317,9 +328,13 @@ export interface RgbState {
 /** "custom" = the per-fan curves / manual values; the others drive every fan control. */
 export type FanPreset = "auto" | "silent" | "balanced" | "performance" | "max" | "custom";
 
+/** Curve source: the hotter of CPU and GPU instead of one sensor. */
+export const HOTTEST = "hottest";
+
 export interface FanCurve {
   controlId: string;
   enabled: boolean;
+  /** A sensor id, or HOTTEST. */
   sourceSensorId: string;
   /** [temperature °C, fan %] pairs sorted by temperature. */
   points: [number, number][];
@@ -368,6 +383,8 @@ export interface Settings {
   gameSummaryAlert: boolean;
   coolingAlert: boolean;
   newAppAlert: boolean;
+  /** Notify when Windows writes down a hardware error. */
+  hardwareAlert: boolean;
   /** Host the network card pings; empty = no ping. */
   pingHost: string;
   /** Read the Wi-Fi name, standard and rates; Windows asks for location access. */
@@ -394,6 +411,90 @@ export interface Settings {
   muteNotificationsInGame: boolean;
   /** Programs (executable names) not to warn about. */
   ignoredRivals: string[];
+  guard: GuardConfig;
+  fanNight: NightLimit;
+  /** Names and measurements of fans, by control id. */
+  fanInfo: Record<string, FanInfo>;
+  quickProfiles: Record<QuickProfileId, QuickProfile> & { chosen: QuickProfileId | "" };
+  shortcuts: Shortcuts;
+  /** Lights switched off for now (tray, shortcut); `rgb` keeps what they go back to. */
+  lightsOff: boolean;
+}
+
+/** Global shortcuts such as "Ctrl+Alt+P"; "" = none. */
+export interface Shortcuts {
+  nextProfile: string;
+  turbo: string;
+  lights: string;
+}
+
+export type QuickProfileId = "silent" | "balanced" | "performance";
+
+/** What one click sets; "none" / null = leave alone. */
+export interface QuickProfile {
+  fanPreset: FanPreset | "none";
+  /** Power plan GUID. */
+  powerPlan: string;
+  rgb: RgbConfig | null;
+  /** Percent by monitor key; empty = leave alone. */
+  brightness: Record<string, number>;
+}
+
+export interface BrightnessView {
+  screens: { key: string; name: string; percent: number }[];
+  /** Screens whose brightness can't be controlled. */
+  others: number;
+  /** Names of the monitors that did not take the last change. */
+  failed: string[];
+  /** A change is still on its way. */
+  busy: boolean;
+}
+
+export interface QuickProfileView {
+  /** Null once anything the profile set was changed. */
+  active: QuickProfileId | null;
+  /** Parts the running game overrides until it ends. */
+  waiting: ("fans" | "plan" | "lights")[];
+}
+
+export interface FanInfo {
+  /** The user's own name; empty = the board's. */
+  name: string;
+  /** Lowest setting it starts turning at, %; 0 = it never stops; null = not measured. */
+  startPercent: number | null;
+  maxRpm: number | null;
+}
+
+/** Quiet hours for the fans: the most our presets and curves run them at. */
+export interface NightLimit {
+  enabled: boolean;
+  /** "HH:MM" local time; may cross midnight. */
+  from: string;
+  to: string;
+  /** 30–90 */
+  maxPercent: number;
+}
+
+/** Cooling guard: stopped fans, and what happens at critical heat. */
+export interface GuardConfig {
+  fanAlert: boolean;
+  /** Fan ids not to warn about. */
+  ignoredFans: string[];
+  /** Every fan at 100 % while a part is critically hot. */
+  boost: boolean;
+  /** Critical temperatures (70–110 °C); 0 = not watched. */
+  cpuC: number;
+  gpuC: number;
+  shutdown: boolean;
+  /** 1–30 */
+  shutdownMinutes: number;
+}
+
+export interface GuardView {
+  stopped: { id: string; name: string; pump: boolean }[];
+  /** The part all fans are at full speed for. */
+  boosting: "cpu" | "gpu" | null;
+  shuttingDown: boolean;
 }
 
 /** A game's own fans and lights while it runs. fanPreset "none" = the general in-game preset; rgb null = usual lighting. */
@@ -697,6 +798,34 @@ export interface DiskHealth {
   nvme: NvmeHealth | null;
   verdict: "good" | "warning" | "bad" | "unknown";
   notes: string[];
+}
+
+// ---------- System health ----------
+
+export interface PcieLink {
+  gen: number;
+  width: number;
+  /** What the device itself can do. */
+  ownGen: number;
+  ownWidth: number;
+  state: "ok" | "slow" | "narrow" | "idle" | "limited";
+}
+
+export interface HardwareErrors {
+  part: "cpu" | "memory" | "pcie" | "other";
+  fatal: boolean;
+  count: number;
+  last: number;
+}
+
+export interface SystemHealth {
+  memory: { kind: string; modules: number; speed: number; rated: number | null; slow: boolean } | null;
+  gpus: { name: string; rebar: boolean | null; rebarExpected: boolean; link: PcieLink | null }[];
+  ssds: { name: string; link: PcieLink }[];
+  secureBoot: boolean | null;
+  tpm: string | null;
+  /** Of the last 30 days; null = the event log could not be read. */
+  errors: HardwareErrors[] | null;
 }
 
 // ---------- Network ----------

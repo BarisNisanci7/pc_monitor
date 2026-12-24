@@ -6,15 +6,21 @@ mod errlog;
 mod backup;
 mod benchmark;
 mod bridge;
+mod brightness;
 mod cooling;
+mod ddc;
 mod colorramp;
 mod fade;
 mod games;
 mod gpu;
+mod guard;
 mod hardware;
+mod health;
 mod i18n;
 mod keyhook;
 mod lightsched;
+mod fantest;
+mod nightfan;
 mod logs;
 mod net;
 mod netrules;
@@ -23,15 +29,19 @@ mod optimizer;
 mod overlay;
 mod playfps;
 mod powersource;
+mod quickprofile;
 mod profiles;
 mod rivals;
 mod sensorlog;
 mod sessions;
+mod shortcuts;
 mod state;
 mod telemetry;
 mod toasts;
+mod turbo;
 mod update;
 mod util;
+mod whea;
 mod winproc;
 
 #[cfg(test)]
@@ -43,11 +53,11 @@ use state::{AppState, FanCurve, RgbConfig, Settings};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use tauri::menu::{Menu, MenuItem, Submenu};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri_plugin_autostart::ManagerExt;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 type S<'a> = State<'a, Arc<AppState>>;
 type R<T> = Result<T, String>;
@@ -203,6 +213,28 @@ fn dismiss_rival(state: S, id: String) {
     state.conflicts.lock().unwrap().close(&id);
 }
 
+// ---------- cooling guard ----------
+
+#[tauri::command]
+fn get_guard(state: S) -> guard::GuardView {
+    state.guard.lock().unwrap().view()
+}
+
+/// Closes the warning about a stopped fan; it comes back if the fan turns and stops again.
+#[tauri::command]
+fn close_fan_warning(state: S, id: String) {
+    state.guard.lock().unwrap().close(&id);
+}
+
+#[tauri::command]
+fn cancel_heat_shutdown(state: S) -> R<()> {
+    if state.guard.lock().unwrap().view().shutting_down {
+        guard::cancel_shutdown()?;
+        state.guard.lock().unwrap().decline_shutdown();
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn open_release_page(url: String) -> R<()> {
     update::open_release_page(&url)
@@ -233,6 +265,13 @@ fn get_history(state: S) -> Vec<telemetry::TelemetrySample> {
 #[tauri::command]
 fn get_batteries() -> Vec<battery::BatteryInfo> {
     battery::read_all()
+}
+
+/// Memory speed, Resizable BAR, PCIe links, Secure Boot, TPM and hardware errors.
+#[tauri::command]
+async fn get_health(state: S<'_>) -> R<health::Health> {
+    let gpus = state.hardware.gpus.clone();
+    tauri::async_runtime::spawn_blocking(move || health::read(&gpus, util::now_ms())).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -333,18 +372,46 @@ fn check_id(id: &str) -> R<()> {
     Ok(())
 }
 
+fn not_being_tried(state: &AppState, id: &str) -> R<()> {
+    if state.fan_test.lock().unwrap().busy() == Some(id) {
+        return Err("Bu fan şu an deneniyor".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn start_fan_test(state: S, control_id: String, kind: fantest::Kind) -> R<()> {
+    turbo::check_off(&state)?;
+    fantest::start(&state, &control_id, kind)
+}
+
+/// Ends the running test, or closes the result of the last one.
+#[tauri::command]
+fn stop_fan_test(state: S) {
+    state.fan_test.lock().unwrap().stop();
+}
+
+#[tauri::command]
+fn get_fan_test(state: S) -> fantest::View {
+    state.fan_test.lock().unwrap().view()
+}
+
 #[tauri::command]
 fn fan_set(state: S, control_id: String, percent: f32) -> R<()> {
     check_id(&control_id)?;
     if !percent.is_finite() {
         return Err("Geçersiz fan değeri".into());
     }
+    turbo::check_off(&state)?;
+    not_being_tried(&state, &control_id)?;
     state.bridge.command(&format!("set {control_id} {}", percent.clamp(0.0, 100.0).round()))
 }
 
 #[tauri::command]
 fn fan_auto(state: S, control_id: String) -> R<()> {
     check_id(&control_id)?;
+    turbo::check_off(&state)?;
+    not_being_tried(&state, &control_id)?;
     state.bridge.command(&format!("auto {control_id}"))
 }
 
@@ -400,6 +467,167 @@ fn set_fan_preset(app: AppHandle, preset: String) -> R<()> {
     apply_fan_preset(&app, &preset)
 }
 
+/// The power plan in use and the ones this computer has.
+fn power_plans() -> (Option<String>, Vec<String>) {
+    let plans = winproc::list_power_plans();
+    (plans.iter().find(|p| p.active).map(|p| p.guid.clone()), plans.into_iter().map(|p| p.guid).collect())
+}
+
+/// Which one-click profile holds, and what of it waits for the running game to end.
+pub(crate) fn quick_profile_view(state: &AppState) -> quickprofile::View {
+    let (in_use, available) = power_plans();
+    let game = state.history.lock().unwrap().back().and_then(|s| s.game.as_ref().map(|g| g.id.clone()));
+    let usual = state.optimizer.lock().unwrap().usual_power_plan(in_use);
+    let settings = state.settings.lock().unwrap().clone();
+    quickprofile::view(&settings, game.as_deref(), usual.as_deref(), &available, &state.brightness.levels())
+}
+
+#[tauri::command]
+fn get_quick_profile(state: S) -> quickprofile::View {
+    quick_profile_view(&state)
+}
+
+#[tauri::command]
+fn choose_quick_profile(app: AppHandle, id: String) -> R<()> {
+    use_quick_profile(&app, &id)
+}
+
+fn use_quick_profile(app: &AppHandle, id: &str) -> R<()> {
+    let state = app.state::<Arc<AppState>>();
+    let done = quickprofile::choose(&state, id, &power_plans().1, winproc::set_power_plan);
+    // Even when the power plan could not be set, the fans and the lights did change.
+    settings_changed(app);
+    done
+}
+
+/// Shows the windows and the tray menu what the backend changed in the settings.
+fn settings_changed(app: &AppHandle) {
+    let snapshot = app.state::<Arc<AppState>>().settings.lock().unwrap().clone();
+    let _ = app.emit("settings", snapshot);
+    sync_tray(app, true);
+}
+
+/// What is known of the monitors; "brightness" events tell what changes.
+#[tauri::command]
+fn get_brightness(state: S) -> brightness::View {
+    state.brightness.view()
+}
+
+#[tauri::command]
+fn reread_brightness(state: S) {
+    state.brightness.reread();
+}
+
+#[tauri::command]
+fn set_brightness(state: S, key: String, percent: u8) -> R<()> {
+    if percent > 100 {
+        return Err(format!("Geçersiz parlaklık: %{percent}"));
+    }
+    state.brightness.wish(&[(key, percent)].into());
+    Ok(())
+}
+
+/// The thread that talks to the monitors.
+fn start_brightness(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let state = app.state::<Arc<AppState>>();
+        // The tray menu offers the monitors that answer.
+        state.brightness.reread();
+        state.brightness.run(ddc::monitors, |view| {
+            let _ = app.emit("brightness", view);
+            sync_tray(&app, false);
+            if view.failed.is_empty() {
+                return;
+            }
+            errlog::error(brightness::failed_message(&view.failed, false));
+            // An open window says so itself.
+            let open = app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
+            if !open {
+                tell(&app, Ok(Some(brightness::failed_message(&view.failed, i18n::en()))));
+            }
+        });
+    });
+}
+
+/// Seconds of turbo cooling to go; null = off.
+#[tauri::command]
+fn get_turbo(state: S) -> Option<u32> {
+    state.turbo.lock().unwrap().left()
+}
+
+#[tauri::command]
+fn toggle_turbo(app: AppHandle) -> R<bool> {
+    switch_turbo(&app)
+}
+
+fn switch_turbo(app: &AppHandle) -> R<bool> {
+    let state = app.state::<Arc<AppState>>();
+    let on = turbo::toggle(&state);
+    let left = state.turbo.lock().unwrap().left();
+    let _ = app.emit("turbo", left);
+    sync_tray(app, true);
+    on
+}
+
+#[tauri::command]
+fn toggle_lights(app: AppHandle) -> R<bool> {
+    switch_lights(&app)
+}
+
+fn switch_lights(app: &AppHandle) -> R<bool> {
+    let off = shortcuts::toggle_lights(&app.state::<Arc<AppState>>());
+    settings_changed(app);
+    off
+}
+
+/// A shortcut or a click in the tray menu. The window may be closed, so a notification says
+/// what happened, unless it is plain to see (the lights, the overlay).
+fn run_action(app: &AppHandle, action: shortcuts::Action) {
+    use shortcuts::Action;
+    let said = match action {
+        Action::Overlay => return toggle_overlay(app),
+        Action::Benchmark => return toggle_benchmark(app),
+        Action::NextProfile => {
+            let chosen = app.state::<Arc<AppState>>().settings.lock().unwrap().quick_profiles.chosen.clone();
+            return run_profile(app, shortcuts::next_profile(&chosen));
+        }
+        Action::Turbo => switch_turbo(app).map(|on| Some(shortcuts::turbo_message(on, i18n::en()).to_string())),
+        Action::Lights => switch_lights(app).map(|_| None),
+    };
+    tell(app, said);
+}
+
+fn run_profile(app: &AppHandle, id: &str) {
+    let done = use_quick_profile(app, id);
+    let waits = !quick_profile_view(&app.state::<Arc<AppState>>()).waiting.is_empty();
+    tell(app, done.map(|_| Some(shortcuts::profile_message(id, waits, i18n::en()))));
+}
+
+fn tell(app: &AppHandle, said: R<Option<String>>) {
+    use tauri_plugin_notification::NotificationExt;
+    let body = match said {
+        Ok(None) => return,
+        Ok(Some(text)) => text,
+        Err(e) => {
+            errlog::error(&e);
+            i18n::tr(&e).to_string()
+        }
+    };
+    let _ = app.notification().builder().title("PC Monitor").body(body).show();
+}
+
+#[tauri::command]
+fn edit_quick_profile(app: AppHandle, state: S, id: String, profile: quickprofile::Profile) -> R<()> {
+    if let Some(rgb) = &profile.rgb {
+        check_rgb(rgb)?;
+    }
+    let (in_use, available) = power_plans();
+    let done = quickprofile::edit(&state, &id, profile, in_use, &available, winproc::set_power_plan);
+    settings_changed(&app);
+    done
+}
+
 #[tauri::command]
 fn rgb_apply(app: AppHandle, state: S, config: RgbConfig) -> R<()> {
     check_rgb(&config)?;
@@ -417,6 +645,7 @@ fn rgb_apply(app: AppHandle, state: S, config: RgbConfig) -> R<()> {
     let snapshot = {
         let mut s = state.settings.lock().unwrap();
         s.rgb = Some(config);
+        s.lights_off = false;
         s.clone()
     };
     state.save_settings()?;
@@ -431,14 +660,13 @@ fn get_settings(state: S) -> Settings {
     state.settings.lock().unwrap().clone()
 }
 
-/// (Re)registers every global shortcut the app owns: benchmark toggle and OSD toggle.
+/// (Re)registers every global shortcut the app owns.
 fn register_hotkeys(app: &AppHandle, settings: &Settings) -> R<()> {
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
     let mut errors = Vec::new();
     let mut seen: Vec<String> = Vec::new();
-    for hotkey in [&settings.benchmark_hotkey, &settings.overlay.hotkey] {
-        let hotkey = hotkey.trim();
+    for (_, hotkey) in shortcuts::all(settings) {
         if hotkey.is_empty() || seen.iter().any(|s| s.eq_ignore_ascii_case(hotkey)) {
             continue;
         }
@@ -448,10 +676,6 @@ fn register_hotkeys(app: &AppHandle, settings: &Settings) -> R<()> {
         }
     }
     if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
-}
-
-fn hotkey_matches(hotkey: &str, pressed: &Shortcut) -> bool {
-    hotkey.trim().parse::<Shortcut>().map(|s| &s == pressed).unwrap_or(false)
 }
 
 /// Re-evaluates the OSD window off the calling thread (window creation must not run
@@ -491,6 +715,14 @@ fn check_settings(settings: &Settings) -> R<()> {
     keyhook::validate(&settings.keys)?;
     settings.panel_layout.validate()?;
     netrules::validate(&settings.net_rules)?;
+    guard::validate(&settings.guard)?;
+    nightfan::validate(&settings.fan_night)?;
+    fantest::validate(&settings.fan_info)?;
+    quickprofile::validate(&settings.quick_profiles)?;
+    shortcuts::validate(settings)?;
+    for rgb in quickprofile::IDS.iter().filter_map(|id| settings.quick_profiles.get(id)?.rgb.as_ref()) {
+        check_rgb(rgb)?;
+    }
     if !i18n::valid(&settings.language) {
         return Err("Geçersiz dil".into());
     }
@@ -555,13 +787,14 @@ fn store_settings(app: &AppHandle, settings: Settings) -> R<()> {
         let result = if settings.autostart { auto.enable() } else { auto.disable() };
         result.map_err(|e| format!("Otomatik başlatma ayarlanamadı: {e}"))?;
     }
-    if old.benchmark_hotkey != settings.benchmark_hotkey || old.overlay.hotkey != settings.overlay.hotkey {
+    if shortcuts::all(&old) != shortcuts::all(&settings) {
         if let Err(e) = register_hotkeys(app, &settings) {
             // Everything else stays saved; only the shortcut that could not be taken is rolled back.
             let snapshot = {
                 let mut s = state.settings.lock().unwrap();
                 s.benchmark_hotkey = old.benchmark_hotkey.clone();
                 s.overlay.hotkey = old.overlay.hotkey.clone();
+                s.shortcuts = old.shortcuts.clone();
                 s.clone()
             };
             let _ = state.save_settings();
@@ -937,22 +1170,133 @@ fn shut_down(app: &AppHandle) {
     state.bridge.stop();
 }
 
+/// The entries of the tray menu that show a state, and what they showed last.
+struct TrayItems {
+    checks: Vec<CheckMenuItem<tauri::Wry>>,
+    shown: Vec<bool>,
+    /// The monitors, each with its steps of brightness.
+    monitors: Vec<(Submenu<tauri::Wry>, Vec<CheckMenuItem<tauri::Wry>>)>,
+    groups: Vec<brightness::Group>,
+}
+
+#[derive(Default)]
+struct Tray(Mutex<Option<TrayItems>>);
+
+/// Whether each of the entries with a mark is on: the quick profiles, turbo cooling, lights off.
+fn tray_states(state: &AppState) -> Vec<bool> {
+    let active = quick_profile_view(state).active;
+    let turbo = state.turbo.lock().unwrap().left().is_some();
+    let lights_off = state.settings.lock().unwrap().lights_off;
+    quickprofile::IDS.iter().map(|id| active.as_deref() == Some(*id)).chain([turbo, lights_off]).collect()
+}
+
+fn tray_monitors(state: &AppState) -> Vec<brightness::Group> {
+    brightness::groups(&state.brightness.view().screens, i18n::en())
+}
+
+/// Puts the check marks and the brightness right. Windows flips the mark of an entry that is
+/// clicked, whatever comes of the click, so after one (`always`) they are set even when
+/// nothing changed.
+pub(crate) fn sync_tray(app: &AppHandle, always: bool) {
+    let state = app.state::<Arc<AppState>>();
+    let (states, groups) = (tray_states(&state), tray_monitors(&state));
+    let handle = app.clone();
+    // Several threads come here; the menu belongs to the main one, where they take turns.
+    let _ = app.run_on_main_thread(move || show_in_tray(&handle, states, groups, always));
+}
+
+fn show_in_tray(app: &AppHandle, states: Vec<bool>, groups: Vec<brightness::Group>, always: bool) {
+    let tray = app.state::<Tray>();
+    let mut tray = tray.0.lock().unwrap();
+    let Some(items) = tray.as_mut() else { return };
+    let keys = |g: &[brightness::Group]| g.iter().map(|g| g.key.clone()).collect::<Vec<_>>();
+    if keys(&items.groups) != keys(&groups) {
+        drop(tray);
+        // A monitor came or went. An open menu must not be taken away; the next call does it.
+        if !winproc::menu_open() {
+            if let (Some(icon), Ok(menu)) = (app.tray_by_id("main"), tray_menu(app)) {
+                let _ = icon.set_menu(Some(menu));
+            }
+        }
+        return;
+    }
+    if always || items.shown != states {
+        for (item, on) in items.checks.iter().zip(&states) {
+            let _ = item.set_checked(*on);
+        }
+        items.shown = states;
+    }
+    if always || items.groups != groups {
+        for ((menu, steps), group) in items.monitors.iter().zip(&groups) {
+            let _ = menu.set_text(&group.label);
+            for (item, step) in steps.iter().zip(brightness::STEPS) {
+                let _ = item.set_checked(group.is_at(step));
+            }
+        }
+        items.groups = groups;
+    }
+}
+
 /// The tray's menu, in the current UI language.
 fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     use i18n::tr;
-    let show = MenuItem::with_id(app, "show", tr("PC Monitor'ü göster"), true, None::<&str>)?;
-    let panel = MenuItem::with_id(app, "panel", tr("Telemetri paneli"), true, None::<&str>)?;
-    let bench = MenuItem::with_id(app, "bench", tr("Benchmark başlat / durdur"), true, None::<&str>)?;
-    let osd = MenuItem::with_id(app, "osd", tr("Oyun içi göstergeyi aç / kapat"), true, None::<&str>)?;
-    let exit = MenuItem::with_id(app, "quit", tr("Çıkış"), true, None::<&str>)?;
-    let mut preset_items = Vec::new();
-    for (id, label) in automation::PRESETS {
-        preset_items.push(MenuItem::with_id(app, format!("fan:{id}"), tr(label), true, None::<&str>)?);
+    type Item<'a> = &'a dyn tauri::menu::IsMenuItem<tauri::Wry>;
+    let item = |id: &str, label: &str| MenuItem::with_id(app, id, tr(label), true, None::<&str>);
+    let presets = automation::PRESETS.iter().map(|(id, label)| item(&format!("fan:{id}"), label)).collect::<Result<Vec<_>, _>>()?;
+    let fans = Submenu::with_items(app, tr("Fan profili"), true, &presets.iter().map(|i| i as Item).collect::<Vec<_>>())?;
+
+    let states = tray_states(&app.state::<Arc<AppState>>());
+    let entries = [
+        ("profile:silent", "Sessiz"),
+        ("profile:balanced", "Dengeli"),
+        ("profile:performance", "Performans"),
+        ("turbo", "Turbo soğutma (2 dakika)"),
+        ("lights", "Işıkları kapat"),
+    ];
+    let checks = entries.iter().zip(&states).map(|((id, label), on)| CheckMenuItem::with_id(app, *id, tr(label), true, *on, None::<&str>)).collect::<Result<Vec<_>, _>>()?;
+    let quick = Submenu::with_items(app, tr("Hızlı profil"), true, &checks[..3].iter().map(|i| i as Item).collect::<Vec<_>>())?;
+
+    let groups = tray_monitors(&app.state::<Arc<AppState>>());
+    let mut monitors = Vec::new();
+    for g in &groups {
+        let steps = brightness::STEPS
+            .iter()
+            .map(|step| {
+                let label = if i18n::en() { format!("{step}%") } else { format!("%{step}") };
+                CheckMenuItem::with_id(app, brightness::step_id(g, *step), label, true, g.is_at(*step), None::<&str>)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        monitors.push((Submenu::with_items(app, &g.label, true, &steps.iter().map(|i| i as Item).collect::<Vec<_>>())?, steps));
     }
-    let preset_refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
-        preset_items.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<tauri::Wry>).collect();
-    let fans = Submenu::with_items(app, tr("Fan profili"), true, &preset_refs)?;
-    Menu::with_items(app, &[&show, &panel, &osd, &fans, &bench, &exit])
+    // A single monitor needs no list of its own.
+    let brightness = match &monitors[..] {
+        [] => None,
+        [(one, _)] => Some(one.clone()),
+        all => Some(Submenu::with_items(app, tr("Monitör parlaklığı"), true, &all.iter().map(|(m, _)| m as Item).collect::<Vec<_>>())?),
+    };
+
+    let menu = Menu::with_items(
+        app,
+        &[
+            &item("show", "PC Monitor'ü göster")?,
+            &item("panel", "Telemetri paneli")?,
+            &item("osd", "Oyun içi göstergeyi aç / kapat")?,
+            &PredefinedMenuItem::separator(app)?,
+            &quick,
+            &fans,
+            &checks[3],
+            &checks[4],
+            &PredefinedMenuItem::separator(app)?,
+            &item("bench", "Benchmark başlat / durdur")?,
+            &item("quit", "Çıkış")?,
+        ],
+    )?;
+    if let Some(brightness) = &brightness {
+        // Right after the lights.
+        menu.insert(brightness, 8)?;
+    }
+    *app.state::<Tray>().0.lock().unwrap() = Some(TrayItems { checks, shown: states, monitors, groups });
+    Ok(menu)
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -968,9 +1312,16 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             "bench" => toggle_benchmark(app),
             "osd" => toggle_overlay(app),
+            "turbo" => run_action(app, shortcuts::Action::Turbo),
+            "lights" => run_action(app, shortcuts::Action::Lights),
             "quit" => quit(app),
             id => {
-                if let Some(preset) = id.strip_prefix("fan:") {
+                if let Some(profile) = id.strip_prefix("profile:") {
+                    run_profile(app, profile);
+                } else if let Some(levels) = brightness::step_wish(id, &app.state::<Arc<AppState>>().brightness.view().screens) {
+                    app.state::<Arc<AppState>>().brightness.wish(&levels);
+                    sync_tray(app, true);
+                } else if let Some(preset) = id.strip_prefix("fan:") {
                     if let Err(e) = apply_fan_preset(app, preset) {
                         crate::errlog::error(&e);
                     }
@@ -978,8 +1329,11 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                show_main(tray.app_handle());
+            match event {
+                TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => show_main(tray.app_handle()),
+                // The menu may be next; by then the brightness set with the monitor's own buttons is known.
+                TrayIconEvent::Enter { .. } => tray.app_handle().state::<Arc<AppState>>().brightness.reread(),
+                _ => {}
             }
         });
     if let Some(icon) = app.default_window_icon() {
@@ -1003,11 +1357,9 @@ pub fn run() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
-                        let osd = app.state::<Arc<AppState>>().settings.lock().unwrap().overlay.hotkey.clone();
-                        if hotkey_matches(&osd, shortcut) {
-                            toggle_overlay(app);
-                        } else {
-                            toggle_benchmark(app);
+                        let action = shortcuts::action_for(&app.state::<Arc<AppState>>().settings.lock().unwrap(), shortcut);
+                        if let Some(action) = action {
+                            run_action(app, action);
                         }
                     }
                 })
@@ -1047,8 +1399,13 @@ pub fn run() {
                 games: Mutex::new(games::scan_all(&data_dir)),
                 fan_curves: Mutex::new(AppState::load_curves(&data_dir)),
                 cooling: Mutex::new(cooling::Cooling::load(&data_dir)),
+                whea: Mutex::new(whea::Watch::load(&data_dir)),
                 new_apps: Mutex::new(newapps::NewApps::load(&data_dir)),
                 conflicts: Default::default(),
+                guard: Default::default(),
+                fan_test: Default::default(),
+                turbo: Default::default(),
+                brightness: Default::default(),
                 hardware: hw,
                 data_dir,
                 settings: Mutex::new(settings.clone()),
@@ -1063,7 +1420,9 @@ pub fn run() {
             let _ = state.save_settings();
             app.manage(state.clone());
 
+            app.manage(Tray::default());
             build_tray(&handle)?;
+            start_brightness(&handle);
             // Launched by Windows at sign-in: stay in the tray.
             if !std::env::args().any(|a| a == "--minimized") {
                 show_main(&handle);
@@ -1106,12 +1465,19 @@ pub fn run() {
             list_sessions,
             get_session,
             delete_session,
+            get_health,
             get_cooling,
             restart_cooling,
             get_new_apps,
             dismiss_new_apps,
             get_osd_blocked,
             dismiss_osd_blocked,
+            get_guard,
+            start_fan_test,
+            stop_fan_test,
+            get_fan_test,
+            close_fan_warning,
+            cancel_heat_shutdown,
             get_load_problems,
             dismiss_load_problems,
             open_release_page,
@@ -1134,6 +1500,15 @@ pub fn run() {
             set_fan_preset,
             fan_boost_off,
             rgb_apply,
+            get_quick_profile,
+            choose_quick_profile,
+            edit_quick_profile,
+            get_brightness,
+            reread_brightness,
+            set_brightness,
+            get_turbo,
+            toggle_turbo,
+            toggle_lights,
             overlay_resize,
             fan_set,
             fan_auto,

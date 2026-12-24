@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Eye, LayoutGrid, ListChecks, MonitorPlay, Palette }
 import { patchSettingsLocal, useHardware, useLatest, useSettings, useTelemetry } from "../lib/store";
 import type { OverlayConfig, OverlayItem, OverlayItemId, OverlayPosition } from "../lib/types";
 import { Badge, Btn, Card, Empty, Field, Input, Notice, PageHeader, Segmented, Select, Toggle, cx } from "../components/ui";
+import { HotkeyInput } from "../components/HotkeyInput";
 import { OSD_ITEMS, OSD_ITEM_MAP, Osd } from "../components/Osd";
 import { t } from "../lib/i18n";
 
@@ -25,21 +26,6 @@ const PRESETS: { label: string; ids: OverlayItemId[] | "all" }[] = [
 
 /** Sample values shown in the preview when nothing is measuring that item. */
 const PREVIEW_FALLBACK: Partial<Record<OverlayItemId, string>> = { fps: "144", low1: "112", frametime: "6.9", game: t("Oyun adı") };
-
-function comboFromEvent(e: React.KeyboardEvent): string | null {
-  const k = e.key;
-  if (["Control", "Shift", "Alt", "Meta"].includes(k)) return null;
-  const parts: string[] = [];
-  if (e.ctrlKey) parts.push("Ctrl");
-  if (e.altKey) parts.push("Alt");
-  if (e.shiftKey) parts.push("Shift");
-  if (e.metaKey) parts.push("Super");
-  let key = k.length === 1 ? k.toUpperCase() : k;
-  if (key === " ") key = "Space";
-  if (!parts.length && !/^F\d{1,2}$/.test(key)) return null;
-  parts.push(key);
-  return parts.join("+");
-}
 
 /** Saved items first (in their order), then any known id the saved config does not have yet. */
 function mergedItems(items: OverlayItem[] | undefined): OverlayItem[] {
@@ -190,20 +176,7 @@ export default function OsdPage() {
             <Toggle checked={cfg.enabled} onChange={(v) => set({ enabled: v })} label={t("Göstergeyi göster")} hint={t("Kısayol tuşuyla oyun içinden de açıp kapatabilirsiniz.")} />
             <Toggle checked={cfg.onlyInGame} onChange={(v) => set({ onlyInGame: v })} label={t("Yalnızca oyun sırasında göster")} hint={t("Bir oyun algılandığında ya da kare ölçümü geldiğinde görünür, diğer zamanlarda gizlenir.")} />
             <Field label={t("Kısayol tuşu")} hint={t("Kutuya tıklayıp tuş kombinasyonuna basın (ör. Ctrl+Alt+O)")}>
-              <div className="flex gap-1.5">
-                <Input
-                  className="num w-36 text-center"
-                  value={cfg.hotkey}
-                  readOnly
-                  placeholder={t("Tuşa basın…")}
-                  onKeyDown={(e) => {
-                    e.preventDefault();
-                    const c = comboFromEvent(e);
-                    if (c) set({ hotkey: c });
-                  }}
-                />
-                <Btn onClick={() => set({ hotkey: "" })}>{t("Kaldır")}</Btn>
-              </div>
+              <HotkeyInput label={t("Kısayol tuşu")} value={cfg.hotkey} onChange={(v) => set({ hotkey: v })} />
             </Field>
           </Card>
 

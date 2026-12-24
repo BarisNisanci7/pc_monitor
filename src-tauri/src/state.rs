@@ -7,7 +7,7 @@ use crate::telemetry::{FanSmoother, TelemetrySample};
 use crate::util::{load_json, save_json_backed, LoadProblem};
 use crate::winproc;
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -48,6 +48,8 @@ pub struct Settings {
     pub cooling_alert: bool,
     /// Notify when a program goes on the internet for the first time.
     pub new_app_alert: bool,
+    /// Notify when Windows writes down a hardware error (WHEA).
+    pub hardware_alert: bool,
     /// Host the network card pings (empty = no ping).
     pub ping_host: String,
     /// Read the Wi-Fi network name, standard and rates (Windows asks for location access).
@@ -76,6 +78,17 @@ pub struct Settings {
     pub game_looks: std::collections::HashMap<String, GameLook>,
     /// Programs (executable names) the user does not want to be warned about.
     pub ignored_rivals: Vec<String>,
+    /// Warnings about stopped fans, full speed and shutdown at critical heat.
+    pub guard: crate::guard::GuardConfig,
+    /// Most the fans may run at during set hours.
+    pub fan_night: crate::nightfan::NightLimit,
+    /// Names and measurements of fans, by control id.
+    pub fan_info: HashMap<String, crate::fantest::FanInfo>,
+    /// Fan preset, power plan and lighting behind one button.
+    pub quick_profiles: crate::quickprofile::Profiles,
+    pub shortcuts: crate::shortcuts::Shortcuts,
+    /// The user switched the lights off for now; `rgb` keeps what they go back to.
+    pub lights_off: bool,
 }
 
 /// A game's own fans and lights. fan_preset "none" = the general in-game preset; rgb None = the usual lighting.
@@ -246,6 +259,7 @@ impl Default for Settings {
             game_summary_alert: true,
             cooling_alert: true,
             new_app_alert: true,
+            hardware_alert: true,
             ping_host: "1.1.1.1".into(),
             wifi_details: false,
             net_rules: Vec::new(),
@@ -259,6 +273,12 @@ impl Default for Settings {
             light_schedule: Default::default(),
             game_looks: Default::default(),
             ignored_rivals: Vec::new(),
+            guard: Default::default(),
+            fan_night: Default::default(),
+            fan_info: Default::default(),
+            quick_profiles: Default::default(),
+            shortcuts: Default::default(),
+            lights_off: false,
         }
     }
 }
@@ -327,9 +347,17 @@ pub struct AppState {
     /// State files that were unreadable at startup, until the user closes the banner.
     pub load_problems: Mutex<Vec<LoadProblem>>,
     pub cooling: Mutex<crate::cooling::Cooling>,
+    /// Hardware errors in the event log.
+    pub whea: Mutex<crate::whea::Watch>,
     pub new_apps: Mutex<crate::newapps::NewApps>,
     /// Other programs driving the same lights or fans.
     pub conflicts: Mutex<crate::rivals::Conflicts>,
+    /// Stopped fans, critical heat and a pending shutdown.
+    pub guard: Mutex<crate::guard::Guard>,
+    /// A fan being tried out.
+    pub fan_test: Mutex<crate::fantest::FanTests>,
+    pub turbo: Mutex<crate::turbo::Turbo>,
+    pub brightness: crate::brightness::Brightness,
 }
 
 impl AppState {

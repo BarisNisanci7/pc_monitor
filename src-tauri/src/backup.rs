@@ -128,6 +128,7 @@ impl Backup {
             s.minimize_to_tray = from.minimize_to_tray;
             s.start_bridge_on_launch = from.start_bridge_on_launch;
             s.benchmark_hotkey = from.benchmark_hotkey;
+            s.shortcuts = from.shortcuts;
             s.benchmark_seconds = from.benchmark_seconds;
             s.temp_alert_cpu_c = from.temp_alert_cpu_c;
             s.temp_alert_gpu_c = from.temp_alert_gpu_c;
@@ -135,6 +136,7 @@ impl Backup {
             s.game_summary_alert = from.game_summary_alert;
             s.cooling_alert = from.cooling_alert;
             s.new_app_alert = from.new_app_alert;
+            s.hardware_alert = from.hardware_alert;
             s.check_updates = from.check_updates;
             s.sensor_log = from.sensor_log;
             s.language = from.language;
@@ -149,9 +151,27 @@ impl Backup {
                 s.power_source = from.power_source;
             }
         }
+        for id in crate::quickprofile::IDS {
+            let (Some(to), Some(theirs)) = (s.quick_profiles.get_mut(id), from.quick_profiles.get(id)) else { continue };
+            if parts.contains(&Section::Fans) {
+                to.fan_preset = theirs.fan_preset.clone();
+            }
+            if parts.contains(&Section::Lights) {
+                to.rgb = theirs.rgb.clone();
+            }
+            if parts.contains(&Section::General) && same {
+                to.power_plan = theirs.power_plan.clone();
+            }
+            if parts.contains(&Section::Display) && same {
+                to.brightness = theirs.brightness.clone();
+            }
+        }
         if parts.contains(&Section::Fans) {
             s.fan_preset = from.fan_preset;
             s.game_fan_preset = from.game_fan_preset;
+            s.guard = from.guard;
+            s.fan_night = from.fan_night;
+            s.fan_info = from.fan_info;
         }
         if parts.contains(&Section::Lights) {
             s.rgb = from.rgb;
@@ -197,7 +217,19 @@ mod tests {
         from.fan_preset = "silent".into();
         from.ping_host = "9.9.9.9".into();
         from.pin_background = true;
+        from.guard.cpu_c = 90.0;
+        from.fan_night.max_percent = 40;
+        from.fan_info.insert("a/1".into(), crate::fantest::FanInfo { name: "Ön fan".into(), ..Default::default() });
+        from.quick_profiles.silent = crate::quickprofile::Profile {
+            fan_preset: "max".into(),
+            power_plan: "their-plan".into(),
+            rgb: Some(crate::state::RgbConfig { mode: "off".into(), r: 0, g: 0, b: 0, brightness: 0, temp_stops: None, speed: 3 }),
+            brightness: [("one".to_string(), 30)].into(),
+        };
+        from.shortcuts.turbo = "Ctrl+Alt+K".into();
+        from.hardware_alert = false;
         // Never taken from a file.
+        from.lights_off = true;
         from.ec_fan_control = true;
         from.autostart = true;
         from.wifi_details = true;
@@ -211,8 +243,27 @@ mod tests {
         let now = Settings::default();
         let s = b.apply_to(&now, &[Section::General, Section::Network], &machine("X"));
         assert_eq!((s.language.as_str(), s.ping_host.as_str(), s.pin_background), ("tr", "9.9.9.9", true));
+        assert!(!s.hardware_alert && now.hardware_alert);
         assert_eq!(s.fan_preset, now.fan_preset, "fans were not chosen");
         assert!(!s.ec_fan_control && !s.autostart && !s.wifi_details);
+        assert_eq!(b.apply_to(&now, &[Section::Fans], &machine("X")).guard.cpu_c, 90.0);
+        assert_eq!(s.guard, now.guard, "the cooling guard belongs to the fans");
+        assert_eq!(b.apply_to(&now, &[Section::Fans], &machine("X")).fan_night.max_percent, 40);
+        assert_eq!(s.fan_night, now.fan_night);
+        assert_eq!(b.apply_to(&now, &[Section::Fans], &machine("X")).fan_info["a/1"].name, "Ön fan");
+        let general = b.apply_to(&now, &[Section::General, Section::Lights], &machine("Y"));
+        assert_eq!((general.shortcuts.turbo.as_str(), general.lights_off), ("Ctrl+Alt+K", false));
+        // A one-click profile comes in its parts; the power plan only on the same computer.
+        let usual = crate::quickprofile::Profiles::default().silent;
+        let theirs = b.settings.quick_profiles.silent.clone();
+        let silent = |part, here: &str| b.apply_to(&now, &[part], &machine(here)).quick_profiles.silent;
+        assert_eq!(silent(Section::Fans, "Y"), crate::quickprofile::Profile { fan_preset: "max".into(), ..usual.clone() });
+        assert_eq!(silent(Section::Lights, "Y"), crate::quickprofile::Profile { rgb: theirs.rgb.clone(), ..usual.clone() });
+        assert_eq!(silent(Section::General, "X"), crate::quickprofile::Profile { power_plan: "their-plan".into(), ..usual.clone() });
+        assert_eq!(silent(Section::General, "Y"), usual);
+        assert_eq!(silent(Section::Display, "X"), crate::quickprofile::Profile { brightness: theirs.brightness.clone(), ..usual.clone() });
+        assert_eq!(silent(Section::Display, "Y"), usual, "another computer's monitors");
+        assert!(s.fan_info.is_empty());
         assert!(!b.apply_to(&now, &[Section::General], &machine("Y")).pin_background, "another computer's cores");
         let _ = std::fs::remove_file(path);
     }

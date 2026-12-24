@@ -5,30 +5,16 @@ import { api } from "../lib/api";
 import { call, checkForUpdate, useHardware, useSettings, useUpdate } from "../lib/store";
 import { Btn, Card, Empty, Field, Input, PageHeader, Select, Toggle } from "../components/ui";
 import { PowerSourceCard } from "../components/PowerSourceCard";
+import { CoolingGuardCard } from "../components/CoolingGuardCard";
+import { HotkeyInput } from "../components/HotkeyInput";
+import { ShortcutsCard } from "../components/ShortcutsCard";
 import { KeysCard } from "../components/KeysCard";
 import { BackupCard } from "../components/BackupCard";
-
-function comboFromEvent(e: React.KeyboardEvent): string | null {
-  const k = e.key;
-  if (["Control", "Shift", "Alt", "Meta"].includes(k)) return null;
-  const parts: string[] = [];
-  if (e.ctrlKey) parts.push("Ctrl");
-  if (e.altKey) parts.push("Alt");
-  if (e.shiftKey) parts.push("Shift");
-  if (e.metaKey) parts.push("Super");
-  let key = k.length === 1 ? k.toUpperCase() : k;
-  if (key === " ") key = "Space";
-  // function keys may stand alone; other keys need at least one modifier
-  if (!parts.length && !/^F\d{1,2}$/.test(key)) return null;
-  parts.push(key);
-  return parts.join("+");
-}
 
 export default function SettingsPage() {
   const [settings, update] = useSettings();
   const upd = useUpdate();
   const hw = useHardware();
-  const [hotkey, setHotkey] = useState("");
   const [secs, setSecs] = useState("30");
   const [cpuAlert, setCpuAlert] = useState("0");
   const [gpuAlert, setGpuAlert] = useState("0");
@@ -42,10 +28,9 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (settings) {
-      setHotkey(settings.benchmarkHotkey);
       setSecs(String(settings.benchmarkSeconds));
     }
-  }, [settings?.benchmarkHotkey, settings?.benchmarkSeconds]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [settings?.benchmarkSeconds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!settings)
     return (
@@ -165,6 +150,12 @@ export default function SettingsPage() {
             hint={t("İşlemci ya da ekran kartı aynı yükte eskisinden en az 5°C daha sıcaksa ayda en çok bir kez bildirir. İlk üç hafta yalnızca veri toplar.")}
           />
           <Toggle
+            checked={settings.hardwareAlert ?? true}
+            onChange={(v) => update({ hardwareAlert: v })}
+            label={t("Donanım hatası olunca bildir")}
+            hint={t("Windows işlemci, bellek ya da PCIe hatası (WHEA) kaydedince bildirir. Düzeltilen hatalar için parça başına günde en çok bir kez; oyundaysanız oyundan sonra.")}
+          />
+          <Toggle
             checked={settings.newAppAlert ?? true}
             onChange={(v) => update({ newAppAlert: v })}
             label={t("Yeni bir uygulama internete çıkınca bildir")}
@@ -172,32 +163,13 @@ export default function SettingsPage() {
           />
         </Card>
 
+        <CoolingGuardCard />
+
+        <ShortcutsCard />
+
         <Card title={t("Benchmark")} icon={<Keyboard />} className="col-span-12 lg:col-span-6">
           <Field label={t("Kısayol tuşu")} hint={t("Kutuya tıklayıp tuş kombinasyonuna basın (ör. Ctrl+Alt+B)")}>
-            <div className="flex gap-1.5">
-              <Input
-                className="num w-36 text-center"
-                value={hotkey}
-                readOnly
-                placeholder={t("Tuşa basın…")}
-                onKeyDown={(e) => {
-                  e.preventDefault();
-                  const c = comboFromEvent(e);
-                  if (c) {
-                    setHotkey(c);
-                    update({ benchmarkHotkey: c });
-                  }
-                }}
-              />
-              <Btn
-                onClick={() => {
-                  setHotkey("");
-                  update({ benchmarkHotkey: "" });
-                }}
-              >
-                {t("Kaldır")}
-              </Btn>
-            </div>
+            <HotkeyInput label={t("Kısayol tuşu")} value={settings.benchmarkHotkey} onChange={(v) => update({ benchmarkHotkey: v })} />
           </Field>
           <Field label={t("Varsayılan süre")} hint={t("Kısayol ile başlatılan kaydın süresi (saniye)")}>
             <Input type="number" min={5} max={600} className="num w-24 text-right" value={secs} onChange={(e) => setSecs(e.target.value)} onBlur={commitSecs} onKeyDown={(e) => e.key === "Enter" && commitSecs()} />

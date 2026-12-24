@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { Fan, Gauge, Play, Plus, ShieldAlert, Square, Thermometer, Trash2 } from "lucide-react";
+import { ChevronDown, Fan, Gauge, Play, Plus, ShieldAlert, SlidersHorizontal, Square, Thermometer, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
-import { call, patchSettingsLocal, reloadSettings, usePoll, useSettings } from "../lib/store";
+import { call, patchSettingsLocal, reloadSettings, useLatest, usePoll, useSettings } from "../lib/store";
 import { FAN_PRESETS, fmt, sensorDigits, sensorUnit, tempColor } from "../lib/format";
-import type { BridgeState, BridgeStatus, CpuLimits, FanControl, FanCurve, FanMode, FanPreset, LimitPair, LimitReason, Sensor } from "../lib/types";
+import { HOTTEST } from "../lib/types";
+import type { BridgeState, BridgeStatus, CpuLimits, FanControl, FanCurve, FanInfo, FanMode, FanPreset, FanTestView, LimitPair, LimitReason, Sensor } from "../lib/types";
 import { CurveEditor } from "../components/charts";
-import { Badge, Btn, Card, Empty, Input, Notice, PageHeader, Segmented, Select, Toggle } from "../components/ui";
+import { FanTools, hasMessage } from "../components/FanTools";
+import { NightFanLimit } from "../components/NightFanLimit";
+import { Badge, Btn, Card, Empty, Input, Notice, PageHeader, Segmented, Select, Toggle, cx } from "../components/ui";
 import { locale, t, tb } from "../lib/i18n";
 
 const STATUS: Record<BridgeStatus, { label: string; tone: "ok" | "warn" | "hot" | "dim" }> = {
@@ -142,33 +145,50 @@ function FanCard({
   control,
   curve,
   tempSensors,
+  hottest,
+  info,
+  test,
   onChanged,
+  onTest,
   locked,
 }: {
   control: FanControl;
   curve: FanCurve | undefined;
   tempSensors: Sensor[];
+  /** The hotter of CPU and GPU, °C. */
+  hottest: number | null;
+  info: FanInfo | undefined;
+  test: FanTestView | null;
   onChanged: () => void;
-  /** A global preset drives this fan: show state only. */
+  onTest: () => void;
+  /** A fan preset is chosen: per-fan settings do not apply, so only the state is shown. */
   locked: boolean;
 }) {
   const [mode, setMode] = useState<FanMode>(curve?.enabled ? "curve" : control.mode);
   const [manual, setManual] = useState<number>(Math.round(control.percent ?? 50));
   const [draft, setDraft] = useState<FanCurve>(
-    curve ?? { controlId: control.id, enabled: true, sourceSensorId: tempSensors[0]?.id ?? "", points: DEFAULT_POINTS, hysteresisC: 3 },
+    curve ?? { controlId: control.id, enabled: true, sourceSensorId: HOTTEST, points: DEFAULT_POINTS, hysteresisC: 3 },
   );
   const [dirty, setDirty] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [tools, setTools] = useState(false);
 
   // follow backend state unless the user is mid-edit
   useEffect(() => {
     if (!dirty) setMode(curve?.enabled ? "curve" : control.mode);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [control.mode, curve?.enabled]);
+  // the saved curve may arrive after the fan itself
   useEffect(() => {
-    if (!draft.sourceSensorId && tempSensors[0]) setDraft((d) => ({ ...d, sourceSensorId: tempSensors[0].id }));
-  }, [tempSensors, draft.sourceSensorId]);
+    if (!dirty && curve) setDraft(curve);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [curve]);
 
   const switchMode = async (m: FanMode) => {
+    if (m === "curve" && mode === "curve") {
+      setOpen((o) => !o);
+      return;
+    }
     setMode(m);
     if (m === "auto") {
       setDirty(false);
@@ -182,6 +202,7 @@ function FanCard({
       onChanged();
     } else {
       setDirty(true); // curve is applied when saved
+      setOpen(true);
     }
   };
 
@@ -197,22 +218,54 @@ function FanCard({
     setDraft((d) => ({ ...d, ...patch }));
     setDirty(true);
   };
-  const srcTemp = tempSensors.find((s) => s.id === draft.sourceSensorId)?.value ?? null;
+  const testing = test?.running?.id === control.id;
+  const told = test?.ended?.id === control.id && hasMessage(test.ended.outcome);
+  const showTools = tools || testing || told;
+  const toggleTools = () => {
+    setTools(!showTools);
+    if (told) void api.stopFanTest().then(onTest, () => {});
+  };
+  // A setting between zero and this one keeps the fan turning but cannot start it.
+  const starts = info?.startPercent ?? 0;
+  const tooSlow = draft.points.map((p) => p[1]).filter((p) => p > 0 && p < starts);
+
+  const mixed = draft.sourceSensorId === HOTTEST;
+  const source = tempSensors.find((s) => s.id === draft.sourceSensorId);
+  const srcTemp = mixed ? hottest : (source?.value ?? null);
+  const srcName = mixed ? t("CPU ve GPU'dan sıcak olan") : source?.name;
 
   return (
-    <div className="rounded-lg border border-line bg-panel2/50 p-4">
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <Fan className="size-3.5 text-accent" />
-        <span className="truncate text-[13px] font-medium">{control.name}</span>
-        <span className="truncate text-[11px] text-faint">{control.hardware}</span>
+    <div className={cx("rounded-lg border border-line bg-panel2/50 px-4", locked ? "py-2.5" : "py-4")}>
+      <div className="flex items-center gap-2">
+        <Fan className="size-3.5 shrink-0 text-accent" />
+        <span className="min-w-0 truncate text-[13px] font-medium" title={info?.name || control.name}>{info?.name || control.name}</span>
+        <span className="min-w-0 shrink-[20] truncate text-[11px] text-faint">{info?.name ? control.name : control.hardware}</span>
         <Badge tone={control.backend === "uniwill" || control.backend === "clevo" ? "warn" : "dim"}>{control.backend}</Badge>
-        <span className="num ml-auto text-[13px]">
+        {locked && control.mode === "curve" && <Badge tone="accent">{t("Profil yönetiyor")}</Badge>}
+        {locked && control.mode === "auto" && <Badge tone="dim">{t("Otomatik")}</Badge>}
+        <span className="num ml-auto shrink-0 text-[13px]">
           {fmt(control.rpm, 0, " RPM")} · <span className="text-accent">{fmt(control.percent, 0, "%")}</span>
         </span>
+        <button
+          type="button"
+          aria-expanded={showTools}
+          aria-label={t("Fan araçları")}
+          title={t("Ad ver, hangi fan olduğunu bul, ölç")}
+          disabled={testing}
+          onClick={toggleTools}
+          className={cx("-mr-1.5 shrink-0 cursor-pointer rounded-md p-1 hover:bg-panel2 hover:text-text disabled:cursor-default", showTools ? "text-accent" : "text-faint")}
+        >
+          <SlidersHorizontal className="size-3.5" />
+        </button>
       </div>
-      {locked && <div className="mb-2 text-xs text-faint">{t("Fan profili bu fanı yönetiyor. Fan başına ayar için profili \"Özel\" yapın.")}</div>}
-      <div className={locked ? "pointer-events-none opacity-40" : undefined} aria-disabled={locked}>
-      <div className="mb-2">
+      {showTools && (
+        <div className="mt-2 border-t border-line pt-2">
+          <FanTools control={control} info={info} test={test} onChanged={onTest} />
+        </div>
+      )}
+      {!locked && (
+      <fieldset disabled={testing} className={cx("mt-2 flex min-w-0 flex-col gap-2", testing && "opacity-50")}>
+      <div className="flex flex-wrap items-center gap-2">
         <Segmented<FanMode>
           value={mode}
           onChange={(m) => void switchMode(m)}
@@ -222,6 +275,23 @@ function FanCard({
             { value: "curve", label: t("Eğri") },
           ]}
         />
+        {mode === "curve" && (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="ml-auto flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs text-dim hover:bg-panel2 hover:text-text"
+          >
+            {dirty && <span className="shrink-0 text-warn">{t("Kaydedilmedi")}</span>}
+            {!open && !dirty && srcName && (
+              <span className="truncate">
+                {srcName} <span className="num" style={{ color: tempColor(srcTemp) }}>{fmt(srcTemp, 0, "°C")}</span>
+              </span>
+            )}
+            <span className="shrink-0">{open ? t("Eğriyi gizle") : t("Eğriyi göster")}</span>
+            <ChevronDown className={cx("size-3.5 shrink-0 transition-transform duration-150", open && "rotate-180")} />
+          </button>
+        )}
       </div>
 
       {mode === "manual" && (
@@ -241,9 +311,9 @@ function FanCard({
         </div>
       )}
 
-      {mode === "curve" && (
+      {mode === "curve" && open && (
         <div className="flex flex-col gap-2">
-          {tempSensors.length === 0 ? (
+          {tempSensors.length === 0 && hottest == null ? (
             <Notice>{t("Eğri için kaynak sıcaklık sensörü bulunamadı.")}</Notice>
           ) : (
             <>
@@ -253,7 +323,7 @@ function FanCard({
                   className="max-w-64 flex-1"
                   value={draft.sourceSensorId}
                   onChange={(v) => upd({ sourceSensorId: v })}
-                  options={tempSensors.map((s) => ({ value: s.id, label: `${s.hardware} · ${s.name}` }))}
+                  options={[{ value: HOTTEST, label: t("CPU ve GPU'dan sıcak olan") }, ...tempSensors.map((s) => ({ value: s.id, label: `${s.hardware} · ${s.name}` }))]}
                 />
                 <span className="num" style={{ color: tempColor(srcTemp) }}>{fmt(srcTemp, 0, "°C")}</span>
                 <span className="ml-auto">{t("Histerezis")}</span>
@@ -306,12 +376,18 @@ function FanCard({
                   {curve?.enabled && !dirty ? t("Eğri etkin") : t("Kaydet & uygula")}
                 </Btn>
               </div>
+              {tooSlow.length > 0 && (
+                <div className="text-[11px] text-warn">
+                  {t("Bu fan {start}% altında dönmeye başlamıyor; eğride {low}% var. Durursa ancak hızlanınca yeniden döner.", { start: starts, low: Math.min(...tooSlow) })}
+                </div>
+              )}
               <div className="text-[11px] text-faint">{t("Noktaları sürükleyin · boş alana çift tık: ekle · noktaya çift tık: sil")}</div>
             </>
           )}
         </div>
       )}
-      </div>
+      </fieldset>
+      )}
     </div>
   );
 }
@@ -320,6 +396,10 @@ export default function Sensors() {
   const [settings, update] = useSettings();
   const { data: bridge, error, refresh } = usePoll<BridgeState>(() => api.bridgeStatus(), 1500);
   const { data: curves, refresh: refreshCurves } = usePoll<FanCurve[]>(() => api.getFanCurves(), null);
+  const latest = useLatest();
+  const partTemps = [latest?.cpu.tempC, latest?.gpu?.tempC].filter((v) => v != null);
+  const hottest = partTemps.length ? Math.max(...partTemps) : null;
+  const { data: fanTest, refresh: refreshTest } = usePoll<FanTestView>(() => api.getFanTest(), 1000);
   const [kind, setKind] = useState("all");
   const [q, setQ] = useState("");
 
@@ -448,7 +528,11 @@ export default function Sensors() {
                 />
               </div>
             </div>
-            <div className="text-xs text-dim">{presetInfo?.desc ?? ""}</div>
+            <div className="text-xs text-dim">
+              {presetInfo?.desc ?? ""}
+              {preset !== "custom" && " " + t("Fan başına ayar için \"Özel\" seçin.")}
+            </div>
+            <NightFanLimit active={bridge?.fanLimit ?? null} />
           </div>
 
           {controls.length === 0 && (
@@ -465,9 +549,9 @@ export default function Sensors() {
           )}
 
           {controls.length > 0 && (
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
               {controls.map((c) => (
-                <FanCard key={c.id} control={c} curve={curves?.find((x) => x.controlId === c.id)} tempSensors={tempSensors} onChanged={changed} locked={preset !== "custom"} />
+                <FanCard key={c.id} control={c} curve={curves?.find((x) => x.controlId === c.id)} tempSensors={tempSensors} hottest={hottest} info={settings?.fanInfo[c.id]} test={fanTest} onTest={() => void refreshTest()} onChanged={changed} locked={preset !== "custom"} />
               ))}
             </div>
           )}

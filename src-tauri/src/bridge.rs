@@ -42,6 +42,20 @@ pub struct FanControl {
     /// Tach sensor that belongs to this control (so it is not listed twice).
     #[serde(default)]
     pub fan_sensor_id: Option<String>,
+    /// The user's own name for it.
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+impl FanControl {
+    pub fn shown_name(&self) -> &str {
+        self.label.as_deref().unwrap_or(&self.name)
+    }
+
+    /// Going by the board's name or by the user's.
+    pub fn is_pump(&self) -> bool {
+        crate::guard::is_pump(&self.name) || self.label.as_deref().is_some_and(crate::guard::is_pump)
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -204,6 +218,8 @@ pub struct BridgeState {
     pub rgb: Option<RgbState>,
     pub fan_boost: Option<bool>,
     pub cpu_limits: Option<CpuLimits>,
+    /// Most our presets and curves may run a fan at right now (quiet hours), %.
+    pub fan_limit: Option<f32>,
 }
 
 /// One Precision Boost limit from the AMD SMU PM table: configured limit and live value.
@@ -337,6 +353,16 @@ struct Inner {
     rules_sent: Option<String>,
     /// Why the bridge refused the last rule set, if it did.
     rules_error: Option<String>,
+    /// Fans that follow a preset or a curve of ours; the helper itself cannot tell.
+    on_curve: Vec<String>,
+    fan_limit: Option<f32>,
+    fan_names: std::collections::HashMap<String, String>,
+}
+
+fn mark_modes(controls: &mut [FanControl], on_curve: &[String]) {
+    for c in controls.iter_mut().filter(|c| on_curve.contains(&c.id)) {
+        c.mode = "curve".into();
+    }
 }
 
 #[derive(Clone)]
@@ -409,6 +435,9 @@ impl Bridge {
                 generation: 0,
                 rules_sent: None,
                 rules_error: None,
+                on_curve: Vec::new(),
+                fan_limit: None,
+                fan_names: Default::default(),
             })),
             light: Arc::default(),
         }
@@ -438,6 +467,7 @@ impl Bridge {
             rgb: g.last.rgb.clone(),
             fan_boost: g.last.fan_boost,
             cpu_limits: g.last.cpu_limits.clone(),
+            fan_limit: g.fan_limit,
         }
     }
 
@@ -616,7 +646,12 @@ impl Bridge {
         }
         let line = Self::roundtrip(&mut g, "poll").ok()?;
         match serde_json::from_str::<Poll>(&line) {
-            Ok(p) => {
+            Ok(mut p) => {
+                // In the same step, so that the window never sees a reading without the marks.
+                mark_modes(&mut p.controls, &g.on_curve);
+                for c in p.controls.iter_mut() {
+                    c.label = g.fan_names.get(&c.id).cloned();
+                }
                 g.last = p.clone();
                 Some(p)
             }
@@ -671,14 +706,25 @@ impl Bridge {
         Some(result)
     }
 
-    /// Marks controls driven by an app-side curve so the UI shows mode "curve".
+    /// The user's names for fans, by control id; every reading carries them from now on.
+    pub fn set_fan_names(&self, names: std::collections::HashMap<String, String>) {
+        self.inner.lock().unwrap().fan_names = names;
+    }
+
+    /// The limit our presets and curves keep to from now on, for the UI.
+    pub fn set_fan_limit(&self, limit: Option<f32>) {
+        self.inner.lock().unwrap().fan_limit = limit;
+    }
+
+    pub fn fan_limit(&self) -> Option<f32> {
+        self.inner.lock().unwrap().fan_limit
+    }
+
+    /// The controls driven by an app-side preset or curve from now on; the UI shows mode "curve".
     pub fn mark_curve_modes(&self, ids: &[String]) {
         let mut g = self.inner.lock().unwrap();
-        for c in g.last.controls.iter_mut() {
-            if ids.contains(&c.id) {
-                c.mode = "curve".into();
-            }
-        }
+        g.on_curve = ids.to_vec();
+        mark_modes(&mut g.last.controls, ids);
     }
 
     pub fn stop(&self) {

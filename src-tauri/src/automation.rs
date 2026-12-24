@@ -2,8 +2,9 @@
 //! lighting modes and temperature alerts.
 
 use crate::bridge::Poll;
+use crate::guard::Part;
 use crate::state::{AppState, RgbConfig, TempStop};
-use crate::telemetry::{apply_fan_curves, curve_target, FanSmoother};
+use crate::telemetry::{apply_fan_curves, curve_target, held, hotter, within, FanSmoother};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -31,6 +32,9 @@ pub fn preset_points(name: &str) -> Option<&'static [(f32, f32)]> {
     })
 }
 
+/// How long the night limit stays out of the way after critical heat. Back at once, it would
+/// only make the fans go up and down all night.
+const LIMIT_REST_TICKS: u64 = 30 * 60;
 const HYSTERESIS_C: f32 = 3.0;
 
 /// Built-in temperature ramp: blue (cool) → green → yellow → red (hot). Mirrored by DEFAULT_TEMP_STOPS in src/lib/types.ts.
@@ -128,6 +132,32 @@ pub const LIGHT_HOLD_TICKS: u64 = 5;
 /// Controllers other programs and Windows can take over behind our back.
 const LIGHT_HOLD_KIND: &str = "rgb-fusion2";
 
+/// What the fans go back to after full speed.
+struct BeforeBoost {
+    preset: String,
+    /// (control id, percent) of the fans the user had set by hand.
+    by_hand: Vec<(String, f32)>,
+}
+
+/// A fan being tried out, and how it ran before.
+struct Lent {
+    id: String,
+    preset: String,
+    by_hand: Option<f32>,
+}
+
+/// Fans the user gave a fixed speed. Under a preset or a curve "manual" only means that we set
+/// the speed ourselves.
+fn set_by_hand(state: &AppState, poll: &Poll, effective: &str) -> Vec<(String, f32)> {
+    let curves = state.fan_curves.lock().unwrap();
+    let on_curve = |id: &str| effective == "custom" && curves.iter().any(|c| c.enabled && c.control_id == id);
+    poll.controls
+        .iter()
+        .filter(|c| preset_points(effective).is_none() && c.mode == "manual" && !on_curve(&c.id))
+        .filter_map(|c| Some((c.id.clone(), c.percent?.round())))
+        .collect()
+}
+
 #[derive(Default)]
 pub struct Automation {
     /// Preset the fans are currently driven by ("" = nothing applied yet).
@@ -136,6 +166,12 @@ pub struct Automation {
     runtime: HashMap<String, (f32, f32)>,
     /// control id -> temperature average and duty ramp of a preset-driven fan
     smooth: HashMap<String, FanSmoother>,
+    /// The night limit proved too low for the heat; it is left out up to this tick.
+    limit_rests_until: u64,
+    /// Set while every fan is at full speed because of critical heat or turbo.
+    boosted: Option<BeforeBoost>,
+    /// A fan being tried out.
+    lent: Option<Lent>,
     bridge_up: bool,
     last_rgb: Option<String>,
     /// Smoothed temperature the temperature lighting mode follows.
@@ -232,6 +268,8 @@ impl Automation {
         let settings = state.settings.lock().unwrap().clone();
         let game_active = game.is_some();
         let look = game.and_then(|id| settings.game_looks.get(id));
+        let boost = state.guard.lock().unwrap().boost();
+        let turbo = state.turbo.lock().unwrap().tick();
 
         match poll {
             Some(p) => {
@@ -241,21 +279,53 @@ impl Automation {
                     self.applied.clear();
                     self.runtime.clear();
                     self.smooth.clear();
+                    self.boosted = None;
+                    self.lent = None;
                     self.last_rgb = None;
                     state.lighting.reset();
                 }
                 let effective = effective_fan_preset(&settings, game_active, look);
-                self.fans(state, p, &effective, cpu_temp, gpu_temp);
+                if boost.is_some() {
+                    self.limit_rests_until = self.tick + LIMIT_REST_TICKS;
+                }
+                let limit = (effective != "auto" && self.tick > self.limit_rests_until)
+                    .then(|| crate::nightfan::limit_at(&settings.fan_night, &settings.guard, crate::lightsched::minute_of_day()))
+                    .flatten();
+                state.bridge.set_fan_limit(limit);
+                let returned = self.lend(state, p, &effective);
+                if boost.is_some() || turbo {
+                    self.full_speed(state, p, &effective, returned);
+                } else {
+                    let before = self.boosted.take();
+                    if before.is_some() {
+                        self.applied.clear();
+                    }
+                    self.fans(state, p, &effective, cpu_temp, gpu_temp, limit);
+                    for (id, percent) in before.filter(|b| b.preset == effective).map(|b| b.by_hand).unwrap_or_default() {
+                        let _ = state.bridge.command(&format!("set {id} {percent}"));
+                    }
+                }
                 // A game's own lighting replaces the usual one while it runs.
                 let base = look.and_then(|l| l.rgb.as_ref()).or(settings.rgb.as_ref());
-                let rgb = base.map(|c| self.scheduled(c, &settings.light_schedule, game_active));
+                let rgb = base.map(|c| match settings.lights_off {
+                    true => RgbConfig { mode: "off".into(), ..c.clone() },
+                    false => self.scheduled(c, &settings.light_schedule, game_active),
+                });
                 self.lighting(state, p, rgb.as_ref(), cpu_temp, gpu_temp);
             }
-            None => self.bridge_up = false,
+            None => {
+                self.bridge_up = false;
+                state.bridge.set_fan_limit(None);
+            }
         }
 
-        self.alert(notify, "cpu", "İşlemci", cpu_temp, settings.temp_alert_cpu_c);
-        self.alert(notify, "gpu", "Ekran kartı", gpu_temp, settings.temp_alert_gpu_c);
+        // The guard has already spoken up about the part it runs the fans for.
+        if boost != Some(Part::Cpu) {
+            self.alert(notify, "cpu", "İşlemci", cpu_temp, settings.temp_alert_cpu_c);
+        }
+        if boost != Some(Part::Gpu) {
+            self.alert(notify, "gpu", "Ekran kartı", gpu_temp, settings.temp_alert_gpu_c);
+        }
 
         let limits = poll.and_then(|p| p.cpu_limits.as_ref()).map(crate::telemetry::limit_sample);
         let watching = game_active && settings.throttle_alert;
@@ -265,7 +335,63 @@ impl Automation {
         }
     }
 
-    fn fans(&mut self, state: &AppState, poll: &Poll, effective: &str, cpu: Option<f32>, gpu: Option<f32>) {
+    fn is_lent(&self, id: &str) -> bool {
+        self.lent.as_ref().is_some_and(|l| l.id == id)
+    }
+
+    /// Keeps away from a fan while it is being tried out. Afterwards the board has it again, it
+    /// gets back a speed that was set by hand, and a preset or curve starts over with it.
+    fn lend(&mut self, state: &AppState, poll: &Poll, effective: &str) -> Option<Lent> {
+        let busy = state.fan_test.lock().unwrap().busy().map(str::to_string);
+        let returned = self.lent.take_if(|l| Some(&l.id) != busy.as_ref());
+        if let Some(l) = &returned {
+            // A laptop's controller hands back both of its fans at once.
+            let shared = poll.controls.iter().any(|c| c.id == l.id && matches!(c.backend.as_str(), "uniwill" | "clevo"));
+            let again = |id: &str| shared || id == l.id;
+            let mut by_hand = if shared { set_by_hand(state, poll, effective) } else { Vec::new() };
+            by_hand.retain(|(id, _)| *id != l.id);
+            by_hand.extend(l.by_hand.filter(|_| l.preset == effective).map(|percent| (l.id.clone(), percent)));
+            let _ = state.bridge.command(&format!("auto {}", l.id));
+            for (id, percent) in by_hand {
+                let _ = state.bridge.command(&format!("set {id} {percent}"));
+            }
+            self.runtime.retain(|id, _| !again(id));
+            self.smooth.retain(|id, _| !again(id));
+            for c in state.fan_curves.lock().unwrap().iter_mut().filter(|c| again(&c.control_id)) {
+                c.last_temp = None;
+                c.last_percent = None;
+                c.smoother.reset();
+            }
+        }
+        if let (Some(id), None) = (busy, &self.lent) {
+            let by_hand = set_by_hand(state, poll, effective).into_iter().find(|(c, _)| *c == id).map(|(_, percent)| percent);
+            self.lent = Some(Lent { id, preset: effective.to_string(), by_hand });
+        }
+        returned
+    }
+
+    /// Critical heat or turbo: every fan flat out, whatever preset, curve or hand-set speed is in use.
+    /// `returned`: a fan whose test ended in this very second.
+    fn full_speed(&mut self, state: &AppState, poll: &Poll, effective: &str, returned: Option<Lent>) {
+        let first = self.boosted.is_none();
+        if first {
+            let by_hand = set_by_hand(state, poll, effective);
+            self.boosted = Some(BeforeBoost { preset: effective.to_string(), by_hand });
+        }
+        // `poll` shows a fan being tried out at its test's setting; what counts is the one from before.
+        if let (Some(b), Some(l)) = (self.boosted.as_mut(), returned.as_ref().or(self.lent.as_ref())) {
+            b.by_hand.retain(|(id, _)| *id != l.id);
+            b.by_hand.extend(l.by_hand.map(|percent| (l.id.clone(), percent)));
+        }
+        state.bridge.mark_curve_modes(&[]);
+        for c in &poll.controls {
+            if first || c.percent.is_some_and(|p| p < 95.0) {
+                let _ = state.bridge.command(&format!("set {} 100", c.id));
+            }
+        }
+    }
+
+    fn fans(&mut self, state: &AppState, poll: &Poll, effective: &str, cpu: Option<f32>, gpu: Option<f32>, limit: Option<f32>) {
         if poll.controls.is_empty() {
             self.applied.clear();
             return;
@@ -274,10 +400,10 @@ impl Automation {
             // Leaving or entering a driven preset goes through the firmware's own control;
             // between two driven presets the new duty simply replaces the old one.
             let driven = |p: &str| preset_points(p).is_some();
-            if !(driven(&self.applied) && driven(effective)) {
-                for c in &poll.controls {
-                    let _ = state.bridge.command(&format!("auto {}", c.id));
-                }
+            let between = driven(&self.applied) && driven(effective);
+            // Pumps go back to the board every time: only the "max" preset drives them.
+            for c in poll.controls.iter().filter(|c| (!between || c.is_pump()) && !self.is_lent(&c.id)) {
+                let _ = state.bridge.command(&format!("auto {}", c.id));
             }
             self.runtime.clear();
             self.smooth.clear();
@@ -289,16 +415,21 @@ impl Automation {
             self.applied = effective.to_string();
         }
         match effective {
-            "auto" => {}
-            "custom" => apply_fan_curves(state, poll),
+            "auto" => state.bridge.mark_curve_modes(&[]),
+            "custom" => apply_fan_curves(state, poll, hotter(cpu, gpu), limit, self.lent.as_ref().map(|l| l.id.as_str())),
             name => {
                 let Some(points) = preset_points(name) else { return };
-                let hottest = match (cpu, gpu) {
-                    (Some(a), Some(b)) => Some(a.max(b)),
-                    (a, b) => a.or(b),
-                };
+                let hottest = hotter(cpu, gpu);
                 let mut driven = Vec::new();
                 for c in &poll.controls {
+                    // Slowing a pump down saves little noise and costs a lot of cooling.
+                    if c.is_pump() && name != "max" {
+                        continue;
+                    }
+                    if self.is_lent(&c.id) {
+                        driven.push(c.id.clone());
+                        continue;
+                    }
                     let label = format!("{} {}", c.name, c.hardware).to_lowercase();
                     // A fan named after one component follows it; anything else follows the hotter one.
                     let temp = if label.contains("gpu") {
@@ -320,13 +451,9 @@ impl Automation {
                     let smoother = self.smooth.entry(c.id.clone()).or_default();
                     let temp = smoother.temp(temp);
                     let last = self.runtime.get(&c.id).copied();
-                    if let Some((last_temp, _)) = last {
-                        if temp < last_temp && last_temp - temp < HYSTERESIS_C {
-                            continue;
-                        }
-                    }
+                    let temp = held(temp, last.map(|(t, _)| t), HYSTERESIS_C);
                     let Some(target) = curve_target(points, temp) else { continue };
-                    let target = smoother.step(target.clamp(0.0, 100.0));
+                    let target = smoother.step(within(target, limit, c));
                     if last.map(|(_, p)| (p - target).abs() >= 1.0).unwrap_or(true) {
                         if state.bridge.command(&format!("set {} {}", c.id, target)).is_ok() {
                             self.runtime.insert(c.id.clone(), (temp, target));
@@ -361,10 +488,7 @@ impl Automation {
                 crate::errlog::error(format!("aydınlatma: {e}"));
             }
         }
-        let hottest = match (cpu, gpu) {
-            (Some(a), Some(b)) => Some(a.max(b)),
-            (a, b) => a.or(b),
-        };
+        let hottest = hotter(cpu, gpu);
         // Smoothed, so a momentary spike tints the lights a little instead of flashing them:
         // the first reading is taken as is, later ones move it a share of the way.
         let hottest = match (hottest, self.light_temp) {

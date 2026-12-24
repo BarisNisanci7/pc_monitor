@@ -6,6 +6,7 @@ import { DEFAULT_TEMP_STOPS, LIGHT_SPEED_MAX, LIGHT_SPEED_NORMAL, TEMP_STOPS_MAX
 import type { BridgeState, RgbConfig, RgbMode, TempStop } from "../lib/types";
 import { Badge, Btn, Card, Empty, Input, Notice, PageHeader, Segmented, cx } from "../components/ui";
 import { LightScheduleCard } from "../components/LightScheduleCard";
+import { BrightnessCard } from "../components/BrightnessCard";
 import { ColorModeCard } from "../components/ColorModeCard";
 import { t, tb } from "../lib/i18n";
 
@@ -269,7 +270,7 @@ export default function Lighting() {
   const stops = cfg.tempStops ?? DEFAULT_TEMP_STOPS;
   const stopsInvalid = cfg.mode === "temperature" && !!tempStopsError(stops);
   const previewColor = cfg.mode === "temperature" ? tempPreview(hotter < 0 ? null : hotter, stops) : toHex(cfg.r, cfg.g, cfg.b);
-  const previewLevel = cfg.mode === "off" ? 0 : cfg.brightness / maxB;
+  const previewLevel = cfg.mode === "off" || settings?.lightsOff ? 0 : cfg.brightness / maxB;
   const speed = cfg.speed ?? LIGHT_SPEED_NORMAL;
   const modeInfo = MODES.find((m) => m.value === cfg.mode);
   const running = bridge?.status === "running";
@@ -308,6 +309,16 @@ export default function Lighting() {
           </Card>
         ) : (
           <>
+            {settings?.lightsOff && (
+              <Notice tone="accent">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="min-w-60 flex-1">{t("Işıklar tepsi menüsünden ya da kısayolla kapatıldı. Aşağıdan bir ışık seçince de açılır.")}</span>
+                  <Btn small variant="primary" onClick={() => void call(api.toggleLights())}>
+                    {t("Işıkları aç")}
+                  </Btn>
+                </div>
+              </Notice>
+            )}
             <Card title={t("Önizleme")} icon={board ? <Lightbulb /> : <Keyboard />}>
               {board ? (
                 <StripPreview color={previewColor} level={previewLevel} rainbow={cfg.mode === "rainbow"} />
@@ -436,7 +447,8 @@ export default function Lighting() {
             </Notice>
           </>
         )}
-        {/* The screen's colours need no bridge. */}
+        {/* The screens need no bridge. */}
+        <BrightnessCard />
         <ColorModeCard />
       </div>
     </div>

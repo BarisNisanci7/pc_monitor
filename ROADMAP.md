@@ -66,6 +66,31 @@ Kaynak: MSI Center / Afterburner, ASUS Armoury Crate, Gigabyte Control Center, L
 
 ## 3. Sıra
 
+### Seçilen işler (24 Aralık 2026) — sıradaki
+Tam liste ve gerekçeler bölüm 4'te. Sıra bağımlılığa göre: önce koruma, sonra ona yaslanan fan işleri, sonra profil ve onu çağıran kısayollar. Her yeni ayar, ayar yedeğine de (`backup.rs`) eklenir.
+
+**Soğutma (öneri: 0.5.0)**
+
+Y1. ~~**Soğutma koruması**~~ — yapıldı: dönerken duran fan ya da pompa için bildirim ve üstte uyarı; kritik sıcaklıkta tüm fanlar %100, soğuyunca önceki ayar geri gelir; istenirse süre sonunda bilgisayarı kapatma (varsayılan kapalı). Ayarlar > Soğutma Koruması. Hazır profiller adında "Pump" geçen başlıkları anakarta bırakır (Maksimum hariç). Sınırı: uygulama açıldığından beri hiç dönmemiş fan, Y3 ile ölçülmediyse bildirilmez, çünkü boş fan girişinden ayırt edilemiyor.
+
+Y2. ~~**Karma sensör ve gece fan sınırı**~~ — yapıldı: özel eğride kaynak olarak "CPU ve GPU'dan sıcak olan" (yeni eğrilerde varsayılan); belirli saatlerde hazır profiller ve eğriler için en yüksek fan hızı (%30–90, varsayılan kapalı). Pompalar, elle ayarlanan fanlar ve Otomatik profil etkilenmez. Y1'in koruması sınırı aşar ve sınır ardından 30 dakika dinlenir; koruma kapalıysa sınır hiç uygulanmaz.
+
+Y3. ~~**Fan bulucu ve kalibrasyon**~~ — yapıldı: her fan satırındaki araç düğmesinde ad verme, "Hangi fan?" (8 saniye hızlandırır) ve "Ölç" (dönmeye başladığı en düşük yüzde, en yüksek devir). Pompada, dizüstü fanlarında, oyunda ve 75°C üstünde ölçmez; 85°C'de bırakır ve duran fanı önce tam hızla döndürür. Ölçülen fan Y1'in sınırını da kapatır: uygulama açıldığından beri hiç dönmese bile bildirilir. Eğri fanın kalkış hızının altına inerse uyarı çıkar.
+
+**Tek tık kontrol (öneri: 0.6.0)**
+
+Y4. ~~**Tek tık profil**~~ — yapıldı: Genel Bakış'ın üstünde Sessiz / Dengeli / Performans; her profilin fan profili, güç planı ve aydınlatması "Düzenle" ile seçilir ("Değiştirme" = o parçaya dokunma; aydınlatma başlangıçta böyle). Kural: oyun sürerken oyunun kendi ayarları geçerlidir ve seçilen profil oyun bitince devreye girer; oyun yokken en son değişiklik geçerlidir (profil, elle değişiklik ya da fişin takılıp çekilmesi). Gece fan sınırı ve soğutma koruması profilin de üstündedir. Bir ayar sonradan değişirse profil seçili görünmez.
+
+Y5. ~~**Kısayollar ve tepsi menüsü**~~ — yapıldı: tepsi menüsünde hızlı profil, turbo soğutma ve "Işıkları kapat" (açık olanın yanında onay işareti); aynıları Ayarlar > Kısayollar'da genel kısayol olarak da verilir, başlangıçta boştur. Turbo bütün fanları (pompa dahil) 2 dakika %100 yapar, gece sınırının üstündedir, süren fan denemesini bitirir, sonunda önceki ayar döner; her sayfada kalan süre görünür. Kapatılan ışıklar yeniden başlatınca da kapalı kalır; Aydınlatma sayfasından ya da ışık içeren bir profilden yeni ışık seçilince açılır. Sınırı: makro kısayollarıyla çakışma denetlenmez, orada makro çalışır.
+
+Y6. ~~**Monitör parlaklığı**~~ — yapıldı: Aydınlatma sayfasında monitör başına kaydırıcı (DDC/CI), tepsi simgesinin sağ tık menüsünde onar onar yüzdeler, hızlı profillerde "Monitör parlaklığı" satırı. Monitör bir ayarı almazsa adı söylenir ve kaydırıcı gerçek değere döner. Monitörle ayrı bir iş parçacığı konuşur; yetenek sorgusu 2–5 saniye sürdüğü için hiç yapılmaz, parlaklık doğrudan sorulur (~60 ms). Desteklemeyen ekran gizlenir. Sınırları: dizüstünün kendi ekranı yok (Windows'un kendi ayarı var), monitör başka bir girişe takılınca profildeki değeri yeniden ayarlanmalı, oyuna özel parlaklık yok.
+
+**Bilgi ve hafiflik (öneri: 0.7.0)**
+
+Y7. ~~**Sistem sağlığı kartı ve WHEA uyarısı**~~ — yapıldı: Donanım sayfasında bellek hızı (EXPO / XMP), Resizable BAR, ekran kartı ve SSD'lerin PCIe bağlantısı, Secure Boot, TPM ve son 30 günün donanım hataları; yeni WHEA kaydında bildirim (Ayarlar > Uyarılar'dan kapanır, düzeltilen hatalarda parça başına günde bir). Yalnızca okur, yönetici izni istemez. Sınırları: modülün satıldığı hız parça numarasından çıkarılır (bilinen markalar), ekran kartının PCIe hızı yalnızca NVIDIA'da, boşta düşen bağlantı hızı ancak yük altında görülünce yargılanır.
+
+Y8. **Tepsideyken arayüzü kapatma** — bugün pencere yalnızca gizleniyor, WebView2 bellekte kalıyor. Kapatıp istenince yeniden açma. En sonda, çünkü Y5'teki her şey arayüz olmadan da çalışmalı. Sürüm denetimi şu an arayüzde (`UpdateBanner.tsx`), arka uca taşınması gerekir.
+
 ### Aşama A — risksiz, yüksek fayda
 1. ~~**Limit / kısılma geçmişi**~~ — yapıldı: güç grafiğinde limit çizgisi ve kısılma şeridi.
 2. ~~**Sensör kaydı**~~ — yapıldı: günlük CSV (14 gün), son 5 dakikayı kaydetme, kayıt klasörü.
@@ -122,3 +147,62 @@ S8. Kurulum penceresindeki uyarıların İngilizcesi. Kod imzalama sertifikası 
 21. PBO / Curve Optimizer yazma.
 22. GPU hız aşırtma / undervolt.
 23. Intel güç limiti yazma / undervolt.
+
+## 4. Özellik değerlendirmesi (24 Aralık 2026)
+
+MSI Center / Gigabyte Control Center benzeri programlardan derlenen uzun özellik listesinin, bizde olmayan ya da eksik olan kısmı. Fayda, risk ve gereken işe göre ayrıldı; yeniden bakmak için burada duruyor. **[Seçildi]** olanlar bölüm 3'teki "Seçilen işler"de.
+
+### 4.1 Yapılması önerilenler
+
+| Özellik | Neden | İş |
+|---|---|---|
+| Soğutma koruması **[Seçildi: Y1]** | Pompa ya da fan durursa haber veren bir şey yok; hazır profiller pompayı da yavaşlatabiliyor | Orta |
+| Özel eğride karma sensör, gece fan sınırı **[Seçildi: Y2]** | Kasa fanı işlemci ve ekran kartından sıcak olana göre döner | Küçük |
+| Fan bulucu ve kalibrasyon **[Seçildi: Y3]** | Hangi fanın nereye takılı olduğu ve yüzde kaçta döndüğü bilinir | Orta |
+| Kısayollar ve tepsi menüsü **[Seçildi: Y5]** | Profil, turbo soğutma ve ışık kapatma pencere açmadan yapılır | Küçük |
+| Sistem sağlığı kartı ve WHEA uyarısı **[Seçildi: Y7]** | EXPO, ReBAR ya da PCIe hızının yanlış olduğunu çoğu kişi fark etmez; yalnızca okur | Orta |
+| Tepsideyken arayüzü kapatma **[Seçildi: Y8]** | Bellek kullanımı düşer; rakiplerden ayrıldığımız nokta hafiflik | Orta |
+| ~~Ayarları dışa / içe aktarma~~ | 0.4.0'da yapıldı (14f) | — |
+
+### 4.2 Olsa iyi olur, olmaması eksiklik yaratmaz
+- Fan, güç planı ve RGB'yi birlikte değiştiren tek tık profil **[Seçildi: Y4]**
+- Monitör parlaklığı (DDC/CI) **[Seçildi: Y6]**
+- Monitörde giriş seçimi, kontrast ve ses (DDC/CI)
+- Oyunda otomatik Hz ve HDR
+- Saat yanında sıcaklık rakamı
+- Eski kayıtları uygulama içinde grafikle inceleme
+- Fanlar için ayrı durma eşiği (Zero RPM); bugün özel eğride %0 seçilebiliyor
+- Sürücü yedekleme
+- "Eğer-öyleyse" kural motoru (büyük iş)
+
+### 4.3 Olsa da olur, olmasa da olur
+- Ses cihazı değiştirme
+- Açık tema
+- Sese ve ekrana göre RGB, dalga efekti
+- Oyun, film ve sRGB ekran modları
+- Dahili stres testi (OCCT ve Cinebench zaten var)
+- Telefondan izleme (ağa port açtığı için güvenlik işi de getirir)
+- Modülleri tek tek kapatma, UPS, Wake-on-LAN, DNS aracı
+
+### 4.4 Riskli olabilir
+
+| Özellik | Risk |
+|---|---|
+| GPU güç sınırı, hız aşırtma, undervolt | Oyun ya da sürücü çökmesi; bu grubun en güvenlisi güç sınırı |
+| Intel PL1 / PL2 yazma | Isınma; bazı cihazlarda BIOS kilitli |
+| Dizüstü pil şarj sınırı ve güç modu | EC'ye yazar, her modelde ayrı test ister |
+| Curve Optimizer, işlemci undervolt, otomatik hız aşırtma | Kararsızlık ve veri bozulması |
+| RAM RGB | Yanlış yazma RAM'in SPD bilgisini bozabilir |
+| Sürücüleri otomatik kurma | Yanlış sürücü sistemi bozabilir |
+
+Bunlardan birine girilirse önce "15 saniyede onaylanmazsa geri al" ve çökme sonrası sıfırlama yapılmalı.
+
+### 4.5 Yapılmayacaklar
+- **RAM temizleyici:** Faydası yok, takılma bile yaratabilir.
+- **Windows servislerini durdurma:** Kazancı çok az, bozma ihtimali yüksek.
+- **Uygulamadan BIOS güncelleme:** Yarıda kalırsa anakart açılmayabilir; üretici sayfasına bağlantı yeterli.
+- **Çekirdek park etme:** Çift CCD'li X3D işlemcilerde bunu AMD sürücüsü yapıyor, karışmak performansı düşürebilir.
+- **Yapay zekâ gürültü engelleme ve ekolayzır:** Ayrı bir ürün kadar iş; hazır ücretsiz araçlar var.
+- **İndirme hızı sınırlama:** Kendi ağ sürücümüzü yazmak gerekir.
+- **MUX, kapalıyken USB şarjı, AIO ekranları:** Her marka ve modelde ayrı çözüm ister.
+- **Eklenti sistemi:** Yönetici yetkili sürece yabancı kod sokmak güvenlik açığı olur.

@@ -2,11 +2,12 @@
 
 use crate::hardware::GpuInfo;
 use crate::util::{from_wide, wide};
-use nvml_wrapper::enum_wrappers::device::{Clock, TemperatureSensor};
+use nvml_wrapper::enum_wrappers::device::{Clock, PerformanceState, TemperatureSensor};
 use nvml_wrapper::Nvml;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::ffi::c_void;
+use std::sync::Mutex;
 use windows_sys::Win32::System::Performance::{
     PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW,
     PdhOpenQueryW, PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE,
@@ -204,6 +205,71 @@ pub struct GpuReader {
     total_mb: Option<f32>,
 }
 
+/// How a card talks to the board, as the driver of an NVIDIA card tells it.
+pub struct CardLink {
+    pub name: String,
+    pub now: (u32, u32),
+    /// The fastest generation that card and board can do together.
+    pub system_gen: u32,
+    /// The best seen under load since the app started.
+    pub loaded: Option<(u32, u32)>,
+}
+
+/// The link of the first card slows down when idle, so its speed is noted under real load.
+static LOADED: Mutex<Loaded> = Mutex::new(Loaded { best: (0, 0), top: 0, seconds: 0 });
+const BUSY_PCT: f32 = 60.0;
+/// Seconds of load before a slow link counts as one; it takes a moment to speed up.
+const SETTLED: u32 = 20;
+
+struct Loaded {
+    best: (u32, u32),
+    /// The fastest generation it can reach here.
+    top: u32,
+    seconds: u32,
+}
+
+impl Loaded {
+    fn feed(&mut self, link: (u32, u32), top: u32) {
+        self.best = (self.best.0.max(link.0), self.best.1.max(link.1));
+        self.top = top;
+        self.seconds += 1;
+    }
+
+    /// The best that was seen, once there is enough to say so.
+    fn best(&self) -> Option<(u32, u32)> {
+        let fast = self.top > 0 && self.best.0 >= self.top;
+        (fast || self.seconds > SETTLED).then_some(self.best)
+    }
+}
+
+fn note_link(dev: &nvml_wrapper::Device, usage: Option<f32>) {
+    // A video on the desktop also shows a high usage, at a power state where the link stays slow.
+    let full_power = || matches!(dev.performance_state(), Ok(PerformanceState::Zero | PerformanceState::One | PerformanceState::Two));
+    let mut loaded = LOADED.lock().unwrap();
+    // At its best already: nothing more to learn.
+    if usage.is_none_or(|u| u < BUSY_PCT) || (loaded.top > 0 && loaded.best.0 >= loaded.top) || !full_power() {
+        return;
+    }
+    if let (Ok(gen), Ok(width), Ok(top)) = (dev.current_pcie_link_gen(), dev.current_pcie_link_width(), dev.max_pcie_link_gen()) {
+        loaded.feed((gen, width), top);
+    }
+}
+
+pub fn links() -> Vec<CardLink> {
+    let Ok(nvml) = Nvml::init() else { return Vec::new() };
+    (0..nvml.device_count().unwrap_or(0))
+        .filter_map(|i| {
+            let dev = nvml.device_by_index(i).ok()?;
+            Some(CardLink {
+                name: dev.name().ok()?,
+                now: (dev.current_pcie_link_gen().ok()?, dev.current_pcie_link_width().ok()?),
+                system_gen: dev.max_pcie_link_gen().ok()?,
+                loaded: if i == 0 { LOADED.lock().unwrap().best() } else { None },
+            })
+        })
+        .collect()
+}
+
 /// True when NVML loads and reports at least one device.
 pub fn nvml_available() -> bool {
     Nvml::init().ok().and_then(|n| n.device_count().ok()).map(|c| c > 0).unwrap_or(false)
@@ -231,9 +297,11 @@ impl GpuReader {
         if let Some(nvml) = &self.nvml {
             if let Ok(dev) = nvml.device_by_index(0) {
                 let mem = dev.memory_info().ok();
+                let usage = dev.utilization_rates().ok().map(|u| u.gpu as f32);
+                note_link(&dev, usage);
                 return Some(GpuSample {
                     name: dev.name().unwrap_or_else(|_| self.name.clone()),
-                    usage: dev.utilization_rates().ok().map(|u| u.gpu as f32),
+                    usage,
                     mem_used_mb: mem.as_ref().map(|m| m.used as f32 / 1048576.0),
                     mem_total_mb: mem.as_ref().map(|m| m.total as f32 / 1048576.0),
                     temp_c: dev.temperature(TemperatureSensor::Gpu).ok().map(|t| t as f32),
@@ -260,5 +328,27 @@ impl GpuReader {
             });
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_is_called_slow_only_after_a_while_under_load() {
+        let mut l = Loaded { best: (0, 0), top: 0, seconds: 0 };
+        assert_eq!(l.best(), None);
+        l.feed((1, 16), 5);
+        assert_eq!(l.best(), None, "still speeding up");
+        for _ in 0..SETTLED {
+            l.feed((3, 16), 5);
+        }
+        l.feed((2, 16), 5);
+        assert_eq!(l.best(), Some((3, 16)));
+        // At full speed there is nothing to wait for.
+        let mut l = Loaded { best: (0, 0), top: 0, seconds: 0 };
+        l.feed((5, 16), 5);
+        assert_eq!(l.best(), Some((5, 16)));
     }
 }

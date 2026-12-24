@@ -98,7 +98,7 @@ pub fn is_release_url(url: &str) -> bool {
     url.starts_with(&prefix) && !url.contains(char::is_whitespace) && !url.contains('"')
 }
 
-fn system32(exe: &str) -> PathBuf {
+pub(crate) fn system32(exe: &str) -> PathBuf {
     PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into())).join("System32").join(exe)
 }
 
