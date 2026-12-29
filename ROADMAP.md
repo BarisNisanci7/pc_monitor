@@ -129,7 +129,7 @@ S3. Gerçek kullanım testleri (henüz denenmedi):
     - Oyunda bildirim susturma; oyun başına fan / RGB; nefes efekti; ışık zamanlaması.
 S4. ~~README güncellemesi~~ — yapıldı.
 S5. ~~Lisans~~ — yapıldı: GPL-3.0 (`LICENSE`), Birkan'ın onayıyla. Kullanılan paketlerin lisansları `THIRD-PARTY-NOTICES.txt` içinde, paketler değişince `pnpm bridge` ve `pnpm notices` ile yenilenir.
-S6. ~~Sürüm yayınlama~~ — yapıldı: son yayın 0.5.0 (24 Aralık 2026).
+S6. ~~Sürüm yayınlama~~ — yapıldı: son yayın 0.6.0 (29 Aralık 2026).
 S7. ~~GitHub Actions~~ — yazıldı (`.github/workflows/ci.yml`): her push ve PR'da köprü ve arayüz derlemesi, tip denetimi, Rust testleri. Çalışıyor.
 S8. Kod imzalama sertifikası: ücretli, acil değil. (Kurulum penceresi zaten İngilizce.)
 S9. ~~Ayarlar sayfasının düzeni~~ — yapıldı: solda bölümler (Genel, Bildirimler, Soğutma Koruması, Kısayollar, Makrolar ve Tuşlar, dizüstünde Güç Kaynağı, Yedek ve Hakkında), sağda aynı hizada tek sütun. Otomatik oyun modu yalnızca Oyunlar sayfasında. Kısayol kutuları, basılan tuşlar başka bir programa aitse bunu söyler; makroda Ekle'ye basılmamış metin kaydedilince kaybolmaz.

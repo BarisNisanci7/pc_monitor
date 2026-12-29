@@ -20,55 +20,68 @@ PC Monitor replaces the stack of vendor tools most PCs end up with (a sensor vie
 ## Features
 
 ### Monitoring
-- **Overview** — live CPU, GPU, RAM and VRAM gauges, the last 90 seconds as a graph, per-core load, fans and the busiest processes.
-- **Sensors & fans** — every LibreHardwareMonitor sensor; fan presets (Silent, Balanced, Performance, Max), a manual speed or temperature curve per fan, and a separate preset while a game runs.
+- **Overview** — live CPU, GPU, RAM and VRAM gauges, the last 90 seconds as a graph, per-core load, fans, the running game with its FPS and the busiest processes.
+- **Sensors** — every sensor LibreHardwareMonitor reads, with its lowest and highest value.
 - **CPU power limits (read-only)** — AMD Ryzen PPT / TDC / EDC / thermal limits; Intel PL1 / PL2 from MSR, MMIO and the laptop EC, with the reason the CPU is being held back right now.
 - **Telemetry** — a live dashboard you can rearrange, drag to a second monitor and run full screen; throttle history, continuous CSV logging and a "save the last 5 minutes" button.
-- **Hardware** — CPU topology (P/E cores, dual CCD / V-Cache), GPUs, monitors, NVMe health, BIOS and driver versions.
+- **Hardware** — CPU topology (P/E cores, dual CCD / V-Cache), GPUs, monitors by their own name, drive health, BIOS and driver versions. A section with a warning is marked in the list.
 - **System health (read-only)** — memory speed (is EXPO / XMP on), Resizable BAR, the PCIe link of the graphics card and SSDs, Secure Boot, TPM; a notification when Windows records a hardware error (WHEA).
 - **Battery (laptops)** — charge, wear, capacity, cycle count, live charge/discharge power and time left. Switches power plan and refresh rate when you plug in or unplug.
 
-### Network
-- Adapter speeds, ping and Wi-Fi signal / band / channel.
-- Download and upload **per app**, live connections with domain names.
-- Per-app upload limit and one-click "cut internet" for an app (Windows QoS / filtering; both are temporary and undone on exit).
+### Cooling
+- **Fan control** — presets (Silent, Balanced, Performance, Maximum), or a manual speed or temperature curve per fan. A curve can follow the hotter of CPU and GPU, and a separate preset can run during games.
+- **Night fan limit** — presets and curves stay under a speed you choose between the hours you choose; the cooling guard still goes over it.
+- **Cooling guard** — warns when a fan or pump stops, runs every fan at 100% at a critical temperature, and can shut the PC down if it does not cool down (off by default).
+- **Turbo cooling** — every fan at full speed for two minutes, then back to where it was.
+- **Fan tools** — find out which fan a header drives, name it, and measure the speed it starts at and its top speed (never on a pump or a laptop fan; ends by itself when something gets warm).
+- **Cooling health** — compares CPU and GPU temperatures at the same power draw over weeks and tells you when they have risen, which can mean dust or worn thermal paste.
 
-### Lighting
+### Lighting and monitors
 - Gigabyte / AORUS RGB Fusion 2, MSI Mystic Light, Uniwill and Clevo laptop keyboards.
 - Static, breathing, rainbow and **temperature** mode (your own colour stops, smooth transitions), with adjustable effect speed.
-- Per-game lighting; lights off on lock, idle or a schedule; screen colour modes (reading / warm / night).
+- Lights off on lock, when idle or on a schedule.
+- **Monitor brightness** — a slider for each monitor that supports DDC/CI. Monitors that do not are left out; some have to have DDC/CI switched on in their own menu.
+- Screen colour modes: reading, warm and night.
 
 ### Gaming
-- Scans Steam, Epic, GOG and Xbox libraries; add any other exe by hand.
-- When a game starts: power plan, process priority and core affinity, all restored when it closes.
-- In-game overlay (OSD), benchmark recording with FPS / 1% low statistics and comparison (JSON / CSV).
-- Mod profiles with instant switching (junction / hardlink), config backups and mod log analysis.
+- **Library** — scans Steam, Epic, GOG and Xbox; add any other exe by hand. Each game can have its own fan preset and lighting.
+- **Game mode** — when a game starts: power plan, process priority, core affinity and muted Windows notifications, all restored when it closes.
+- **In-game overlay (OSD)** — FPS, 1% low, frame time, temperatures and more, on the monitor and corner you choose.
+- **Play history** — play time, average FPS, 1% low, peak temperatures and CPU throttling of every session, compared with earlier ones of the same game.
+- **Benchmark** — recording with FPS / 1% low statistics and comparison (JSON / CSV).
+- **Mod profiles** — instant switching (junction / hardlink), config backups and mod log analysis.
 - Keyboard macros, key remapping and a Windows-key lock while gaming.
 - Notification when the CPU throttles during a game.
 
+### Network
+- Download and upload **per app**, live connections with domain names.
+- Per-app upload limit and one-click "cut internet" for an app (Windows QoS / filtering; both are temporary and undone on exit).
+- Adapter speeds, ping, the running game's server and its ping, Wi-Fi signal / band / channel.
+- Notification when a program goes online for the first time.
+
 ### Everyday
-- Runs from the system tray, starts with Windows, temperature alerts. In the tray its interface leaves memory; the app itself (about 40 MB) and the sensor helper stay.
-- English and Turkish interface.
-- Update notification when a new release is out; download, verify and install it with one click.
-- Settings backup: fan curves, lighting, macros and rules in one file, restored part by part.
-- Cooling guard: warns when a fan or pump stops, runs every fan at 100% at a critical temperature, and can shut the PC down if it does not cool down (off by default).
-- Quiet hours for the fans: presets and curves stay under a speed you choose at night; the cooling guard still goes over it. A fan curve can follow the hotter of CPU and GPU.
-- Fan tools: find out which fan a header drives, name it, and measure the speed it starts at and its top speed (never on a pump or a laptop fan; ends by itself when something gets warm).
-- Quick profiles: Silent, Balanced and Performance change the fan preset, power plan, lighting and monitor brightness with one click. While a game runs its own settings are used; otherwise the last change counts, be it a profile, a change by hand or the charger.
-- Tray menu and global shortcuts: switch the quick profile, turbo cooling (every fan at full speed for two minutes) and lights off; monitor brightness is in the tray menu too. The shortcuts are empty until you set them in Settings.
-- Monitor brightness: a slider for each monitor that supports DDC/CI, on the Lighting page. Monitors that do not are left out; some have to have DDC/CI switched on in their own menu.
+- **Quick profiles** — Silent, Balanced and Performance change the fan preset, power plan, lighting and monitor brightness with one click. While a game runs its own settings are used; otherwise the last change counts, be it a profile, a change by hand or the charger.
+- **Tray menu and global shortcuts** — quick profile, turbo cooling and lights off; monitor brightness is in the tray menu too. The shortcuts are empty until you set them in Settings.
+- Starts with Windows and gives temperature alerts from the tray. There its interface leaves memory; the app itself (about 40 MB) and the sensor helper stay.
+- **Updates** — a notification when a new release is out; download, verify and install it with one click.
+- **Settings backup** — fan curves, lighting, macros and rules in one file, restored part by part.
 - Tells you when another program (Gigabyte Control Center, iCUE, Armoury Crate…) can control the same lights or fans.
+- English and Turkish interface, switched at the top left of every page.
 
 ## Screenshots
 
 | | |
 |---|---|
-| ![Sensors & fans](docs/screenshots/sensors.jpg) | ![Telemetry](docs/screenshots/telemetry.jpg) |
-| **Sensors & fans** | **Telemetry** |
-| ![Lighting](docs/screenshots/lighting.jpg) | ![Games](docs/screenshots/games.jpg) |
-| **Lighting** | **Games** |
+| ![Sensors and fans](docs/screenshots/sensors.jpg) | ![Telemetry](docs/screenshots/telemetry.jpg) |
+| **Sensors & Fans** | **Telemetry** |
+| ![Games](docs/screenshots/games.jpg) | ![Play History](docs/screenshots/history.jpg) |
+| **Games** | **Play History** |
+| ![In-Game Overlay](docs/screenshots/overlay.jpg) | ![Lighting](docs/screenshots/lighting.jpg) |
+| **In-Game Overlay** | **Lighting** |
 | ![Network](docs/screenshots/network.jpg) | ![Hardware](docs/screenshots/hardware.jpg) |
 | **Network** | **Hardware** |
+
+<sub>Version 0.6.0, shown with sample data.</sub>
 
 ## Install
 
@@ -125,19 +138,24 @@ Tests (on real hardware and a temporary folder): `cargo test --lib -- --test-thr
 | `src-tauri/src/guard.rs` | Cooling guard: stopped fans, critical temperature, shutdown |
 | `src-tauri/src/nightfan.rs` | Night fan limit |
 | `src-tauri/src/fantest.rs` | Finding, naming and measuring a fan |
+| `src-tauri/src/cooling.rs` | Cooling health: temperatures at the same power draw over weeks |
 | `src-tauri/src/automation.rs`, `fade.rs` | Fan presets, lighting modes and transitions, temperature and throttle alerts |
 | `src-tauri/src/hardware.rs`, `gpu.rs`, `disks.rs`, `drivers.rs` | CPU topology, GPU (NVML / PDH), monitors, NVMe health, driver versions |
 | `src-tauri/src/battery.rs`, `powersource.rs` | Battery details, plug-in / unplug automation |
-| `src-tauri/src/quickprofile.rs` | One-click profiles: fans, power plan and lighting |
+| `src-tauri/src/quickprofile.rs` | One-click profiles: fans, power plan, lighting and monitor brightness |
 | `src-tauri/src/window.rs` | The main window: really closed in the tray, made again in the same place when asked for |
 | `src-tauri/src/shortcuts.rs`, `turbo.rs` | What the tray menu and global shortcuts do, turbo cooling |
 | `src-tauri/src/health.rs`, `whea.rs` | System health (memory speed, ReBAR, PCIe, Secure Boot, TPM); the hardware errors Windows recorded |
 | `src-tauri/src/brightness.rs`, `ddc.rs` | Monitor brightness; talking to the monitors over DDC/CI |
-| `src-tauri/src/net.rs`, `netrules.rs` | Network adapters, ping, per-app traffic, upload limits and blocking |
+| `src-tauri/src/lightsched.rs`, `colorramp.rs`, `rivals.rs` | Lights-off schedule, screen colour modes, other programs that drive the same lights |
+| `src-tauri/src/net.rs`, `netrules.rs`, `newapps.rs` | Network adapters, ping, per-app traffic, upload limits and blocking, programs online for the first time |
 | `src-tauri/src/games.rs`, `optimizer.rs` | Library scanning, game mode and restore |
 | `src-tauri/src/keyhook.rs` | Macros, key remapping, Windows-key lock |
 | `src-tauri/src/profiles.rs`, `logs.rs`, `benchmark.rs` | Mod profiles, log analysis, benchmark |
+| `src-tauri/src/sessions.rs`, `playfps.rs` | Play history |
 | `src-tauri/src/overlay.rs` | In-game overlay window |
+| `src-tauri/src/bridge.rs` | Starting the helper and talking to it |
+| `src-tauri/src/update.rs`, `backup.rs`, `errlog.rs` | Updates, settings backup, error log |
 | `bridge/` | .NET helper: LibreHardwareMonitor, fans, ETW frame times, RGB, laptop EC, network tracking |
 | `bridge/PawnIo/` | `IntelMCHBAR.bin` PawnIO module from [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) 0.2.12, unmodified; LGPL-2.1 (`bridge/PawnIo/COPYING`) |
 | `src/pages/`, `src/components/` | Interface pages and shared components |
