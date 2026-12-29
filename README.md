@@ -75,7 +75,7 @@ PC Monitor replaces the stack of vendor tools most PCs end up with (a sensor vie
 Download `PC Monitor_x.y.z_x64-setup.exe` from [Releases](https://github.com/BarisNisanci7/pc_monitor/releases) and run it. No administrator rights are needed; it installs to your user folder.
 
 - **WebView2** ships with Windows 11; the installer downloads it if it is missing.
-- **.NET Framework 4.8** (advanced sensors, fans, FPS, RGB) ships with Windows 10 1903 and later; the installer warns if it is missing.
+- **.NET Framework 4.8** (sensor bridge: temperatures, fans, FPS, RGB) ships with Windows 10 1903 and later; the installer warns if it is missing.
 - **PawnIO** driver (CPU core temperatures, motherboard fans): if it is not installed, the installer offers to fetch the official release from [namazso/PawnIO.Setup](https://github.com/namazso/PawnIO.Setup), checks its SHA-256 and installs it (asks for UAC). PawnIO is not bundled with PC Monitor; you can also get it from [pawnio.eu](https://pawnio.eu).
 
 The installer is not code-signed, so SmartScreen may warn: **More info → Run anyway**.

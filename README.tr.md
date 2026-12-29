@@ -75,7 +75,7 @@ PC Monitor, çoğu bilgisayarda birikmiş üretici araçlarının (sensör izley
 [Releases](https://github.com/BarisNisanci7/pc_monitor/releases) sayfasından `PC Monitor_x.y.z_x64-setup.exe` dosyasını indirip çalıştırın. Yönetici izni gerekmez; uygulama kullanıcı klasörüne kurulur.
 
 - **WebView2** Windows 11'de hazırdır; eksikse kurulum onu indirir.
-- **.NET Framework 4.8** (gelişmiş sensörler, fan, FPS, RGB) Windows 10 1903 ve sonrasında hazırdır; eksikse kurulum uyarır.
+- **.NET Framework 4.8** (sensör köprüsü: sıcaklıklar, fan, FPS, RGB) Windows 10 1903 ve sonrasında hazırdır; eksikse kurulum uyarır.
 - **PawnIO** sürücüsü (CPU çekirdek sıcaklıkları, anakart fanları) kurulu değilse kurulum sonunda sorulur. Kabul edilirse resmi sürüm [namazso/PawnIO.Setup](https://github.com/namazso/PawnIO.Setup)'tan indirilir, SHA-256 özeti doğrulanır ve kurulur (UAC onayı ister). PawnIO, PC Monitor ile birlikte dağıtılmaz; [pawnio.eu](https://pawnio.eu)'dan ayrıca da kurulabilir.
 
 Kurulum dosyası imzasız olduğu için Windows SmartScreen uyarı verebilir: **Ek bilgi → Yine de çalıştır**.
@@ -93,7 +93,7 @@ Kurulum dosyası imzasız olduğu için Windows SmartScreen uyarı verebilir: **
 
 ## Yönetici izni gerektirenler
 
-**Gelişmiş sensörleri başlat** yardımcı süreci UAC ile yükseltir; şunlar yalnızca o zaman gelir:
+Her sayfada sol altta, **Sensör köprüsü**'nün yanındaki **Başlat** yardımcı süreci yönetici olarak açar (Windows onay ister); şunlar yalnızca o zaman gelir:
 
 - FPS / %1 low (ETW: DXGI ve D3D9 present olayları),
 - anakart fan kontrolü ve CPU çekirdek sıcaklıkları (PawnIO sürücüsü gerekir),
