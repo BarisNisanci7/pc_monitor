@@ -36,7 +36,10 @@ const en: Record<string, string> = {
   "Uygulama açılınca sensör köprüsünü başlat": "Start the sensor bridge when the app opens",
   "İşlemci sıcaklığı, fan kontrolü ve FPS ölçümü açılışta hazır olur.": "CPU temperature, fan control and FPS are ready when the app opens.",
   "Köprüyü yönetici olarak çalıştır": "Run the bridge as administrator",
-  "Fan kontrolü, işlemci sensörleri ve FPS ölçümü için gerekir; köprü her başladığında Windows onay ister.": "Needed for fan control, CPU sensors and FPS measurement; Windows asks for permission each time the bridge starts.",
+  "Fan kontrolü, işlemci sensörleri ve FPS ölçümü için gerekir.": "Needed for fan control, CPU sensors and FPS measurement.",
+  "Köprü güncellendi. Bir sonraki başlangıçta Windows bir kez daha soracak.": "The bridge was updated. Windows asks once more at its next start.",
+  "Köprü, yalnızca yöneticilerin değiştirebildiği bir klasöre kopyalanır ve sonraki başlangıçlarda Windows sormaz. Açıkken bu bilgisayardaki başka programlar da köprüyü sormadan başlatabilir: fan hızını, ışıkları ve programların internet erişimini değiştirebilirler.":
+    "The bridge is copied to a folder that only administrators can change, and Windows no longer asks when it starts. While this is on, other programs on this PC can start the bridge without asking too: they could change fan speeds, lights and which programs may use the internet.",
   "(Uygulama zaten yönetici olarak çalışıyor.)": "(The app is already running as administrator.)",
   "Deneysel dizüstü EC fan kontrolü": "Experimental laptop EC fan control",
   "Gömülü denetleyiciye doğrudan yazar; risklidir. Ayrıntılar ve uyarı Sensörler & Fanlar sayfasında.": "Writes directly to the embedded controller; this is risky. Details and a warning are on the Sensors & Fans page.",

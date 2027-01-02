@@ -4,13 +4,13 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { locale, t, tb } from "../lib/i18n";
-import { useHardware, usePoll, useSettings, useTelemetry } from "../lib/store";
-import { fmt, fmtMb, loadColor, pct, tail, tempColor } from "../lib/format";
+import { useBridge, useHardware, usePoll, useSettings, useTelemetry } from "../lib/store";
+import { DASH, GPU_LOAD, fmt, fmtMb, loadColor, pct, tail, tempColor } from "../lib/format";
 import { DEFAULT_LAYOUT, PANEL_PRESETS, PANEL_WIDGETS, packLayout } from "../lib/panelLayout";
 import type { NetSnapshot, PanelLayout, PanelWidget, PanelWidgetId } from "../lib/types";
 import { CoreGrid, LabeledBar, Legend, LineChart, THROTTLE, ThrottleStrip, type ThrottleReason } from "./charts";
 import { fmtRate } from "./NetworkCard";
-import { Btn, Card, Select, cx } from "./ui";
+import { Btn, Card, NoValue, Select, cx } from "./ui";
 
 const WINDOW = 120;
 const C_CPU = "var(--color-accent)";
@@ -20,10 +20,10 @@ const C_HOT = "var(--color-warn)";
 function Big({ label, value, unit, color, glow, small }: { label: string; value: string; unit?: string; color?: string; glow?: boolean; small?: boolean }) {
   return (
     <div className="min-w-0">
-      <div className="text-xs font-medium text-dim">{label}</div>
-      <div className={cx("num truncate leading-none", glow && "glow")} style={{ color, fontSize: small ? "clamp(1rem, 1.5vw, 1.9rem)" : "clamp(1.4rem, 2.6vw, 3rem)" }}>
-        {value}
-        {unit && <span className="ml-1 text-[0.4em] text-dim">{unit}</span>}
+      <div className="truncate text-xs font-medium text-dim">{label}</div>
+      <div className={cx("num truncate leading-none", glow && value !== DASH && "glow")} style={{ color, fontSize: small ? "clamp(1rem, 1.5vw, 1.9rem)" : "clamp(1.2rem, calc(3.6vw - 13px), 3rem)" }}>
+        {value === DASH ? <NoValue /> : value}
+        {unit && value !== DASH && <span className="ml-1 text-[0.4em] text-dim">{unit}</span>}
       </div>
     </div>
   );
@@ -117,6 +117,7 @@ export function TelemetryPanel({ standalone, editing }: { standalone?: boolean; 
   const [settings, update] = useSettings();
   const s = samples.length ? samples[samples.length - 1] : null;
   const win = tail(samples, WINDOW);
+  const bridge = useBridge();
   const [fs, setFs] = useState(false);
   const layout: PanelLayout = settings?.panelLayout?.widgets?.length ? settings.panelLayout : DEFAULT_LAYOUT;
   const setLayout = (l: PanelLayout) => update({ panelLayout: l });
@@ -179,32 +180,39 @@ export function TelemetryPanel({ standalone, editing }: { standalone?: boolean; 
       case "fps":
         return (
           <Card title={t("Kare Hızı")} icon={<MonitorPlay />} bodyClass="flex flex-col gap-2" right={s?.game && <span className="flex items-center gap-1 text-[11px] text-accent"><Gamepad2 className="size-3" />{s.game.name}</span>}>
-            <div className="flex items-end gap-5">
-              <div>
-                <div className="text-xs font-medium text-dim">FPS</div>
-                <div className="num glow leading-[0.9] text-accent" style={{ fontSize: "clamp(2.6rem, 6vw, 7rem)" }}>
-                  {fps ? fps.fps.toFixed(0) : "—"}
+            {fps ? (
+              <>
+                <div className="flex items-end gap-5">
+                  <div title={`${fps.process} (PID ${fps.pid})`}>
+                    <div className="text-xs font-medium text-dim">FPS</div>
+                    <div className="num glow leading-[0.9] text-accent" style={{ fontSize: "clamp(2.6rem, 6vw, 7rem)" }}>
+                      {fps.fps.toFixed(0)}
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-2 pb-1">
+                    <Big label={t("%1 Low")} value={fmt(fps.low1)} color="var(--color-warn)" />
+                    <Big label={t("Kare süresi")} value={fmt(fps.frametimeMs, 1)} unit="ms" />
+                  </div>
                 </div>
-              </div>
-              <div className="flex flex-col gap-2 pb-1">
-                <Big label="%1 Low" value={fmt(fps?.low1)} color="var(--color-warn)" />
-                <Big label={t("Kare süresi")} value={fmt(fps?.frametimeMs, 1)} unit="ms" />
-              </div>
-            </div>
-            <LineChart
-              className="min-h-8 flex-1"
-              series={[
-                { data: win.map((x) => x?.fps?.fps), color: C_CPU, fill: true },
-                { data: win.map((x) => x?.fps?.low1), color: C_HOT, width: 1 },
-              ]}
-            />
-            <div className="truncate text-[11px] text-faint">{fps ? `${fps.process} (PID ${fps.pid})` : t("FPS verisi için sensör köprüsü + çalışan bir oyun gerekir")}</div>
+                <LineChart
+                  className="min-h-8 flex-1"
+                  series={[
+                    { data: win.map((x) => x?.fps?.fps), color: C_CPU, fill: true },
+                    { data: win.map((x) => x?.fps?.low1), color: C_HOT, width: 1 },
+                  ]}
+                />
+              </>
+            ) : (
+              <p className="m-auto max-w-64 text-center text-[13px] leading-relaxed text-dim">
+                {bridge?.status === "running" && bridge.elevated ? t("Bir oyun çalışırken FPS burada görünür.") : t("FPS için sensör köprüsünün yönetici olarak çalışması gerekir.")}
+              </p>
+            )}
           </Card>
         );
       case "cpu":
         return (
           <Card title={t("İşlemci")} icon={<Cpu />} bodyClass="flex flex-col gap-2" right={<span className="num text-[11px] text-faint">{fmt(s?.cpu.freqMhz)} MHz</span>}>
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-3 gap-2">
               <Big label={t("Kullanım")} value={fmt(s?.cpu.usage)} unit="%" color={loadColor(s?.cpu.usage)} glow />
               <Big label={t("Sıcaklık")} value={fmt(s?.cpu.tempC)} unit="°C" color={tempColor(s?.cpu.tempC)} />
               <Big label={t("Güç")} value={fmt(s?.cpu.powerW)} unit="W" />
@@ -215,8 +223,8 @@ export function TelemetryPanel({ standalone, editing }: { standalone?: boolean; 
       case "gpu":
         return (
           <Card title={t("Ekran Kartı")} icon={<Activity />} bodyClass="flex flex-col gap-2" right={<span className="truncate text-[11px] text-faint">{gpu?.name ?? t("GPU verisi yok")}</span>}>
-            <div className="grid grid-cols-3 gap-4">
-              <Big label={t("Kullanım")} value={fmt(gpu?.usage)} unit="%" color={gpu?.usage != null ? loadColor(gpu.usage) : undefined} glow />
+            <div className="grid grid-cols-3 gap-2">
+              <Big label={t("Kullanım")} value={fmt(gpu?.usage)} unit="%" color={GPU_LOAD} glow />
               <Big label={t("Sıcaklık")} value={fmt(gpu?.tempC)} unit="°C" color={tempColor(gpu?.tempC)} />
               <Big label={t("Güç")} value={fmt(gpu?.powerW)} unit="W" />
             </div>
@@ -254,7 +262,7 @@ export function TelemetryPanel({ standalone, editing }: { standalone?: boolean; 
       case "power":
         return (
           <Card
-            title={t("Güç Tüketimi")}
+            title={t("Güç")}
             icon={<Zap />}
             bodyClass="flex flex-col gap-1.5"
             right={

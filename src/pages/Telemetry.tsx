@@ -20,7 +20,7 @@ export default function Telemetry() {
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         title={t("Telemetri")}
-        sub={t("Canlı izleme paneli — ayrı pencereyi ikinci monitöre sürükleyip tam ekran yapabilirsiniz")}
+        sub={t("Canlı değerler ve grafikler")}
         right={
           <div className="flex items-center gap-2">
             <Btn onClick={() => setEditing((e) => !e)} variant={editing ? "primary" : "default"} title={t("Paneldeki bileşenleri seç, sırala ve boyutlandır")}>
@@ -41,7 +41,7 @@ export default function Telemetry() {
             <Btn variant="ghost" onClick={() => void call(api.openSensorLogFolder())} title={t("Kayıt klasörünü aç")}>
               <FolderOpen />
             </Btn>
-            <Btn variant="primary" onClick={() => void call(api.openTelemetryWindow())}>
+            <Btn variant="primary" title={t("Ayrı bir pencere açar; ikinci monitöre sürükleyip F11 ile tam ekran yapabilirsiniz")} onClick={() => void call(api.openTelemetryWindow())}>
               <MonitorUp /> {t("İkinci monitör panelini aç")}
             </Btn>
           </div>

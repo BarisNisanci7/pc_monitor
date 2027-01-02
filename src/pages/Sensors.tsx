@@ -479,7 +479,7 @@ export default function Sensors() {
         {status !== "running" && (
           <Card bodyClass="flex flex-wrap items-center gap-4">
             <div className="min-w-64 flex-1 text-[13px] leading-relaxed text-dim">
-              {t("İşlemci sıcaklığı ve gücü, anakart fanları ve FPS için sensör köprüsü gerekir. Donanıma yönetici izniyle eriştiği için başlatırken Windows onay ister. Köprü kapalıyken de uygulama kullanım, bellek ve ekran kartı bilgilerini gösterir.")}
+              {t("İşlemci sıcaklığı ve gücü, anakart fanları ve FPS için sensör köprüsü gerekir. Donanıma yönetici izniyle erişir. Köprü kapalıyken de uygulama kullanım, bellek ve ekran kartı bilgilerini gösterir.")}
             </div>
             <div className="w-72">
               <Toggle

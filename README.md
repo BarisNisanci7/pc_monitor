@@ -20,7 +20,7 @@ PC Monitor replaces the stack of vendor tools most PCs end up with (a sensor vie
 ## Features
 
 ### Monitoring
-- **Overview** — live CPU, GPU, RAM and VRAM gauges, the last 90 seconds as a graph, per-core load, fans, the running game with its FPS and the busiest processes.
+- **Overview** — one sentence that says whether anything is wrong, live CPU, GPU, RAM and VRAM gauges, the last 90 seconds as a graph, per-core load, fans, the running game with its FPS and the busiest processes.
 - **Sensors** — every sensor LibreHardwareMonitor reads, with its lowest and highest value.
 - **CPU power limits (read-only)** — AMD Ryzen PPT / TDC / EDC / thermal limits; Intel PL1 / PL2 from MSR, MMIO and the laptop EC, with the reason the CPU is being held back right now.
 - **Telemetry** — a live dashboard you can rearrange, drag to a second monitor and run full screen; throttle history, continuous CSV logging and a "save the last 5 minutes" button.
@@ -47,7 +47,7 @@ PC Monitor replaces the stack of vendor tools most PCs end up with (a sensor vie
 - **Library** — scans Steam, Epic, GOG and Xbox; add any other exe by hand. Each game can have its own fan preset and lighting.
 - **Game mode** — when a game starts: power plan, process priority, core affinity and muted Windows notifications, all restored when it closes.
 - **In-game overlay (OSD)** — FPS, 1% low, frame time, temperatures and more, on the monitor and corner you choose.
-- **Play history** — play time, average FPS, 1% low, peak temperatures and CPU throttling of every session, compared with earlier ones of the same game.
+- **Play history** — play time, average FPS, 1% low, peak temperatures and CPU throttling of every session, what held the FPS back, and a comparison with earlier ones of the same game.
 - **Benchmark** — recording with FPS / 1% low statistics and comparison (JSON / CSV).
 - **Mod profiles** — instant switching (junction / hardlink), config backups and mod log analysis.
 - Keyboard macros, key remapping and a Windows-key lock while gaming.
@@ -115,6 +115,8 @@ Clicking **Start** next to **Sensor bridge**, at the bottom left of every page, 
 
 Without the helper the app still shows basic telemetry (usage, memory, GPU).
 
+Windows asks each time the helper starts. If your own account is an administrator, **Settings > General > Ask for Windows permission only once** changes that: the helper is copied to `Program Files`, where only administrators can change it, and a scheduled task without a trigger starts that copy. The price is that other programs on the PC can start the helper without asking too, and could change fan speeds, lights and which programs may use the internet. It is off by default; switching it off or uninstalling PC Monitor removes both.
+
 ## Building
 
 Requirements: Windows 10/11 x64, [Node.js](https://nodejs.org) + [pnpm](https://pnpm.io), [Rust](https://rustup.rs) with the Visual Studio C++ Build Tools, and the .NET SDK (the helper targets .NET Framework 4.8).
@@ -155,6 +157,7 @@ Tests (on real hardware and a temporary folder): `cargo test --lib -- --test-thr
 | `src-tauri/src/sessions.rs`, `playfps.rs` | Play history |
 | `src-tauri/src/overlay.rs` | In-game overlay window |
 | `src-tauri/src/bridge.rs` | Starting the helper and talking to it |
+| `src-tauri/src/approval.rs` | Starting the helper without a prompt, once the user has approved that |
 | `src-tauri/src/update.rs`, `backup.rs`, `errlog.rs` | Updates, settings backup, error log |
 | `bridge/` | .NET helper: LibreHardwareMonitor, fans, ETW frame times, RGB, laptop EC, network tracking |
 | `bridge/PawnIo/` | `IntelMCHBAR.bin` PawnIO module from [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) 0.2.12, unmodified; LGPL-2.1 (`bridge/PawnIo/COPYING`) |

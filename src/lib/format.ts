@@ -48,6 +48,9 @@ export function tempColor(t: number | null | undefined): string {
   return "var(--color-accent)";
 }
 
+/** A fully used graphics card is what a game should do, not a problem: it keeps one colour. */
+export const GPU_LOAD = "var(--color-accent)";
+
 export function loadColor(v: number | null | undefined): string {
   if (v == null) return "var(--color-dim)";
   if (v >= 92) return "var(--color-hot)";

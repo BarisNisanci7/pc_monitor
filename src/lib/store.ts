@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, errText, events } from "./api";
 import { t } from "./i18n";
-import type { BridgeSummary, HardwareProfile, Settings, TelemetrySample, UpdateState } from "./types";
+import type { BridgeApproval, BridgeSummary, HardwareProfile, Settings, TelemetrySample, UpdateState } from "./types";
 
 function createStore<T>(initial: T) {
   let value = initial;
@@ -248,6 +248,26 @@ export function useBridge(): BridgeSummary | null {
     };
   }, []);
   return useStore(bridgeStore);
+}
+
+const approvalStore = createStore<BridgeApproval | null>(null);
+
+/** Whether Windows asks each time the bridge starts. */
+export function useBridgeApproval(): BridgeApproval | null {
+  useEffect(() => {
+    void api
+      .getBridgeApproval()
+      .then((a) => approvalStore.set(a))
+      .catch(() => {});
+  }, []);
+  return useStore(approvalStore);
+}
+
+/** Windows asks now, once; false when that did not work out. */
+export async function setBridgeApproval(on: boolean): Promise<boolean> {
+  const now = await call(api.setBridgeApproval(on), on ? t("Windows bundan sonra sormayacak") : t("Windows yine her seferinde soracak"));
+  if (now) approvalStore.set(now);
+  return !!now;
 }
 
 export const startBridge = () => void call(api.bridgeStart(settingsStore.get()?.bridgeElevated ?? true)).then(readBridge);

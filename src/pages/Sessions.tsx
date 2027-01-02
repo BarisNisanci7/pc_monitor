@@ -6,7 +6,7 @@ import { DASH, fmt, fmtTime, tempColor } from "../lib/format";
 import { t, tb } from "../lib/i18n";
 import type { GameSession, GameSessionSummary } from "../lib/types";
 import { Legend, LineChart } from "../components/charts";
-import { Badge, Btn, Card, Empty, PageHeader, Select, Stat } from "../components/ui";
+import { Badge, Btn, Card, Empty, Notice, PageHeader, Select, Stat } from "../components/ui";
 
 const ALL = "*";
 
@@ -52,11 +52,34 @@ function Throttle({ s }: { s: GameSessionSummary }) {
   );
 }
 
+/** What limited the frame rate, and what that means for the player. */
+function Reason({ s }: { s: GameSessionSummary }) {
+  const b = s.bound;
+  if (!b) return null;
+  const hot = !!s.limited && s.limited.thermal >= s.playedS * 0.1;
+  const [title, text] =
+    b.by === "gpu"
+      ? [t("Ekran kartı tam yükte çalıştı, işlemci yetişti."), t("Olması gereken bu. Daha yüksek FPS için grafik ayarlarını ya da çözünürlüğü düşürün.")]
+      : b.by === "cap"
+        ? [t("FPS {n} değerinde sabit kaldı.", { n: b.fps }), t("V-Sync ya da oyunda veya sürücüde bir FPS sınırı açık. Bilgisayarda pay vardı.")]
+        : b.by === "mixed"
+          ? [t("Bazen ekran kartı, bazen işlemci sınırladı."), t("Sahneye göre değişti; öne çıkan tek bir neden yok.")]
+          : hot
+            ? [t("İşlemci ısınıp yavaşladı ve FPS'i sınırladı."), t("Daha hızlı bir fan profili ya da fan ve toz temizliği yardımcı olabilir.")]
+            : [t("FPS'i işlemci ya da oyunun kendisi sınırladı."), t("Ekran kartında pay vardı, bu yüzden çözünürlüğü düşürmek FPS'i pek artırmaz. Kalabalık, gölge ve görüş mesafesi ayarları işlemciyi rahatlatır.")];
+  return (
+    <Notice tone={b.by === "cpu" && hot ? "warn" : "accent"}>
+      <span className="font-semibold text-text">{title}</span> <span className="text-dim">{text}</span>
+    </Notice>
+  );
+}
+
 function Detail({ s, full }: { s: GameSessionSummary; full: GameSession | null }) {
   const series = full?.series ?? [];
   const d = notable(s);
   return (
     <div className="flex flex-col gap-4">
+      <Reason s={s} />
       <Card title={s.game} icon={<History />} right={<span className="num text-xs text-faint">{fmtTime(s.startedAt)}</span>}>
         <div className="grid grid-cols-2 gap-x-6 gap-y-4 xl:grid-cols-4">
           <Stat label={t("Oynama süresi")} value={duration(s.playedS)} />

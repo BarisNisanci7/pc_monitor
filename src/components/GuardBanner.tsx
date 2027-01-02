@@ -21,14 +21,20 @@ function Row({ icon, title, text, children }: { icon: ReactNode; title: string; 
   );
 }
 
-/** Stopped fans and pumps, fans at full speed because of critical heat, and a shutdown that can still be cancelled. */
-export function GuardBanner() {
+/** What the cooling guard is warning about. */
+export function useGuard(): [GuardView, (change: (v: GuardView) => GuardView) => void] {
   const [view, setView] = useState<GuardView>(QUIET);
-  const [settings, update] = useSettings();
   useEffect(() => {
     api.getGuard().then(setView).catch(() => {});
   }, []);
   useEvent(events.guard, setView);
+  return [view, setView];
+}
+
+/** Stopped fans and pumps, fans at full speed because of critical heat, and a shutdown that can still be cancelled. */
+export function GuardBanner() {
+  const [view, setView] = useGuard();
+  const [settings, update] = useSettings();
 
   const close = (id: string) => {
     setView((v) => ({ ...v, stopped: v.stopped.filter((f) => f.id !== id) }));

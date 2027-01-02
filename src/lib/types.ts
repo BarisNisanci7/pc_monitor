@@ -199,6 +199,9 @@ export interface FanTestView {
 }
 
 /** What every page shows of the bridge. */
+/** unavailable: Windows never asks, or always must; stale: asks once more after an update. */
+export type BridgeApproval = "unavailable" | "off" | "on" | "stale";
+
 export interface BridgeSummary {
   status: BridgeStatus;
   elevated: boolean;
@@ -355,6 +358,9 @@ export type PriorityClass = "idle" | "belowNormal" | "normal" | "aboveNormal" | 
 
 export interface Settings {
   autoOptimize: boolean;
+  /** The welcome screen has been answered. */
+  welcomed: boolean;
+  toldTray: boolean;
   /** "none" leaves the power plan alone; otherwise a power scheme GUID. */
   powerPlanOnGame: string;
   gamePriority: PriorityClass;
@@ -876,6 +882,8 @@ export interface GameSessionSummary {
   fps: { avg: number; low1: number } | null;
   /** Seconds of menus and loading screens left out of fps; null = recorded before they were told apart. */
   skippedS: number | null;
+  /** What limited the frame rate; null when it could not be told, missing in older sessions. */
+  bound?: { by: "gpu" } | { by: "cpu" } | { by: "cap"; fps: number } | { by: "mixed" } | null;
   avgCpu: number | null;
   avgGpu: number | null;
   avgCpuTempC: number | null;

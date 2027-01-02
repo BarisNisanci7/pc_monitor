@@ -327,7 +327,7 @@ export default function Profiles() {
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         title={t("Mod Profilleri")}
-        sub={t("Symlink / hardlink tabanlı anında profil geçişi, config yedekleri ve log analizi")}
+        sub={t("Modlu ve modsuz oyun arasında tek tıkla geçiş, ayar dosyası yedekleri ve mod hatalarını bulma")}
         right={
           <Select
             className="w-72"

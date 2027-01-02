@@ -4,7 +4,7 @@ import { Archive, Bell, Command, Keyboard, PlugZap, Settings as SettingsIcon, Sh
 import { t, tb } from "../lib/i18n";
 import { api } from "../lib/api";
 import { osText } from "../lib/format";
-import { call, checkForUpdate, useHardware, useSettings, useUpdate } from "../lib/store";
+import { call, checkForUpdate, setBridgeApproval, useBridgeApproval, useHardware, useSettings, useUpdate } from "../lib/store";
 import { Btn, Empty, PageHeader } from "../components/ui";
 import { Sections, useSection } from "../components/Sections";
 import type { Section } from "../components/Sections";
@@ -55,6 +55,8 @@ function General() {
   const [settings, update] = useSettings();
   const upd = useUpdate();
   const hw = useHardware();
+  const approval = useBridgeApproval();
+  const [asking, setAsking] = useState(false);
   const [version, setVersion] = useState("");
   useEffect(() => {
     getVersion().then((v) => setVersion(v ?? ""), () => {});
@@ -119,8 +121,24 @@ function General() {
           checked={settings.bridgeElevated}
           onChange={(v) => update({ bridgeElevated: v })}
           label={t("Köprüyü yönetici olarak çalıştır")}
-          hint={t("Fan kontrolü, işlemci sensörleri ve FPS ölçümü için gerekir; köprü her başladığında Windows onay ister.") + (hw?.isAdmin ? " " + t("(Uygulama zaten yönetici olarak çalışıyor.)") : "")}
+          hint={t("Fan kontrolü, işlemci sensörleri ve FPS ölçümü için gerekir.") + (hw?.isAdmin ? " " + t("(Uygulama zaten yönetici olarak çalışıyor.)") : "")}
         />
+        {approval && approval !== "unavailable" && settings.bridgeElevated && (
+          <SwitchRow
+            checked={approval !== "off"}
+            disabled={asking}
+            onChange={(v) => {
+              setAsking(true);
+              void setBridgeApproval(v).finally(() => setAsking(false));
+            }}
+            label={t("Windows onayını bir kez sor")}
+            hint={
+              approval === "stale"
+                ? t("Köprü güncellendi. Bir sonraki başlangıçta Windows bir kez daha soracak.")
+                : t("Köprü, yalnızca yöneticilerin değiştirebildiği bir klasöre kopyalanır ve sonraki başlangıçlarda Windows sormaz. Açıkken bu bilgisayardaki başka programlar da köprüyü sormadan başlatabilir: fan hızını, ışıkları ve programların internet erişimini değiştirebilirler.")
+            }
+          />
+        )}
         <SwitchRow
           checked={settings.ecFanControl}
           onChange={(v) => update({ ecFanControl: v })}

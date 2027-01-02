@@ -20,7 +20,7 @@ PC Monitor, çoğu bilgisayarda birikmiş üretici araçlarının (sensör izley
 ## Özellikler
 
 ### İzleme
-- **Genel Bakış** — CPU, GPU, RAM ve VRAM için canlı göstergeler, son 90 saniyenin grafiği, çekirdek yükleri, fanlar, çalışan oyun ve FPS'i, en çok kaynak kullanan işlemler.
+- **Genel Bakış** — bir sorun olup olmadığını söyleyen tek cümle, CPU, GPU, RAM ve VRAM için canlı göstergeler, son 90 saniyenin grafiği, çekirdek yükleri, fanlar, çalışan oyun ve FPS'i, en çok kaynak kullanan işlemler.
 - **Sensörler** — LibreHardwareMonitor'ün okuduğu bütün sensörler, en düşük ve en yüksek değerleriyle.
 - **İşlemci güç limitleri (salt okunur)** — AMD Ryzen'de PPT / TDC / EDC / sıcaklık; Intel'de MSR, MMIO ve dizüstü EC'den PL1 / PL2 ve işlemciyi o an neyin kıstığı.
 - **Telemetri** — düzeni değiştirilebilen, ikinci monitöre sürüklenip tam ekran yapılabilen canlı panel; kısılma geçmişi, sürekli CSV kaydı ve "son 5 dakikayı kaydet".
@@ -45,9 +45,9 @@ PC Monitor, çoğu bilgisayarda birikmiş üretici araçlarının (sensör izley
 
 ### Oyun
 - **Kütüphane** — Steam, Epic, GOG ve Xbox'ı tarar; başka bir exe'yi elle ekleyebilirsiniz. Her oyunun kendi fan profili ve aydınlatması olabilir.
-- **Oyun modu** — oyun başlayınca güç planı, işlem önceliği, çekirdek benzeşimi ve susturulan Windows bildirimleri; oyun kapanınca hepsi geri alınır.
+- **Oyun modu** — oyun başlayınca güç planı, işlem önceliği, oyunun çalışacağı çekirdekler ve susturulan Windows bildirimleri; oyun kapanınca hepsi geri alınır.
 - **Oyun içi gösterge (OSD)** — FPS, %1 low, kare süresi, sıcaklıklar ve fazlası; seçtiğiniz monitörde ve köşede.
-- **Oyun geçmişi** — her oturumun süresi, ortalama FPS'i, %1 low değeri, en yüksek sıcaklıkları ve işlemci kısılması; aynı oyunun önceki oturumlarıyla karşılaştırılır.
+- **Oyun geçmişi** — her oturumun süresi, ortalama FPS'i, %1 low değeri, en yüksek sıcaklıkları, işlemci kısılması ve FPS'i neyin sınırladığı; aynı oyunun önceki oturumlarıyla karşılaştırılır.
 - **Benchmark** — FPS / %1 low istatistikli kayıt ve karşılaştırma (JSON / CSV).
 - **Mod profilleri** — anında geçiş (junction / hardlink), config yedekleri ve mod log analizi.
 - Klavye makroları, tuş atama ve oyunda Windows tuşu kilidi.
@@ -115,6 +115,8 @@ Her sayfada sol altta, **Sensör köprüsü**'nün yanındaki **Başlat** yardı
 
 Yardımcı süreç çalışmadan da uygulama temel telemetriyle (kullanım, bellek, GPU) çalışır.
 
+Windows, yardımcı süreç her başladığında sorar. Kendi hesabınız yöneticiyse **Ayarlar > Genel > Windows onayını bir kez sor** bunu değiştirir: yardımcı süreç, yalnızca yöneticilerin değiştirebildiği `Program Files` klasörüne kopyalanır ve kendiliğinden çalışmayan bir zamanlanmış görev bu kopyayı başlatır. Bedeli şu: bilgisayardaki başka programlar da yardımcı süreci sormadan başlatabilir ve fan hızını, ışıkları, programların internet erişimini değiştirebilir. Seçenek kapalı gelir; kapatınca ya da PC Monitor'ü kaldırınca ikisi de silinir.
+
 ## Derleme
 
 Gereksinimler: Windows 10/11 x64, [Node.js](https://nodejs.org) + [pnpm](https://pnpm.io), Visual Studio C++ Build Tools ile [Rust](https://rustup.rs) ve .NET SDK (yardımcı süreç .NET Framework 4.8 hedefler).
@@ -155,6 +157,7 @@ Testler (gerçek donanım + geçici klasör üzerinde): `src-tauri` içinde `car
 | `src-tauri/src/sessions.rs`, `playfps.rs` | Oyun geçmişi |
 | `src-tauri/src/overlay.rs` | Oyun içi gösterge penceresi |
 | `src-tauri/src/bridge.rs` | Yardımcı süreci başlatma ve onunla konuşma |
+| `src-tauri/src/approval.rs` | Kullanıcı bir kez onayladıysa yardımcı süreci sormadan başlatma |
 | `src-tauri/src/update.rs`, `backup.rs`, `errlog.rs` | Güncelleme, ayar yedeği, hata günlüğü |
 | `bridge/` | .NET yardımcı süreç: LibreHardwareMonitor, fanlar, ETW kare süreleri, RGB, dizüstü EC, ağ takibi |
 | `bridge/PawnIo/` | [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) 0.2.12'den değiştirilmeden alınan `IntelMCHBAR.bin`; LGPL-2.1 (`bridge/PawnIo/COPYING`) |

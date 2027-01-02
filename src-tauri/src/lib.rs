@@ -1,3 +1,4 @@
+mod approval;
 mod automation;
 mod battery;
 mod disks;
@@ -419,6 +420,24 @@ async fn bridge_stop(state: S<'_>) -> R<()> {
     Ok(())
 }
 
+/// Whether Windows asks each time the bridge starts, or was told once that it may.
+#[tauri::command]
+async fn get_bridge_approval(state: S<'_>) -> R<approval::Approval> {
+    let exe = state.bridge_exe.clone();
+    tauri::async_runtime::spawn_blocking(move || exe.as_deref().and_then(|e| e.parent()).map_or(approval::Approval::Unavailable, approval::state))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Windows asks here, once.
+#[tauri::command]
+async fn set_bridge_approval(state: S<'_>, on: bool) -> R<approval::Approval> {
+    let dir = state.bridge_exe.as_deref().and_then(|e| e.parent()).ok_or(bridge::MISSING)?.to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || approval::set(on, &dir).map(|_| approval::state(&dir)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn check_id(id: &str) -> R<()> {
     if id.is_empty() || id.chars().any(|c| c.is_whitespace()) {
         return Err("Geçersiz fan kimliği".into());
@@ -650,6 +669,19 @@ fn run_action(app: &AppHandle, action: shortcuts::Action) {
         Action::Lights => switch_lights(app).map(|_| None),
     };
     tell(app, said);
+}
+
+const IN_TRAY: &str = "PC Monitor arka planda çalışmaya devam ediyor. Simgesi saatin yanında; tamamen kapatmak için sağ tıklayıp Çıkış'ı seçin.";
+
+/// The first closed window looks like the end of the app; says that it is not.
+fn explain_tray(app: &AppHandle) {
+    let state = app.state::<Arc<AppState>>();
+    if !state.settings.lock().unwrap().first_time_in_tray() {
+        return;
+    }
+    let _ = state.save_settings();
+    settings_changed(app);
+    tell(app, Ok(Some(i18n::tr(IN_TRAY).to_string())));
 }
 
 fn run_profile(app: &AppHandle, id: &str) {
@@ -1391,6 +1423,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Started as administrator for one small job of the sensor bridge: no window, no app.
+    if let Some(code) = approval::handle_args() {
+        std::process::exit(code);
+    }
     tauri::Builder::default()
         // Any program can trigger this (window::hear_other_copies): never use what it sends.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| window::show(app)))
@@ -1498,6 +1534,7 @@ pub fn run() {
                 if to_tray {
                     api.prevent_close();
                     window::hide(window);
+                    explain_tray(app);
                 } else {
                     quit(app);
                 }
@@ -1550,6 +1587,8 @@ pub fn run() {
             open_telemetry_window,
             bridge_status,
             bridge_summary,
+            get_bridge_approval,
+            set_bridge_approval,
             bridge_start,
             bridge_stop,
             set_fan_preset,

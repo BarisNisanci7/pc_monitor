@@ -28,9 +28,9 @@ const n = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? 
 
 export const OSD_ITEMS: OsdItemDef[] = [
   { id: "fps", group: "FPS", label: "FPS", name: "FPS", desc: t("Anlık kare hızı"), unit: "", kind: "fps", digits: 0, value: (s) => n(s.fps?.fps), series: (s) => n(s.fps?.fps) },
-  { id: "low1", group: "FPS", label: "%1", name: "%1 Low", desc: t("Son ~10 saniyenin en yavaş %1 karesi"), unit: "", kind: "fps", digits: 0, value: (s) => (s.fps && s.fps.low1 > 0 ? s.fps.low1 : null) },
+  { id: "low1", group: "FPS", label: t("%1"), name: t("%1 Low"), desc: t("Son ~10 saniyenin en yavaş %1 karesi"), unit: "", kind: "fps", digits: 0, value: (s) => (s.fps && s.fps.low1 > 0 ? s.fps.low1 : null) },
   { id: "frametime", group: "FPS", label: t("KARE"), name: t("Kare süresi"), desc: t("Ortalama kare süresi (ms)"), unit: "ms", kind: "plain", digits: 1, value: (s) => n(s.fps?.frametimeMs), series: (s) => n(s.fps?.frametimeMs) },
-  { id: "gpuUsage", group: "GPU", label: t("YÜK"), name: t("GPU kullanımı"), desc: t("Ekran kartı yükü"), unit: "%", kind: "usage", digits: 0, value: (s) => n(s.gpu?.usage), series: (s) => n(s.gpu?.usage) },
+  { id: "gpuUsage", group: "GPU", label: t("YÜK"), name: t("GPU kullanımı"), desc: t("Ekran kartı yükü"), unit: "%", kind: "plain", digits: 0, value: (s) => n(s.gpu?.usage), series: (s) => n(s.gpu?.usage) },
   { id: "gpuTemp", group: "GPU", label: t("SIC"), name: t("GPU sıcaklığı"), desc: t("Ekran kartı çekirdek sıcaklığı"), unit: "°C", kind: "temp", digits: 0, value: (s) => n(s.gpu?.tempC), series: (s) => n(s.gpu?.tempC) },
   { id: "gpuHotspot", group: "GPU", label: "HOT", name: "GPU hotspot", desc: t("En sıcak nokta (sensör köprüsü gerekir)"), unit: "°C", kind: "temp", digits: 0, value: (s) => n(s.gpu?.hotspotC) },
   { id: "gpuPower", group: "GPU", label: t("GÜÇ"), name: t("GPU gücü"), desc: t("Ekran kartı güç tüketimi"), unit: "W", kind: "plain", digits: 0, value: (s) => n(s.gpu?.powerW), series: (s) => n(s.gpu?.powerW) },

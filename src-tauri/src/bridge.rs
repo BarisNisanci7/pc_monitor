@@ -4,6 +4,7 @@
 //! The app listens on a loopback port and the helper connects back with a one-time
 //! token, then answers line-based commands with one JSON line each.
 
+use crate::approval::{self, Approval, Call};
 use crate::util::wide;
 use serde::{Deserialize, Serialize};
 use std::collections::hash_map::RandomState;
@@ -11,10 +12,12 @@ use std::hash::{BuildHasher, Hasher};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::windows::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SHELLEXECUTEINFOW};
+use windows_sys::Win32::Foundation::CloseHandle;
+use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -417,7 +420,9 @@ fn random_token() -> String {
     out
 }
 
-fn launch_elevated(exe: &PathBuf, args: &str) -> Result<(), String> {
+/// Starts a program as administrator, after Windows has asked. With `wait` it returns the
+/// program's exit code, or None when it did not end in time.
+pub fn run_elevated(exe: &Path, args: &str, wait: Option<Duration>) -> Result<Option<i32>, String> {
     let verb = wide("runas");
     let file = wide(&exe.to_string_lossy());
     let params = wide(args);
@@ -430,6 +435,9 @@ fn launch_elevated(exe: &PathBuf, args: &str) -> Result<(), String> {
         info.lpParameters = params.as_ptr();
         info.lpDirectory = dir.as_ptr();
         info.nShow = 0; // SW_HIDE
+        if wait.is_some() {
+            info.fMask = SEE_MASK_NOCLOSEPROCESS;
+        }
         if ShellExecuteExW(&mut info) == 0 {
             let err = std::io::Error::last_os_error();
             return Err(if err.raw_os_error() == Some(1223) {
@@ -438,8 +446,24 @@ fn launch_elevated(exe: &PathBuf, args: &str) -> Result<(), String> {
                 format!("Sensör köprüsü başlatılamadı: {err}")
             });
         }
+        let Some(limit) = wait.filter(|_| !info.hProcess.is_null()) else { return Ok(None) };
+        let mut code = 0;
+        let ended = WaitForSingleObject(info.hProcess, limit.as_millis() as u32) == 0 && GetExitCodeProcess(info.hProcess, &mut code) != 0;
+        CloseHandle(info.hProcess);
+        Ok(ended.then_some(code as i32))
     }
-    Ok(())
+}
+
+/// Starts the helper without a prompt where the user has approved that; false = Windows must ask.
+/// After an update of the app the approved copy is renewed first, which asks once.
+fn approved_start(exe: &Path, call: &Call) -> Result<bool, String> {
+    let Some(dir) = exe.parent() else { return Ok(false) };
+    match approval::state(dir) {
+        Approval::On => {}
+        Approval::Stale => approval::set(true, dir)?,
+        Approval::Off | Approval::Unavailable => return Ok(false),
+    }
+    Ok(approval::start(call).is_ok())
 }
 
 impl Bridge {
@@ -553,24 +577,35 @@ impl Bridge {
         let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
         let token = random_token();
-        let args = format!("--connect {port} --token {token} --parent {}", std::process::id());
+        let call = Call { port, token: token.clone(), parent: std::process::id() };
         let mut child = None;
+        // Started by the approved task: when nobody comes, Windows has to be asked after all.
+        let mut ask_at = None;
         if elevated {
-            launch_elevated(exe, &args)?;
+            if approved_start(exe, &call)? {
+                ask_at = Some(Instant::now() + Duration::from_secs(20));
+            } else {
+                run_elevated(exe, &call.args(), None)?;
+            }
         } else {
             child = Some(
                 std::process::Command::new(exe)
-                    .args(args.split(' '))
+                    .args(call.args().split(' '))
                     .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
                     .spawn()
                     .map_err(|e| format!("Sensör köprüsü başlatılamadı: {e}"))?,
             );
         }
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-        let deadline = Instant::now() + Duration::from_secs(45);
+        let mut deadline = Instant::now() + Duration::from_secs(45);
         loop {
             if self.inner.lock().unwrap().generation != generation {
                 return Err("İptal edildi".into());
+            }
+            if ask_at.is_some_and(|at| Instant::now() > at) {
+                ask_at = None;
+                run_elevated(exe, &call.args(), None)?;
+                deadline = Instant::now() + Duration::from_secs(45);
             }
             match listener.accept() {
                 Ok((stream, _)) => {

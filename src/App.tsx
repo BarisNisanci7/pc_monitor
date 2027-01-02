@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Activity, Cpu, Fan, Gamepad2, Gauge, History, Layers, LayoutDashboard, Lightbulb, ListTree, MonitorPlay, Network as NetworkIcon, Settings as SettingsIcon, Timer } from "lucide-react";
 import { initTelemetry, useLatest, useSettings } from "./lib/store";
 import { getLang, setLang, t } from "./lib/i18n";
 import type { Lang } from "./lib/i18n";
-import { fmt, tempColor } from "./lib/format";
+import { GPU_LOAD, fmt, tempColor } from "./lib/format";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { BridgeRow } from "./components/BridgeStatus";
@@ -15,6 +15,7 @@ import { LoadProblemBanner } from "./components/LoadProblemBanner";
 import { OsdBlockedBanner } from "./components/OsdBlockedBanner";
 import { RivalsBanner } from "./components/RivalsBanner";
 import { UpdateBanner } from "./components/UpdateBanner";
+import { Welcome } from "./components/Welcome";
 import { OverlayWindow } from "./components/OverlayWindow";
 import { Toasts, cx } from "./components/ui";
 import { Bar } from "./components/charts";
@@ -60,7 +61,7 @@ function loadPage(): PageId {
   return "dashboard";
 }
 
-function StatusRow({ label, usage, temp }: { label: string; usage: number | null | undefined; temp: number | null | undefined }) {
+function StatusRow({ label, usage, temp, color }: { label: string; usage: number | null | undefined; temp: number | null | undefined; color?: string }) {
   return (
     <div>
       <div className="mb-1 flex items-baseline gap-2 text-xs">
@@ -70,7 +71,7 @@ function StatusRow({ label, usage, temp }: { label: string; usage: number | null
           {fmt(temp, 0, "°")}
         </span>
       </div>
-      <Bar value={usage} className="h-1.5" />
+      <Bar value={usage} color={color} className="h-1.5" />
     </div>
   );
 }
@@ -80,7 +81,7 @@ function SidebarStatus({ onBridge }: { onBridge: () => void }) {
   return (
     <div className="m-3 flex flex-col gap-3 rounded-xl border border-line bg-bg/50 p-3">
       <StatusRow label="CPU" usage={s?.cpu.usage} temp={s?.cpu.tempC} />
-      <StatusRow label="GPU" usage={s?.gpu?.usage} temp={s?.gpu?.tempC} />
+      <StatusRow label="GPU" usage={s?.gpu?.usage} temp={s?.gpu?.tempC} color={GPU_LOAD} />
       {s?.game && (
         <div className="flex items-center gap-2 border-t border-line pt-2.5 text-xs text-accent">
           <span className="pulse size-2 shrink-0 rounded-full bg-accent" />
@@ -154,32 +155,32 @@ function MainApp() {
           </div>
           <LanguageSwitch />
         </div>
-        <nav className="min-h-0 flex-1 overflow-auto px-3 pb-2">
-          {groups.map((g) => (
-            <div key={g} className="mb-3 last:mb-0">
-              <div className="px-3 pb-1.5 pt-2 text-[11px] font-semibold uppercase tracking-wider text-faint">{g}</div>
-              <div className="flex flex-col gap-0.5">
-                {NAV.filter((n) => n.group === g).map((n) => {
-                  const active = page === n.id;
-                  return (
-                    <button
-                      key={n.id}
-                      type="button"
-                      onClick={() => go(n.id)}
-                      aria-current={active ? "page" : undefined}
-                      className={cx(
-                        "relative flex h-9 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-[13px] transition-colors duration-150 [&>svg]:size-4 [&>svg]:shrink-0",
-                        active ? "bg-accent/12 font-semibold text-accent" : "text-dim hover:bg-panel2 hover:text-text",
-                      )}
-                    >
-                      {active && <span className="absolute -left-3 top-2 h-5 w-1 rounded-r-full bg-accent" />}
-                      {n.icon}
-                      <span className="truncate">{n.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+        {/* One flat column: in a short window the rows and the gaps between groups give way before the menu scrolls. */}
+        <nav className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pb-1.5">
+          {groups.map((g, i) => (
+            <Fragment key={g}>
+              {i > 0 && <div className="h-2.5" />}
+              <div className="shrink-0 px-3 pb-1.5 pt-2 text-[11px] font-semibold uppercase tracking-wider text-faint">{g}</div>
+              {NAV.filter((n) => n.group === g).map((n) => {
+                const active = page === n.id;
+                return (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={() => go(n.id)}
+                    aria-current={active ? "page" : undefined}
+                    className={cx(
+                      "relative mb-0.5 flex h-9 min-h-7 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-[13px] transition-colors duration-150 [&>svg]:size-4 [&>svg]:shrink-0",
+                      active ? "bg-accent/12 font-semibold text-accent" : "text-dim hover:bg-panel2 hover:text-text",
+                    )}
+                  >
+                    {active && <span className="absolute inset-y-2 -left-3 w-1 rounded-r-full bg-accent" />}
+                    {n.icon}
+                    <span className="truncate">{n.label}</span>
+                  </button>
+                );
+              })}
+            </Fragment>
           ))}
         </nav>
         <SidebarStatus onBridge={() => go("sensors")} />
@@ -194,7 +195,7 @@ function MainApp() {
         <UpdateBanner />
         <div key={page} className="page-in flex min-h-0 flex-1 flex-col px-7 pb-6 pt-6">
           <ErrorBoundary>
-            {page === "dashboard" && <Dashboard />}
+            {page === "dashboard" && <Dashboard onOpen={go} />}
             {page === "network" && <Network />}
             {page === "hardware" && <Hardware />}
             {page === "sensors" && <Sensors />}
@@ -210,6 +211,7 @@ function MainApp() {
           </ErrorBoundary>
         </div>
       </main>
+      <Welcome />
     </div>
   );
 }

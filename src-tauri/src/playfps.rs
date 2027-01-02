@@ -19,6 +19,13 @@ const QUIET: f32 = 0.4;
 /// With less load than this there is nothing to tell the two apart by.
 const MIN_USUAL: f32 = 20.0;
 const MIN_FRAMES: u64 = 600;
+/// From this load on the graphics card is what limits the frame rate.
+const FULL: f32 = 90.0;
+/// Share of the play time that one answer has to cover.
+const MOSTLY: f32 = 0.6;
+/// A cap is steady: hardly any second goes above it.
+const ABOVE_CAP: f32 = 0.1;
+const MIN_BOUND_S: u32 = 120;
 
 /// Frame times of the seconds with the same GPU load.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -28,6 +35,50 @@ struct Bucket {
     ms: f64,
     /// Frame times in 0.1 ms steps → count; small whatever the session length.
     hist: BTreeMap<u16, u32>,
+    /// FPS of each second → seconds; shows a frame rate cap.
+    #[serde(default)]
+    rates: BTreeMap<u16, u32>,
+}
+
+/// What kept the frame rate from being higher.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", tag = "by")]
+pub enum Bound {
+    Gpu,
+    /// The processor or the game itself; from outside they look the same.
+    Cpu,
+    /// V-Sync or a limit set in the game or the driver.
+    Cap { fps: u16 },
+    Mixed,
+}
+
+fn bound(play: &[(&u8, &Bucket)]) -> Option<Bound> {
+    let total: u32 = play.iter().map(|(_, b)| b.seconds).sum();
+    let known: Vec<_> = play.iter().filter(|(l, _)| **l != UNKNOWN).collect();
+    let seconds: u32 = known.iter().map(|(_, b)| b.seconds).sum();
+    if seconds < MIN_BOUND_S || seconds * 2 < total {
+        return None;
+    }
+    let full: u32 = known.iter().filter(|(l, _)| **l as f32 * STEP >= FULL).map(|(_, b)| b.seconds).sum();
+    let share = full as f32 / seconds as f32;
+    if share >= MOSTLY {
+        return Some(Bound::Gpu);
+    }
+    let mut rates: BTreeMap<u16, u32> = BTreeMap::new();
+    for (_, b) in known.iter().filter(|(l, _)| (**l as f32 * STEP) < FULL) {
+        for (fps, n) in &b.rates {
+            *rates.entry(*fps).or_default() += n;
+        }
+    }
+    let spare: u32 = rates.values().sum();
+    let near = |fps: u16| rates.range(fps.saturating_sub(1)..=fps + 1).map(|(_, n)| n).sum::<u32>();
+    if let Some(fps) = rates.keys().copied().max_by_key(|fps| (near(*fps), rates[fps])) {
+        let above: u32 = rates.range(fps + 2 + fps / 50..).map(|(_, n)| n).sum();
+        if near(fps) as f32 >= spare as f32 * MOSTLY && above as f32 <= spare as f32 * ABOVE_CAP {
+            return Some(Bound::Cap { fps });
+        }
+    }
+    Some(if share <= 1.0 - MOSTLY { Bound::Cpu } else { Bound::Mixed })
 }
 
 #[derive(Clone, Debug)]
@@ -52,6 +103,7 @@ pub struct Result {
     pub low1: f32,
     /// Seconds left out as menus and loading screens.
     pub skipped_s: u32,
+    pub bound: Option<Bound>,
 }
 
 impl PlayFps {
@@ -70,6 +122,10 @@ impl PlayFps {
         if !s.frames.is_empty() {
             let b = self.loads.entry(load).or_default();
             b.seconds += 1;
+            let ms: f32 = s.frames.iter().sum();
+            if ms > 0.0 {
+                *b.rates.entry((s.frames.len() as f32 * 1000.0 / ms).round().min(2000.0) as u16).or_default() += 1;
+            }
             for f in s.frames.drain(..) {
                 *b.hist.entry((f * 10.0).round().clamp(0.0, 50_000.0) as u16).or_default() += 1;
                 b.frames += 1;
@@ -144,6 +200,7 @@ impl PlayFps {
             avg: (frames as f64 * 1000.0 / total_ms) as f32,
             low1: (want as f64 * 1000.0 / ms.max(0.001)) as f32,
             skipped_s: quiet.iter().map(|(_, b)| b.seconds).sum(),
+            bound: bound(&play),
         })
     }
 }
@@ -202,6 +259,55 @@ mod tests {
             let r = p.finish().unwrap();
             assert_eq!((r.skipped_s, r.avg.round()), (0, 100.0));
         }
+    }
+
+    /// `fps` of each second, at a graphics card load.
+    fn seconds(p: &mut PlayFps, gpu: Option<f32>, fps: impl Iterator<Item = u32>) {
+        for f in fps {
+            p.feed(gpu, std::iter::repeat_n(1000.0 / f as f32, f as usize));
+        }
+    }
+
+    fn bound(gpu: Option<f32>, fps: impl Iterator<Item = u32>) -> Option<Bound> {
+        let mut p = PlayFps::default();
+        seconds(&mut p, gpu, fps);
+        p.finish().unwrap().bound
+    }
+
+    #[test]
+    fn says_what_held_the_frame_rate_back() {
+        let uneven = || (0..300).map(|i| 90 + i * 7 % 40);
+        assert_eq!(bound(Some(97.0), uneven()), Some(Bound::Gpu));
+        assert_eq!(bound(Some(60.0), uneven()), Some(Bound::Cpu));
+        assert_eq!(bound(Some(97.0), (0..300).map(|_| 60)), Some(Bound::Gpu), "a full card is the limit whatever the rate");
+        // Capped at 60, with a drop now and then.
+        assert_eq!(bound(Some(55.0), (0..300).map(|i| if i % 6 == 0 { 47 } else { 60 })), Some(Bound::Cap { fps: 60 }));
+        // Steady most of the time, but the game can go faster: not a cap.
+        assert_eq!(bound(Some(55.0), (0..300).map(|i| if i % 4 == 0 { 100 } else { 60 })), Some(Bound::Cpu));
+    }
+
+    #[test]
+    fn says_nothing_without_enough_to_go_by() {
+        assert_eq!(bound(None, (0..300).map(|_| 60)), None);
+        assert_eq!(bound(Some(97.0), (0..60).map(|_| 60)), None);
+    }
+
+    #[test]
+    fn half_and_half_is_neither() {
+        let mut p = PlayFps::default();
+        for _ in 0..5 {
+            seconds(&mut p, Some(98.0), (0..50).map(|i| 90 + i * 7 % 40));
+            seconds(&mut p, Some(70.0), (0..50).map(|i| 90 + i * 7 % 40));
+        }
+        assert_eq!(p.finish().unwrap().bound, Some(Bound::Mixed));
+    }
+
+    #[test]
+    fn menus_do_not_count_as_a_bored_graphics_card() {
+        let mut p = PlayFps::default();
+        seconds(&mut p, Some(10.0), (0..300).map(|_| 60));
+        seconds(&mut p, Some(98.0), (0..300).map(|i| 90 + i * 7 % 40));
+        assert_eq!(p.finish().unwrap().bound, Some(Bound::Gpu));
     }
 
     #[test]

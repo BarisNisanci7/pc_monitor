@@ -1,12 +1,14 @@
 ; PC Monitor installer hooks (Tauri NSIS), see bundle.windows.nsis.installerHooks.
 ;  - before install: warn when .NET Framework 4.8 (needed by PcmBridge.exe) is missing
 ;  - after install: offer to install the PawnIO driver (advanced sensors / fan control)
+;  - before uninstall: take back the "Windows asks only once" task and its copy (approval.rs)
 ; Silent installs (/S) skip both prompts.
 
 !define PCM_HOOKS_DIR "${__FILEDIR__}"
 !define PCM_NET48_RELEASE 528040
 !define PCM_NET48_URL "https://dotnet.microsoft.com/download/dotnet-framework/net48"
 !define PCM_PAWNIO_URL "https://pawnio.eu"
+!define PCM_APPROVED_DIR "$PROGRAMFILES64\PC Monitor Bridge"
 
 !macro NSIS_HOOK_PREINSTALL
   SetRegView 64
@@ -50,5 +52,18 @@
       MessageBox MB_OK|MB_ICONEXCLAMATION "PawnIO could not be installed (code $R1).$\r$\nPC Monitor will work, but without advanced sensors. You can install PawnIO later from ${PCM_PAWNIO_URL}." /SD IDOK
     ${EndIf}
     pcm_pawnio_done:
+  ${EndIf}
+!macroend
+
+; An update runs this too and must keep the approval.
+!macro NSIS_HOOK_PREUNINSTALL
+  ${If} $UpdateMode <> 1
+  ${AndIf} ${FileExists} "${PCM_APPROVED_DIR}\*.*"
+    pcm_forget:
+    ClearErrors
+    ExecShellWait "runas" "$INSTDIR\${MAINBINARYNAME}.exe" "--bridge-forget" SW_HIDE
+    ${If} ${Errors}
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "PC Monitor was allowed to start its sensor bridge without asking. Taking that back needs administrator permission.$\r$\n$\r$\nIf you cancel, the folder ${PCM_APPROVED_DIR} and its scheduled task stay on this computer." /SD IDCANCEL IDRETRY pcm_forget
+    ${EndIf}
   ${EndIf}
 !macroend

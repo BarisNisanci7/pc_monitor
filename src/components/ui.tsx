@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
 import { dismissToast, useToasts } from "../lib/store";
+import { DASH } from "../lib/format";
 import { t } from "../lib/i18n";
 
 export function cx(...parts: (string | false | null | undefined)[]): string {
@@ -33,7 +34,7 @@ export function Card({
       {(title || right) && (
         <header className="flex h-11 shrink-0 items-center gap-2.5 border-b border-line/70 px-4">
           {icon && <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent [&>svg]:size-3.5">{icon}</span>}
-          <h3 className="truncate text-[13px] font-semibold text-text">{title}</h3>
+          <h3 className="min-w-8 truncate text-[13px] font-semibold text-text">{title}</h3>
           <div className="ml-auto flex min-w-0 items-center gap-2">{right}</div>
         </header>
       )}
@@ -191,6 +192,11 @@ export function Badge({ tone = "dim", children }: { tone?: Tone; children: React
   );
 }
 
+/** A missing reading. At the size of a real one the dash looks like a bar that got stuck. */
+export function NoValue() {
+  return <span className="text-sm font-normal text-faint">{DASH}</span>;
+}
+
 export function Stat({
   label,
   value,
@@ -210,11 +216,11 @@ export function Stat({
     <div className="min-w-0">
       <div className="truncate text-xs text-dim">{label}</div>
       <div
-        className={cx("num truncate font-semibold leading-tight", big ? "text-[26px]" : "text-lg", glow && "glow")}
+        className={cx("num truncate font-semibold leading-tight", big ? "text-[26px]" : "text-lg", glow && value !== DASH && "glow")}
         style={{ color, fontFamily: "var(--font-display)" }}
       >
-        {value}
-        {unit && <span className="ml-1 text-[0.5em] font-medium text-dim">{unit}</span>}
+        {value === DASH ? <NoValue /> : value}
+        {unit && value !== DASH && <span className="ml-1 text-[0.5em] font-medium text-dim">{unit}</span>}
       </div>
     </div>
   );
@@ -285,8 +291,8 @@ export function Toasts() {
 
 export function PageHeader({ title, sub, right }: { title: string; sub?: ReactNode; right?: ReactNode }) {
   return (
-    <div className="mb-5 flex shrink-0 items-center gap-4">
-      <div className="min-w-0">
+    <div className="mb-5 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3">
+      <div className="min-w-0 flex-[1_1_12rem]">
         <h1 className="text-[22px] font-semibold leading-tight tracking-tight">{title}</h1>
         {sub && <div className="mt-0.5 truncate text-[13px] text-dim">{sub}</div>}
       </div>

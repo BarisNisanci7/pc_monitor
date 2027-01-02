@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BarChart3, FolderOpen, Play, Square, Timer, Trash2 } from "lucide-react";
 import { api, events } from "../lib/api";
 import { call, toast, useEvent, usePoll, useSettings } from "../lib/store";
@@ -129,6 +129,15 @@ export default function Benchmark() {
     void state.refresh();
     setSel((cur) => (cur.length >= 2 ? [cur[0], id] : [...cur, id]));
   });
+
+  // The page opens on the newest result instead of an empty half.
+  const opened = useRef(false);
+  const newest = list.data?.[0]?.id;
+  useEffect(() => {
+    if (!newest || opened.current) return;
+    opened.current = true;
+    setSel((cur) => (cur.length ? cur : [newest]));
+  }, [newest]);
 
   // load full results for the selection
   useEffect(() => {
@@ -262,7 +271,7 @@ export default function Benchmark() {
         </div>
 
         <div className="col-span-12 min-h-0 overflow-auto pr-1 lg:col-span-8">
-          {a ? <Compare a={a} b={b ?? null} /> : <Empty>{sel.length ? t("Sonuç yükleniyor…") : t("Görüntülemek için bir sonuç, karşılaştırmak için iki sonuç seçin.")}</Empty>}
+          {a ? <Compare a={a} b={b ?? null} /> : <Empty>{sel.length ? t("Sonuç yükleniyor…") : list.data?.length ? t("Görüntülemek için bir sonuç, karşılaştırmak için iki sonuç seçin.") : t("İlk kaydın sonucu burada açılır. Oyundayken {key} ile de başlatabilirsiniz.", { key: settings?.benchmarkHotkey || "—" })}</Empty>}
         </div>
       </div>
     </div>

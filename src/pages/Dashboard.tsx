@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { Activity, Cpu, Fan, Gamepad2, ListTree, MemoryStick, MonitorCog, Zap } from "lucide-react";
 import { useBridge, useHardware, useSettings, useTelemetry } from "../lib/store";
-import { fanPresetLabel, fmt, fmtMb, pct, tail, tempColor } from "../lib/format";
+import { GPU_LOAD, fanPresetLabel, fmt, fmtMb, pct, tail, tempColor } from "../lib/format";
 import { Bar, CoreGrid, Legend, LineChart, RingGauge, Sparkline } from "../components/charts";
 import { Badge, Card, Empty, PageHeader, Stat } from "../components/ui";
 import { QuickProfileCard } from "../components/QuickProfileCard";
 import { NetworkCard } from "../components/NetworkCard";
+import { StatusLine } from "../components/StatusLine";
+import type { StatusPage } from "../components/StatusLine";
 import { t } from "../lib/i18n";
 
 type Num = number | null | undefined;
@@ -15,6 +17,7 @@ function MetricTile({
   icon,
   name,
   value,
+  ring,
   primary,
   primaryColor,
   secondary,
@@ -24,6 +27,7 @@ function MetricTile({
   icon: ReactNode;
   name: string;
   value: Num;
+  ring?: string;
   primary: ReactNode;
   primaryColor?: string;
   secondary: ReactNode;
@@ -32,7 +36,7 @@ function MetricTile({
 }) {
   return (
     <Card className="col-span-6 xl:col-span-3" bodyClass="relative flex items-center gap-4 p-4 pb-6">
-      <RingGauge value={value} size={88} />
+      <RingGauge value={value} color={ring} size={88} />
       <div className="relative z-10 min-w-0 flex-1">
         <div className="flex items-center gap-1.5 text-xs font-medium text-dim [&>svg]:size-3.5">
           {icon}
@@ -63,7 +67,7 @@ function FanRow({ name, rpm, percent }: { name: string; rpm: Num; percent: Num }
   );
 }
 
-export default function Dashboard() {
+export default function Dashboard({ onOpen }: { onOpen: (page: StatusPage) => void }) {
   const samples = useTelemetry();
   const hw = useHardware();
   const [settings] = useSettings();
@@ -93,6 +97,7 @@ export default function Dashboard() {
         }
       />
       <div className="-mr-2 grid min-h-0 flex-1 grid-cols-12 gap-4 overflow-auto pb-1 pr-2" style={{ gridAutoRows: "min-content" }}>
+        <StatusLine className="col-span-12" onOpen={onOpen} />
         <QuickProfileCard className="col-span-12" />
         <MetricTile
           icon={<Cpu />}
@@ -108,6 +113,7 @@ export default function Dashboard() {
           icon={<MonitorCog />}
           name={t("Ekran kartı")}
           value={gpu?.usage}
+          ring={gpu?.usage != null ? GPU_LOAD : undefined}
           primary={gpu?.tempC != null ? fmt(gpu.tempC, 0, "°C") : fmt(gpu?.usage, 0, "%")}
           primaryColor={gpu?.tempC != null ? tempColor(gpu.tempC) : undefined}
           secondary={[gpu?.powerW != null ? fmt(gpu.powerW, 0, " W") : null, gpu?.hotspotC != null ? `Hotspot ${fmt(gpu.hotspotC, 0, "°")}` : gpu?.coreClockMhz != null ? fmt(gpu.coreClockMhz, 0, " MHz") : null].filter(Boolean).join(" · ") || "—"}
@@ -166,18 +172,20 @@ export default function Dashboard() {
           ) : (
             <div className="text-[13px] text-dim">{t("Çalışan oyun algılanmadı. Bir oyun başlattığınızda burada görünür.")}</div>
           )}
-          <div className="flex items-end gap-5">
-            <div className="min-w-0">
-              <div className="text-xs text-dim">FPS</div>
-              <div className={s?.fps ? "num glow text-5xl font-semibold leading-none text-accent" : "num text-5xl font-semibold leading-none text-faint"} style={{ fontFamily: "var(--font-display)" }}>
-                {fmt(s?.fps?.fps)}
+          {s?.fps && (
+            <div className="flex items-end gap-5">
+              <div className="min-w-0">
+                <div className="text-xs text-dim">FPS</div>
+                <div className="num glow text-5xl font-semibold leading-none text-accent" style={{ fontFamily: "var(--font-display)" }}>
+                  {fmt(s.fps.fps)}
+                </div>
+              </div>
+              <div className="grid flex-1 grid-cols-2 gap-3 pb-0.5">
+                <Stat label={t("%1 Low")} value={fmt(s.fps.low1)} color="var(--color-warn)" />
+                <Stat label={t("Kare süresi")} value={fmt(s.fps.frametimeMs, 1)} unit="ms" />
               </div>
             </div>
-            <div className="grid flex-1 grid-cols-2 gap-3 pb-0.5">
-              <Stat label={t("%1 Low")} value={fmt(s?.fps?.low1)} color="var(--color-warn)" />
-              <Stat label={t("Kare süresi")} value={fmt(s?.fps?.frametimeMs, 1)} unit="ms" />
-            </div>
-          </div>
+          )}
           {bridge && !(bridge.status === "running" && bridge.elevated) && <div className="text-xs leading-snug text-faint">{t("FPS ölçümü için sensör köprüsünün yönetici olarak çalışması gerekir.")}</div>}
         </Card>
 

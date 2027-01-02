@@ -137,6 +137,13 @@ S10. Diğer sayfaların düzeni, sırayla: ~~Oyunlar~~ — yapıldı: Ayarlar'da
 S11. Taramayla bulunan bir oyunu kalıcı gizleme: şu an listeden kaldırılan Steam, Epic, GOG ve Xbox oyunları her açılışta ve taramada geri geliyor.
 S12. ~~Sensör köprüsünü tek yerden yönetme~~ — yapıldı: her sayfada sol altta durumu ve "Başlat" düğmesi var, hata olursa nedeni orada yazar. Her yerde aynı ad ("sensör köprüsü") kullanılır; Ağ ve Aydınlatma sayfalarında köprü kapalıyken düğme boş kalan yerin içinde. Durdurma yalnızca Sensörler & Fanlar sayfasında.
 S13. ~~Monitörlerin gerçek adları~~ — yapıldı: Donanım ve Oyun İçi Gösterge sayfaları monitörün kendi adını gösterir ("LG ULTRAGEAR"); adı olmayan dizüstü panelleri "Ekran 1" olur. Liste, göstergenin monitörleri saydığı sırayla kurulur.
+S14. Son kullanıcı gözüyle inceleme (30 Aralık 2026), sırayla yapıldı:
+    - ~~İlk açılış ekranı~~ — yeni kurulumda dil, sensör köprüsü, oyun modu ve Windows ile başlatma sorulur; yanıtlanmadan hiçbiri açılmaz. Eski kurulumlarda çıkmaz.
+    - ~~Durum cümlesi~~ — Genel Bakış'ın üstünde: her şey yolunda mı, değilse en önemli sorun ve ilgili sayfanın düğmesi.
+    - ~~FPS'i ne sınırladı~~ — oyun kapanınca bildirimde ve Oyun Geçmişi'nde: ekran kartı, işlemci, FPS sınırı ya da karışık.
+    - ~~İşlemler~~ — program başına tek satır, açılınca tek tek işlemler; öncelik ve çekirdekler bütün programa uygulanır. Fare listenin üstündeyken satırlar yer değiştirmez.
+    - ~~Windows onayını bir kez sor~~ — isteğe bağlı, kapalı gelir (`approval.rs`): köprü Program Files'a kopyalanır ve bir zamanlanmış görev bu kopyayı başlatır. Köprü bir güncellemeyle değişirse bir kez daha sorulur. **Gerçek onay penceresiyle henüz denenmedi.**
+    - ~~Küçük düzeltmeler~~ — ekran kartı kullanımı kırmızıya dönmez, boş değerler soluk, Benchmark son sonuçla açılır, tepsiye ilk küçülmede bildirim, en küçük pencerede Telemetri başlığı.
 S15. ~~Açıkken ikinci açılışta pencerenin gelmemesi~~ — yapıldı: uygulama yönetici olarak çalışırken normal açılan ikinci kopyanın "pencereyi göster" mesajını Windows engelliyordu. Artık yalnızca bu mesaja izin var (`window.rs`).
 
 ### Aşama C — orta risk, gerçek cihazda test şart

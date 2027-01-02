@@ -62,7 +62,8 @@ const en: Record<string, string> = {
   "Disk bilgisi yok": "No disk info",
   "Son 5 dakika kaydedildi: {path}": "Last 5 minutes saved: {path}",
   "Telemetri": "Telemetry",
-  "Canlı izleme paneli — ayrı pencereyi ikinci monitöre sürükleyip tam ekran yapabilirsiniz": "Live monitoring panel — drag the separate window to a second monitor and go full screen",
+  "Canlı değerler ve grafikler": "Live values and graphs",
+  "Ayrı bir pencere açar; ikinci monitöre sürükleyip F11 ile tam ekran yapabilirsiniz": "Opens a separate window; drag it to a second monitor and press F11 for full screen",
   "Paneldeki bileşenleri seç, sırala ve boyutlandır": "Choose, reorder and resize the panel widgets",
   "Bitti": "Done",
   "Düzeni düzenle": "Edit layout",
@@ -157,8 +158,8 @@ const en: Record<string, string> = {
   ": EC her iki fanı sıcaklıktan bağımsız maksimumda tutuyor. Bu mod klavyedeki fan kısayolu (Fn) veya Control Center ile açılır; açıkken fan profilleri etki etmez.": ": the EC holds both fans at maximum regardless of temperature. This mode is toggled with the keyboard fan shortcut (Fn) or Control Center; fan profiles have no effect while it is on.",
   "Tam hız modu kapatıldı": "Full-speed mode turned off",
   "Tam hız modunu kapat": "Turn off full-speed mode",
-  "İşlemci sıcaklığı ve gücü, anakart fanları ve FPS için sensör köprüsü gerekir. Donanıma yönetici izniyle eriştiği için başlatırken Windows onay ister. Köprü kapalıyken de uygulama kullanım, bellek ve ekran kartı bilgilerini gösterir.":
-    "CPU temperature and power, motherboard fans and FPS need the sensor bridge. It reaches the hardware with administrator rights, so Windows asks for permission when it starts. Without the bridge the app still shows usage, memory and graphics card data.",
+  "İşlemci sıcaklığı ve gücü, anakart fanları ve FPS için sensör köprüsü gerekir. Donanıma yönetici izniyle erişir. Köprü kapalıyken de uygulama kullanım, bellek ve ekran kartı bilgilerini gösterir.":
+    "CPU temperature and power, motherboard fans and FPS need the sensor bridge. It reaches the hardware with administrator rights. Without the bridge the app still shows usage, memory and graphics card data.",
   "Yönetici olarak başlat": "Start as administrator",
   "Kapalıyken yalnızca yetki gerektirmeyen sensörler okunur; fan kontrolü ve FPS çalışmayabilir.": "When off, only sensors that need no elevation are read; fan control and FPS may not work.",
   "Uygulama açılışında başlat": "Start when the app opens",

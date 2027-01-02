@@ -1,7 +1,7 @@
 //! Play history: every game session is measured in the background and saved when the game
 //! closes (play time, FPS, temperatures, throttling), one JSON file per session.
 
-use crate::playfps::PlayFps;
+use crate::playfps::{Bound, PlayFps};
 use crate::telemetry::TelemetrySample;
 use crate::util::{load_json, safe_name, save_json};
 use serde::{Deserialize, Serialize};
@@ -77,6 +77,9 @@ pub struct Summary {
     /// they were told apart.
     #[serde(default)]
     pub skipped_s: Option<u32>,
+    /// What limited the frame rate; None when it could not be told, and in older sessions.
+    #[serde(default)]
+    pub bound: Option<Bound>,
     pub avg_cpu: Option<f32>,
     pub avg_gpu: Option<f32>,
     pub avg_cpu_temp_c: Option<f32>,
@@ -210,6 +213,7 @@ impl Recorder {
             id: format!("gs-{}-{}", self.started_at, safe_name(&self.game_id).to_lowercase()),
             fps: fps.map(|f| SessionFps { avg: f.avg, low1: f.low1 }),
             skipped_s: fps.map(|f| f.skipped_s),
+            bound: fps.and_then(|f| f.bound),
             game_id: self.game_id,
             game: self.game,
             started_at: self.started_at,
@@ -349,6 +353,26 @@ pub fn delete(data_dir: &Path, id: &str) -> Result<(), String> {
 
 pub const TITLE: &str = "PC Monitor — oyun özeti";
 
+/// Share of the session the processor must have been too hot for to be named as the reason.
+const HOT_SHARE: f32 = 0.1;
+
+/// One sentence on what limited the frame rate.
+fn reason(bound: Option<Bound>, limited: Option<Limited>, played_s: u32, en: bool) -> Option<String> {
+    let hot = limited.is_some_and(|l| l.thermal as f32 >= played_s as f32 * HOT_SHARE);
+    let text = match (bound?, hot, en) {
+        (Bound::Gpu, _, true) => "The graphics card ran at full load and the CPU kept up.",
+        (Bound::Gpu, _, false) => "Ekran kartı tam yükte çalıştı, işlemci yetişti.",
+        (Bound::Cpu, true, true) => "The CPU got hot, slowed down and limited the FPS.",
+        (Bound::Cpu, true, false) => "İşlemci ısınıp yavaşladı ve FPS'i sınırladı.",
+        (Bound::Cpu, false, true) => "The CPU or the game itself limited the FPS; the graphics card had room left.",
+        (Bound::Cpu, false, false) => "FPS'i işlemci ya da oyunun kendisi sınırladı; ekran kartında pay vardı.",
+        (Bound::Cap { fps }, _, true) => return Some(format!("FPS stayed at a limit of {fps} (V-Sync or a setting).")),
+        (Bound::Cap { fps }, _, false) => return Some(format!("FPS {fps} sınırında kaldı (V-Sync ya da bir ayar).")),
+        (Bound::Mixed, ..) => return None,
+    };
+    Some(text.into())
+}
+
 /// Text of the notification sent when a game closes.
 pub fn body(l: &Listed) -> String {
     let en = crate::i18n::en();
@@ -369,6 +393,10 @@ pub fn body(l: &Listed) -> String {
         parts.push(format!("{} {}", if en { "peak" } else { "en yüksek" }, temps.join(", ")));
     }
     let mut out = parts.join(" · ");
+    if let Some(why) = reason(s.bound, s.limited, s.played_s, en) {
+        out.push('\n');
+        out.push_str(&why);
+    }
     if let (Some(d), Some(u)) = (l.fps_delta, l.usual_fps) {
         // Smaller differences are the map and the menu, not the computer.
         if d.abs() >= 5.0 && d.abs() >= u * 0.1 {
@@ -485,6 +513,7 @@ mod tests {
             played_s,
             fps: Some(SessionFps { avg: fps, low1: fps / 2.0 }),
             skipped_s: Some(0),
+            bound: None,
             avg_cpu: None,
             avg_gpu: None,
             avg_cpu_temp_c: None,
@@ -504,5 +533,24 @@ mod tests {
         assert_eq!(mixed[0].usual_fps, None, "measured differently");
         let b = body(&l[0]);
         assert!(b.contains("20 FPS") && b.contains('\n'), "{b}");
+    }
+
+    #[test]
+    fn says_in_words_what_held_the_game_back() {
+        let hot = Some(Limited { thermal: 200, ..Default::default() });
+        let cool = Some(Limited { thermal: 20, power: 900, ..Default::default() });
+        assert_eq!(reason(Some(Bound::Gpu), cool, 1000, false), Some("Ekran kartı tam yükte çalıştı, işlemci yetişti.".into()));
+        assert_eq!(reason(Some(Bound::Cpu), cool, 1000, false), Some("FPS'i işlemci ya da oyunun kendisi sınırladı; ekran kartında pay vardı.".into()));
+        assert_eq!(reason(Some(Bound::Cpu), hot, 1000, false), Some("İşlemci ısınıp yavaşladı ve FPS'i sınırladı.".into()));
+        assert_eq!(reason(Some(Bound::Cap { fps: 60 }), hot, 1000, true), Some("FPS stayed at a limit of 60 (V-Sync or a setting).".into()));
+        assert_eq!(reason(Some(Bound::Mixed), None, 1000, false), None);
+        assert_eq!(reason(None, None, 1000, false), None);
+    }
+
+    #[test]
+    fn sessions_from_before_have_no_reason() {
+        let old = r#"{"id":"x","gameId":"g","game":"G","startedAt":1,"endedAt":2,"playedS":900,"fps":null,"series":[]}"#;
+        assert_eq!(serde_json::from_str::<Session>(old).unwrap().summary.bound, None);
+        assert_eq!(serde_json::to_string(&Bound::Cap { fps: 60 }).unwrap(), r#"{"by":"cap","fps":60}"#);
     }
 }

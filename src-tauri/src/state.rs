@@ -66,6 +66,11 @@ pub struct Settings {
     /// this option existed belongs to someone who has been using the Turkish interface.
     #[serde(default = "turkish")]
     pub language: String,
+    /// The welcome screen has been answered. A settings file from before it belongs to someone
+    /// who already uses the app.
+    pub welcomed: bool,
+    /// The user knows that a closed window leaves the app in the tray.
+    pub told_tray: bool,
     /// Swallow the Windows keys while a game is in front.
     pub block_win_key_in_game: bool,
     /// Turn Windows notifications off for the length of a game session.
@@ -267,6 +272,8 @@ impl Default for Settings {
             keys: Default::default(),
             panel_layout: Default::default(),
             language: "en".into(),
+            welcomed: true,
+            told_tray: true,
             block_win_key_in_game: false,
             mute_notifications_in_game: false,
             power_source: PowerSourceConfig::default(),
@@ -286,7 +293,8 @@ impl Default for Settings {
 impl Settings {
     /// First-run defaults tuned to the detected hardware.
     pub fn for_hardware(hw: &HardwareProfile) -> Self {
-        let mut s = Self::default();
+        // Game mode changes the power plan and priorities, so it waits for the welcome screen.
+        let mut s = Self { welcomed: false, told_tray: false, auto_optimize: false, ..Self::default() };
         // Core steering is a clear win only on asymmetric dual-CCD X3D parts; on hybrid
         // Intel the scheduler already does this, so it stays opt-in there.
         if hw.cpu.topology == "dualCcdX3d" {
@@ -297,6 +305,11 @@ impl Settings {
             s.power_plan_on_game = winproc::PLAN_HIGH_PERFORMANCE.into();
         }
         s
+    }
+
+    /// Whether to explain that the app goes on in the tray; true only the first time.
+    pub fn first_time_in_tray(&mut self) -> bool {
+        !std::mem::replace(&mut self.told_tray, true)
     }
 }
 

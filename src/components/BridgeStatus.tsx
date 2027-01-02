@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Play } from "lucide-react";
 import { t, tb } from "../lib/i18n";
-import { startBridge, useBridge, useSettings } from "../lib/store";
+import { startBridge, useBridge, useBridgeApproval, useHardware, useSettings } from "../lib/store";
 import type { BridgeStatus } from "../lib/types";
 import { Btn, cx } from "./ui";
 
@@ -23,7 +23,9 @@ export function StartBridge({ className }: { className?: string }) {
 export function NeedsBridge({ children }: { children: ReactNode }) {
   const b = useBridge();
   const [settings] = useSettings();
-  const asks = b && b.status !== "missing" && settings?.bridgeElevated;
+  const approval = useBridgeApproval();
+  const hw = useHardware();
+  const asks = b && b.status !== "missing" && settings?.bridgeElevated && approval !== "on" && !hw?.isAdmin;
   return (
     <div className="flex flex-col items-center gap-4 px-4 py-8 text-center text-[13px] leading-relaxed text-dim">
       <p>

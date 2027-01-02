@@ -367,6 +367,27 @@ fn new_installs_start_in_english_and_older_ones_stay_turkish() {
 }
 
 #[test]
+fn a_new_install_asks_before_it_changes_anything() {
+    let s = state::Settings::for_hardware(&hardware::detect());
+    assert!(!s.welcomed, "the welcome screen is still to come");
+    assert!(!s.auto_optimize, "game mode waits for a yes");
+    assert!(!s.told_tray);
+}
+
+#[test]
+fn an_older_settings_file_is_not_welcomed() {
+    let s: state::Settings = serde_json::from_str(r#"{"gamePriority":"high"}"#).unwrap();
+    assert!(s.welcomed && s.told_tray && s.auto_optimize);
+}
+
+#[test]
+fn staying_in_the_tray_is_explained_once() {
+    let mut s = state::Settings { told_tray: false, ..Default::default() };
+    assert!(s.first_time_in_tray());
+    assert!(!s.first_time_in_tray());
+}
+
+#[test]
 fn power_source_settings_load_from_older_file() {
     // A settings.json written before this option existed must still load, with it off.
     let s: state::Settings = serde_json::from_str(r#"{"autoOptimize":false}"#).unwrap();
