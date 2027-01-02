@@ -137,6 +137,7 @@ S10. Diğer sayfaların düzeni, sırayla: ~~Oyunlar~~ — yapıldı: Ayarlar'da
 S11. Taramayla bulunan bir oyunu kalıcı gizleme: şu an listeden kaldırılan Steam, Epic, GOG ve Xbox oyunları her açılışta ve taramada geri geliyor.
 S12. ~~Sensör köprüsünü tek yerden yönetme~~ — yapıldı: her sayfada sol altta durumu ve "Başlat" düğmesi var, hata olursa nedeni orada yazar. Her yerde aynı ad ("sensör köprüsü") kullanılır; Ağ ve Aydınlatma sayfalarında köprü kapalıyken düğme boş kalan yerin içinde. Durdurma yalnızca Sensörler & Fanlar sayfasında.
 S13. ~~Monitörlerin gerçek adları~~ — yapıldı: Donanım ve Oyun İçi Gösterge sayfaları monitörün kendi adını gösterir ("LG ULTRAGEAR"); adı olmayan dizüstü panelleri "Ekran 1" olur. Liste, göstergenin monitörleri saydığı sırayla kurulur.
+S15. ~~Açıkken ikinci açılışta pencerenin gelmemesi~~ — yapıldı: uygulama yönetici olarak çalışırken normal açılan ikinci kopyanın "pencereyi göster" mesajını Windows engelliyordu. Artık yalnızca bu mesaja izin var (`window.rs`).
 
 ### Aşama C — orta risk, gerçek cihazda test şart
 15. Pil şarj limiti (Uniwill / Clevo EC).

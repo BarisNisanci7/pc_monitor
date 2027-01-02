@@ -7,8 +7,11 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder, Window};
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetWindowPlacement, SetWindowPlacement, SW_HIDE, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED,
+    ChangeWindowMessageFilterEx, FindWindowExW, GetWindowPlacement, GetWindowThreadProcessId, SetWindowPlacement, MSGFLT_ALLOW, SW_HIDE, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED,
+    WINDOWPLACEMENT, WM_COPYDATA, WPF_RESTORETOMAXIMIZED,
 };
+
+use crate::util::wide;
 
 pub const LABEL: &str = "main";
 const FAILED: &str = "Pencere açılamadı; nedeni hata kaydında";
@@ -121,6 +124,35 @@ pub fn show(app: &AppHandle) {
     }
 }
 
+/// Lets a second copy of the app ask for the window when this one runs as administrator and that
+/// one does not: Windows holds back messages to a program with more rights. This opens one message
+/// of the single-instance plugin's hidden window. Any program can send it then, so all it may do is
+/// show the window; what comes with it must stay unused.
+pub fn hear_other_copies(identifier: &str) -> bool {
+    own_window(&format!("{identifier}-sic"), &format!("{identifier}-siw")).is_some_and(let_through)
+}
+
+/// A window of this process; another program could have taken the same names.
+fn own_window(class: &str, title: &str) -> Option<HWND> {
+    let (class, title) = (wide(class), wide(title));
+    let mut h: HWND = std::ptr::null_mut();
+    loop {
+        h = unsafe { FindWindowExW(std::ptr::null_mut(), h, class.as_ptr(), title.as_ptr()) };
+        if h.is_null() {
+            return None;
+        }
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(h, &mut pid) };
+        if pid == std::process::id() {
+            return Some(h);
+        }
+    }
+}
+
+fn let_through(h: HWND) -> bool {
+    unsafe { ChangeWindowMessageFilterEx(h, WM_COPYDATA, MSGFLT_ALLOW, std::ptr::null_mut()) != 0 }
+}
+
 fn raise(w: &WebviewWindow) {
     let _ = w.unminimize();
     let _ = w.show();
@@ -211,6 +243,22 @@ fn put(w: &WebviewWindow, place: Place) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_our_own_waiting_window_is_opened_to_other_copies() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow};
+        let id = format!("pcm-test-{}", std::process::id());
+        assert!(!hear_other_copies(&id), "there is no such window");
+        // "Static" is a class every program has; the plugin's own class differs only in its name.
+        let (class, title) = (wide("Static"), wide(&format!("{id}-siw")));
+        let h = unsafe { CreateWindowExW(0, class.as_ptr(), title.as_ptr(), 0, 0, 0, 0, 0, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null()) };
+        assert_eq!(own_window("Static", &format!("{id}-siw")), Some(h));
+        assert!(let_through(h));
+        unsafe { DestroyWindow(h) };
+        assert_eq!(own_window("Static", &format!("{id}-siw")), None);
+        // Every desktop has this one, and it belongs to Explorer.
+        assert_eq!(own_window("Shell_TrayWnd", ""), None);
+    }
 
     fn open() -> Life {
         let mut l = Life::default();

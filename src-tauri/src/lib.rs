@@ -1392,6 +1392,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Any program can trigger this (window::hear_other_copies): never use what it sends.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| window::show(app)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -1416,6 +1417,9 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             errlog::init(&data_dir);
+            if !window::hear_other_copies(&app.config().identifier) {
+                errlog::error("pencere: yönetici olmayan ikinci açılış pencereyi öne getiremeyecek");
+            }
             update::settle(&data_dir);
             optimizer::recover(&data_dir);
 
