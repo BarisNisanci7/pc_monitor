@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
-import { History, Trash2 } from "lucide-react";
+import { FileSpreadsheet, History, Trash2 } from "lucide-react";
 import { api, events } from "../lib/api";
 import { call, useEvent, usePoll } from "../lib/store";
-import { DASH, fmt, fmtTime, tempColor } from "../lib/format";
+import { DASH, fmt, fmtTime, fmtUnit, tempColor } from "../lib/format";
+import { stats } from "../lib/chartMath";
+import { minuteTime } from "../lib/chartTime";
+import { saveExcel } from "../lib/excel";
 import { t, tb } from "../lib/i18n";
 import type { GameSession, GameSessionSummary } from "../lib/types";
-import { Legend, LineChart } from "../components/charts";
+import { C_CPU, C_GPU, C_RAM, Legend, LineChart } from "../components/charts";
+import type { Series } from "../components/charts";
 import { Badge, Btn, Card, Empty, Notice, PageHeader, Select, Stat } from "../components/ui";
 
 const ALL = "*";
@@ -76,6 +80,20 @@ function Reason({ s }: { s: GameSessionSummary }) {
 
 function Detail({ s, full }: { s: GameSessionSummary; full: GameSession | null }) {
   const series = full?.series ?? [];
+  const time = minuteTime(series.length);
+  const fps: Series = { label: "FPS", data: series.map((p) => p.fps), color: "var(--color-accent)", fill: true };
+  const load: Series[] = [
+    { label: "CPU", data: series.map((p) => p.cpu), color: C_CPU, fill: true },
+    { label: "GPU", data: series.map((p) => p.gpu), color: C_GPU, fill: true },
+    { label: "RAM", data: series.map((p) => p.ram), color: C_RAM },
+  ];
+  const temps: Series[] = [
+    { label: "CPU", data: series.map((p) => p.cpuTempC), color: C_CPU },
+    { label: "GPU", data: series.map((p) => p.gpuTempC), color: C_GPU },
+  ];
+  // Sessions from before 0.7 have no load per minute.
+  const loaded = load.some((s) => s.data.some((v) => v != null));
+  const average = (list: Series[], unit: string) => <Legend items={list.map((s) => ({ color: s.color, label: s.label, value: t("ort. {avg}", { avg: fmtUnit(stats(s.data).avg, 0, unit) }) }))} />;
   const d = notable(s);
   return (
     <div className="flex flex-col gap-4">
@@ -104,32 +122,16 @@ function Detail({ s, full }: { s: GameSessionSummary; full: GameSession | null }
       </Card>
       {series.length > 1 && (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <Card title={t("FPS (dakikalık)")}>
-            <LineChart className="h-36" stretch series={[{ data: series.map((p) => p.fps), color: "var(--color-accent)", fill: true }]} />
+          {loaded && (
+            <Card title={t("Yük")} className="xl:col-span-2" right={average(load, "%")}>
+              <LineChart className="h-44" max={100} unit="%" time={time} series={load} />
+            </Card>
+          )}
+          <Card title="FPS" right={s.fps && average([fps], "")}>
+            <LineChart className="h-40" time={time} series={[fps]} />
           </Card>
-          <Card
-            title={t("Sıcaklık (dakikalık)")}
-           
-            right={
-              <Legend
-                items={[
-                  { color: "var(--color-accent)", label: "CPU" },
-                  { color: "var(--color-violet)", label: "GPU" },
-                ]}
-              />
-            }
-          >
-            <LineChart
-              className="h-36"
-              stretch
-              min={20}
-              max={100}
-              unit="°"
-              series={[
-                { data: series.map((p) => p.cpuTempC), color: "var(--color-accent)" },
-                { data: series.map((p) => p.gpuTempC), color: "var(--color-violet)" },
-              ]}
-            />
+          <Card title={t("Sıcaklık")} right={average(temps, "°C")}>
+            <LineChart className="h-40" min={20} max={100} unit="°C" time={time} series={temps} />
           </Card>
         </div>
       )}
@@ -178,9 +180,14 @@ export default function Sessions() {
         title={t("Oyun Geçmişi")}
         sub={t("Oyun kapanınca kendiliğinden kaydedilen özetler")}
         right={
-          games.length > 1 && (
-            <Select className="w-52" value={game} onChange={setGame} options={[{ value: ALL, label: t("Tüm oyunlar") }, ...games.map(([value, label]) => ({ value, label }))]} />
-          )
+          <>
+            {games.length > 1 && <Select className="w-52" value={game} onChange={setGame} options={[{ value: ALL, label: t("Tüm oyunlar") }, ...games.map(([value, label]) => ({ value, label }))]} />}
+            {all.length > 0 && (
+              <Btn onClick={() => void saveExcel(t("oyun-gecmisi"), (path) => api.exportSessions(path, game === ALL ? null : game))} title={t("Listedeki oturumları ve dakikalık değerlerini bir Excel dosyasına yazar")}>
+                <FileSpreadsheet /> {t("Excel'e aktar")}
+              </Btn>
+            )}
+          </>
         }
       />
       {!all.length ? (

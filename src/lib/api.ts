@@ -10,6 +10,12 @@ export const api = {
   openSensorLogFolder: () => invoke<void>("open_sensor_log_folder"),
   /** Writes the last 5 minutes to a CSV; returns its path. */
   exportTelemetry: () => invoke<string>("export_telemetry"),
+  getLoadHistory: (from: number, to: number, bucketS: number) => invoke<T.LoadHistory>("get_load_history", { from, to, bucketS }),
+  getLoadPrograms: (from: number, to: number) => invoke<T.ProgramUse[]>("get_load_programs", { from, to }),
+  clearLoadHistory: () => invoke<void>("clear_load_history"),
+  exportLoads: (path: string, from: number, to: number) => invoke<void>("export_loads", { path, from, to }),
+  exportProcesses: (path: string) => invoke<void>("export_processes", { path }),
+  exportSessions: (path: string, gameId: string | null) => invoke<void>("export_sessions", { path, gameId }),
 
   // update check (GitHub releases; read-only)
   logUiError: (message: string) => invoke<void>("log_ui_error", { message }),

@@ -40,6 +40,8 @@ pub struct Settings {
     pub skipped_update: String,
     /// Write every telemetry sample to a daily CSV under <data>/sensor-logs.
     pub sensor_log: bool,
+    /// Keep the load of the processor, graphics card and memory for 30 days (loadlog.rs).
+    pub load_history: bool,
     /// Notify once per game session when the CPU stays throttled (power, current or heat).
     pub throttle_alert: bool,
     /// Notify with a summary when a game closes (sessions are recorded either way).
@@ -260,6 +262,7 @@ impl Default for Settings {
             check_updates: true,
             skipped_update: String::new(),
             sensor_log: false,
+            load_history: true,
             throttle_alert: true,
             game_summary_alert: true,
             cooling_alert: true,

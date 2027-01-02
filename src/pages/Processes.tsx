@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ChevronRight, Cpu, Gamepad2, ListTree } from "lucide-react";
+import { ChevronRight, Cpu, FileSpreadsheet, Gamepad2, ListTree } from "lucide-react";
 import { api, errText } from "../lib/api";
 import { call, toast, useHardware, usePoll } from "../lib/store";
-import { PRIORITIES, fmtMb, maskCount, maskToHex, parseMask } from "../lib/format";
+import { PRIORITIES, fmtMb, fmtUnit, maskCount, maskToHex, parseMask } from "../lib/format";
 import { groupProcesses, keepOrder, sortGroups } from "../lib/processGroups";
+import { saveExcel } from "../lib/excel";
 import type { ProcessSort } from "../lib/processGroups";
 import type { PriorityClass, ProcessInfo } from "../lib/types";
 import { Badge, Btn, Card, Empty, Input, Modal, PageHeader, Select, cx } from "../components/ui";
@@ -104,7 +105,7 @@ function ProcessRow({ target, cpu, memMb, sub, first, onCores, onDone }: { targe
     <tr className={cx("border-b border-line/50 hover:bg-panel2/40", sub && "bg-bg/40 text-dim")} title={target.exe ?? undefined}>
       <td className="w-full max-w-0 py-1.5 pl-2 pr-4">{first}</td>
       <td className="num px-2 text-right" style={{ color: cpu > 25 ? "var(--color-warn)" : undefined }}>
-        {cpu.toFixed(1)}%
+        {fmtUnit(cpu, 1, "%")}
       </td>
       <td className="num whitespace-nowrap px-2 text-right text-dim">{fmtMb(memMb)}</td>
       <td className="px-2 pl-4">
@@ -166,7 +167,15 @@ export default function Processes() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHeader title={t("İşlemler")} sub={t("Programların kullandığı işlemci ve bellek. Öncelik ve çekirdek ayarı, program kapanana kadar geçerlidir.")} />
+      <PageHeader
+        title={t("İşlemler")}
+        sub={t("Programların kullandığı işlemci ve bellek. Öncelik ve çekirdek ayarı, program kapanana kadar geçerlidir.")}
+        right={
+          <Btn disabled={!data?.length} onClick={() => void saveExcel(t("islemler"), api.exportProcesses)} title={t("Şu an çalışan programları ve işlemleri bir Excel dosyasına yazar")}>
+            <FileSpreadsheet /> {t("Excel'e aktar")}
+          </Btn>
+        }
+      />
       <Card
         title={t("{n} program çalışıyor", { n: groups.length })}
         icon={<ListTree />}

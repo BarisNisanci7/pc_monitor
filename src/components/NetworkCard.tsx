@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Network } from "lucide-react";
 import { api } from "../lib/api";
 import { usePoll, useSettings } from "../lib/store";
-import { DASH } from "../lib/format";
+import { DASH, tail } from "../lib/format";
+import { liveTime } from "../lib/chartTime";
 import { t, tb } from "../lib/i18n";
 import type { NetSnapshot } from "../lib/types";
 import { Legend, LineChart, Sparkline } from "./charts";
@@ -20,6 +21,9 @@ export function fmtRate(bps: number | null | undefined): string {
   if (bits >= 1e3) return (bits / 1e3).toFixed(0) + " kbit/s";
   return bits.toFixed(0) + " bit/s";
 }
+
+/** Bytes per second as Mbit/s, for the charts. */
+export const mbit = (bps: number | null) => (bps == null ? null : (bps * 8) / 1e6);
 
 const fmtTotal = (b: number) => (b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : (b / 1e6).toFixed(0) + " MB");
 
@@ -99,17 +103,16 @@ export function NetworkCard({ title = t("Ağ"), className }: { title?: string; c
               </div>
             </div>
           </div>
-          <div className="h-24">
-            <LineChart
-              className="h-full"
-              grid={2}
-              showScale={false}
-              series={[
-                { data: hist.rx, color: "var(--color-accent)", fill: true, width: 1.5 },
-                { data: hist.tx, color: "var(--color-violet)", width: 1.5 },
-              ]}
-            />
-          </div>
+          <LineChart
+            className="h-36"
+            unit=" Mbit/s"
+            digits={1}
+            time={liveTime(HISTORY * 2, 2)}
+            series={[
+              { label: t("İndirme"), data: tail(hist.rx, HISTORY).map(mbit), color: "var(--color-accent)", fill: true },
+              { label: t("Yükleme"), data: tail(hist.tx, HISTORY).map(mbit), color: "var(--color-violet)" },
+            ]}
+          />
           <div className="flex items-center justify-between gap-3">
             <Legend
               items={[

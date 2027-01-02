@@ -1,4 +1,5 @@
 import { t } from "../lib/i18n";
+import { fmtUnit } from "../lib/format";
 import { useSettings } from "../lib/store";
 import type { NightLimit } from "../lib/types";
 import { HoursInput } from "./HoursInput";
@@ -23,7 +24,7 @@ export function NightFanLimit({ active }: { active: number | null }) {
           <div className="flex flex-wrap items-center gap-2 py-1 text-[13px] text-dim">
             <HoursInput from={cfg.from} to={cfg.to} onChange={(from, to) => set({ from, to })} />
             <span className="ml-2">{t("en fazla")}</span>
-            <Select value={String(cfg.maxPercent)} onChange={(v) => set({ maxPercent: Number(v) })} options={steps.map((n) => ({ value: String(n), label: `${n}%` }))} />
+            <Select value={String(cfg.maxPercent)} onChange={(v) => set({ maxPercent: Number(v) })} options={steps.map((n) => ({ value: String(n), label: fmtUnit(n, 0, "%") }))} />
           </div>
         )}
         {cfg.enabled && active != null && <Badge tone="accent">{t("Şu an etkin")}</Badge>}

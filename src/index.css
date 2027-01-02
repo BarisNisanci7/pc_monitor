@@ -19,6 +19,11 @@
   --color-hot: #ff6b6b;
   --color-ok: #4ade80;
 
+  /* One colour per part in every chart. Chosen to stay apart for colour-blind eyes too. */
+  --color-cpu: #12a594;
+  --color-gpu: #5a8ff0;
+  --color-ram: #c9833a;
+
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;

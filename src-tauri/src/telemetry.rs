@@ -417,6 +417,8 @@ fn run(app: AppHandle, state: Arc<AppState>) {
     let mut power_source = crate::powersource::PowerSourceWatch::default();
     let mut sensor_log = crate::sensorlog::SensorLog::new(&state.data_dir);
     let mut sensor_log_failed = false;
+    let mut load_log = crate::loadlog::LoadLog::new(&state.data_dir);
+    let mut load_log_failed = false;
     let mut sessions = crate::sessions::Tracker::new(&state.data_dir, now_ms());
     let mut bridge_failure: Option<String> = None;
     start_measuring(&mut sys);
@@ -679,6 +681,18 @@ fn run(app: AppHandle, state: Arc<AppState>) {
             }
         } else {
             sensor_log.close();
+        }
+        if state.settings.lock().unwrap().load_history {
+            match load_log.feed(&sample, &procs) {
+                Ok(()) => load_log_failed = false,
+                Err(e) if !load_log_failed => {
+                    load_log_failed = true;
+                    crate::errlog::error(format!("load history: {e}"));
+                }
+                Err(_) => {}
+            }
+        } else {
+            load_log.stop();
         }
 
         *state.procs.lock().unwrap() = procs;

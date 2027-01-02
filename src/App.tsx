@@ -4,7 +4,7 @@ import { Activity, Cpu, Fan, Gamepad2, Gauge, History, Layers, LayoutDashboard, 
 import { initTelemetry, useLatest, useSettings } from "./lib/store";
 import { getLang, setLang, t } from "./lib/i18n";
 import type { Lang } from "./lib/i18n";
-import { GPU_LOAD, fmt, tempColor } from "./lib/format";
+import { GPU_LOAD, fmt, fmtUnit, tempColor } from "./lib/format";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { BridgeRow } from "./components/BridgeStatus";
@@ -66,7 +66,7 @@ function StatusRow({ label, usage, temp, color }: { label: string; usage: number
     <div>
       <div className="mb-1 flex items-baseline gap-2 text-xs">
         <span className="font-medium text-dim">{label}</span>
-        <span className="num ml-auto text-text">{fmt(usage, 0, "%")}</span>
+        <span className="num ml-auto text-text">{fmtUnit(usage ?? null, 0, "%")}</span>
         <span className="num w-8 text-right" style={{ color: tempColor(temp) }}>
           {fmt(temp, 0, "°")}
         </span>

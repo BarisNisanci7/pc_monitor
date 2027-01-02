@@ -99,6 +99,13 @@ pub struct Point {
     pub fps: Option<f32>,
     pub cpu_temp_c: Option<f32>,
     pub gpu_temp_c: Option<f32>,
+    /// Load in %; missing in sessions from before it was kept.
+    #[serde(default)]
+    pub cpu: Option<f32>,
+    #[serde(default)]
+    pub gpu: Option<f32>,
+    #[serde(default)]
+    pub ram: Option<f32>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -126,6 +133,12 @@ struct Minute {
     fps: Acc,
     cpu_temp: Acc,
     gpu_temp: Acc,
+    #[serde(default)]
+    cpu: Acc,
+    #[serde(default)]
+    gpu: Acc,
+    #[serde(default)]
+    ram: Acc,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -191,6 +204,9 @@ impl Recorder {
         self.minute.fps.add((ms > 0.0).then(|| n as f32 * 1000.0 / ms));
         self.minute.cpu_temp.add(s.cpu.temp_c);
         self.minute.gpu_temp.add(gpu_temp);
+        self.minute.cpu.add(Some(s.cpu.usage));
+        self.minute.gpu.add(g.and_then(|g| g.usage));
+        self.minute.ram.add((s.mem.total_mb > 0.0).then(|| s.mem.used_mb / s.mem.total_mb * 100.0));
         if self.minute.ms >= 60_000 {
             self.close_minute();
         }
@@ -198,7 +214,14 @@ impl Recorder {
 
     fn close_minute(&mut self) {
         let m = std::mem::take(&mut self.minute);
-        self.series.push(Point { fps: m.fps.avg(), cpu_temp_c: m.cpu_temp.avg(), gpu_temp_c: m.gpu_temp.avg() });
+        self.series.push(Point {
+            fps: m.fps.avg(),
+            cpu_temp_c: m.cpu_temp.avg(),
+            gpu_temp_c: m.gpu_temp.avg(),
+            cpu: m.cpu.avg(),
+            gpu: m.gpu.avg(),
+            ram: m.ram.avg(),
+        });
     }
 
     fn finish(mut self) -> Option<Session> {
@@ -343,6 +366,11 @@ pub fn list(data_dir: &Path) -> Vec<Listed> {
     compare(summaries(data_dir))
 }
 
+/// Every saved session in full, newest first.
+pub fn all(data_dir: &Path) -> Vec<Session> {
+    summaries(data_dir).iter().filter_map(|s| get(data_dir, &s.id).ok()).collect()
+}
+
 pub fn get(data_dir: &Path, id: &str) -> Result<Session, String> {
     load_json(&dir(data_dir).join(format!("{}.json", safe_name(id)))).ok_or_else(|| "Oyun oturumu bulunamadı".into())
 }
@@ -420,7 +448,7 @@ mod tests {
         TelemetrySample {
             t: 0,
             cpu: CpuSample { usage: 30.0, per_core: vec![], freq_mhz: 0.0, temp_c: Some(temp), power_w: Some(80.0) },
-            mem: MemSample { used_mb: 0.0, total_mb: 0.0 },
+            mem: MemSample { used_mb: 8.0, total_mb: 32.0 },
             gpu: None,
             fps: None,
             fans: vec![],
@@ -471,7 +499,12 @@ mod tests {
         assert_eq!(s.max_cpu_temp_c, Some(91.0));
         assert_eq!(s.limited, Some(Limited { power: 40, ..Default::default() }));
         assert!(!open_path(&dir).exists());
-        assert_eq!(get(&dir, &s.id).unwrap().series.len(), 5, "four minutes and a 24 s tail");
+        let full = get(&dir, &s.id).unwrap();
+        assert_eq!(full.series.len(), 5, "four minutes and a 24 s tail");
+        assert_eq!((full.series[0].cpu, full.series[0].gpu, full.series[0].ram), (Some(30.0), None, Some(25.0)));
+        // A session from before the load was kept still opens.
+        let old = r#"{"fps":60.0,"cpuTempC":70.0,"gpuTempC":null}"#;
+        assert_eq!(serde_json::from_str::<Point>(old).unwrap().cpu, None);
         assert_eq!(list(&dir).len(), 1);
         delete(&dir, &s.id).unwrap();
         assert!(list(&dir).is_empty());

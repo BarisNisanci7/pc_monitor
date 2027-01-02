@@ -14,6 +14,7 @@ import { CoolingGuardCard } from "../components/CoolingGuardCard";
 import { ShortcutsCard } from "../components/ShortcutsCard";
 import { KeysCard } from "../components/KeysCard";
 import { BackupCard } from "../components/BackupCard";
+import { RecordingSettings } from "../components/RecordingSettings";
 
 type SectionId = "general" | "alerts" | "guard" | "shortcuts" | "keys" | "power" | "backup";
 
@@ -109,6 +110,8 @@ function General() {
           </Btn>
         </Row>
       </Group>
+
+      <RecordingSettings />
 
       <Group title={t("Sensör köprüsü")}>
         <SwitchRow

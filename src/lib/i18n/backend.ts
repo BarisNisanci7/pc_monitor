@@ -317,6 +317,9 @@ const en: Record<string, string> = {
   "Bu dosya bir PC Monitor yedeği değil": "This file is not a PC Monitor backup",
   "Bu yedek daha yeni bir PC Monitor sürümüyle alınmış. Önce uygulamayı güncelleyin.": "This backup was made with a newer PC Monitor. Update the app first.",
   "Yedek dosyası bozuk": "The backup file is damaged",
+
+  // ---------- excel.rs ----------
+  "Excel dosyası yazılamadı; Excel'de açıksa kapatıp yeniden deneyin. ({error})": "Couldn't write the Excel file; if it is open in Excel, close it and try again. ({error})",
 };
 
 export default en;

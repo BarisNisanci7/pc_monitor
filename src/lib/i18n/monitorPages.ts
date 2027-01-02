@@ -9,7 +9,6 @@ const en: Record<string, string> = {
   "Bellek": "Memory",
   "Ekran belleği": "Video memory",
   "Toplam {total}": "Total {total}",
-  "Son 90 saniye": "Last 90 seconds",
   "Oyun": "Game",
   "Oynanıyor": "Playing",
   "Boşta": "Idle",
@@ -67,12 +66,7 @@ const en: Record<string, string> = {
   "Paneldeki bileşenleri seç, sırala ve boyutlandır": "Choose, reorder and resize the panel widgets",
   "Bitti": "Done",
   "Düzeni düzenle": "Edit layout",
-  "Her saniyenin sensör değerlerini günlük bir CSV dosyasına yazar (14 gün saklanır)": "Writes sensor values every second to a daily CSV file (kept for 14 days)",
-  "Kaydı durdur": "Stop logging",
-  "Sürekli kaydet": "Log continuously",
-  "Bellekteki son 5 dakikayı CSV olarak kaydeder": "Saves the last 5 minutes held in memory as CSV",
   "Son 5 dk'yı kaydet": "Save last 5 min",
-  "Kayıt klasörünü aç": "Open log folder",
   "İkinci monitör panelini aç": "Open second-monitor panel",
   "Başlatılıyor": "Starting",
   "Hata": "Error",
@@ -236,6 +230,10 @@ const en: Record<string, string> = {
   "MSI Center'ın Mystic Light servisi açıkken kendi efektini geri yazabilir; renkler gidip geliyorsa MSI Center'daki Mystic Light modülünü kaldırın. Ayar denetleyicinin kalıcı belleğine yazılmaz: bilgisayar kapanıp açılınca MSI Center'daki ayar döner, köprü bağlanınca bu ayar yeniden uygulanır. RAM ışıkları bu denetleyiciye bağlı değildir.": "MSI Center's Mystic Light service can write its own effect back while it is running; if colors keep flipping, remove the Mystic Light module in MSI Center. The setting is not stored in the controller's persistent memory: after the PC is turned off and on, the MSI Center setting returns, and this setting is re-applied when the bridge connects. RAM lighting is not connected to this controller.",
   "Gigabyte Control Center (GCC) açıkken kendi RGB efektini sürekli geri yazar; renkler gidip geliyorsa GCC'yi kapatın ya da içindeki RGB Fusion modülünü devre dışı bırakın. RAM ışıkları bu denetleyiciye bağlı değildir.": "While Gigabyte Control Center (GCC) is open it keeps writing back its own RGB effect; if colors keep flipping, close GCC or disable its RGB Fusion module. RAM lighting is not connected to this controller.",
   "Üreticinin Control Center uygulaması açıkken kendi renk ayarını geri yazabilir; renk kendiliğinden değişirse oradaki klavye efektini kapatın.": "The manufacturer's Control Center app can write its own color setting back while it is open; if the color changes on its own, turn off the keyboard effect there.",
+
+  // ---------- Telemetry and Processes: recordings, Excel ----------
+  "Arka planda kaydedilen yükler": "Loads recorded in the background",
+  "Şu an çalışan programları ve işlemleri bir Excel dosyasına yazar": "Writes the programs and processes running now to an Excel file",
 };
 
 export default en;

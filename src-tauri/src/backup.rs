@@ -139,6 +139,7 @@ impl Backup {
             s.hardware_alert = from.hardware_alert;
             s.check_updates = from.check_updates;
             s.sensor_log = from.sensor_log;
+            s.load_history = from.load_history;
             s.language = from.language;
             s.block_win_key_in_game = from.block_win_key_in_game;
             s.mute_notifications_in_game = from.mute_notifications_in_game;

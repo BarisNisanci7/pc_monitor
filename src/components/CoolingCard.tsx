@@ -1,6 +1,6 @@
 import { api } from "../lib/api";
 import { call, usePoll } from "../lib/store";
-import { t } from "../lib/i18n";
+import { locale, t } from "../lib/i18n";
 import type { CoolingHealth } from "../lib/types";
 import { Bar, LineChart } from "./charts";
 import { Group } from "./SettingsRows";
@@ -16,6 +16,7 @@ function PartRow({ h, onCleaned }: { h: CoolingHealth; onCleaned: () => void }) 
   const s = STATE[h.state];
   const diff = h.diffC;
   const trend = h.trend.map((p) => p.diffC);
+  const date = (i: number) => new Date(h.trend[i].day * 86_400_000).toLocaleDateString(locale(), { day: "numeric", month: "short", timeZone: "UTC" });
   const span = Math.ceil(Math.max(6, ...trend.map((v) => Math.abs(v) * 1.2)));
   return (
     <div className="min-w-0 px-4 py-4">
@@ -31,7 +32,7 @@ function PartRow({ h, onCleaned }: { h: CoolingHealth; onCleaned: () => void }) 
       {diff != null ? (
         <>
           <Stat label={t("Aynı yükte ilk günlere göre")} value={`${diff > 0 ? "+" : ""}${diff.toFixed(1)}`} unit="°C" color={h.state === "warmer" ? "var(--color-warn)" : "var(--color-ok)"} />
-          {trend.length > 1 && <LineChart className="mt-3 h-24" stretch min={-span} max={span} unit="°" series={[{ data: trend, color: "var(--color-accent)" }]} />}
+          {trend.length > 1 && <LineChart className="mt-3 h-32" min={-span} max={span} unit="°C" digits={1} time={{ ticks: [0, 1].map((at) => ({ at, label: date(at * (trend.length - 1)) })), name: date }} series={[{ label: t("Fark"), data: trend, color: "var(--color-accent)" }]} />}
         </>
       ) : (
         <>

@@ -1,6 +1,6 @@
 [package]
 name = "pc-monitor"
-version = "0.6.0"
+version = "0.7.0"
 license = "GPL-3.0-only"
 description = "PC Gaming Optimizer, Mod Profile Manager & Telemetry Hub"
 edition = "2021"
@@ -64,6 +64,7 @@ windows-sys = { version = "0.59", features = [
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }
+rust_xlsxwriter = "0.109"
 
 [profile.release]
 opt-level = "s"

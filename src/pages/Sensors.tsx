@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Fan, Gauge, Plus, ShieldAlert, SlidersHorizontal, Square, Thermometer, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { call, patchSettingsLocal, reloadSettings, stopBridge, useBridge, useLatest, usePoll, useSettings } from "../lib/store";
-import { FAN_PRESETS, fmt, sensorDigits, sensorUnit, tempColor } from "../lib/format";
+import { FAN_PRESETS, fmt, fmtUnit, sensorDigits, sensorUnit, tempColor } from "../lib/format";
 import { HOTTEST } from "../lib/types";
 import type { BridgeState, BridgeStatus, CpuLimits, FanControl, FanCurve, FanInfo, FanMode, FanPreset, FanTestView, LimitPair, LimitReason, Sensor } from "../lib/types";
 import { CurveEditor } from "../components/charts";
@@ -10,7 +10,7 @@ import { FanTools, hasMessage } from "../components/FanTools";
 import { StartBridge } from "../components/BridgeStatus";
 import { NightFanLimit } from "../components/NightFanLimit";
 import { Badge, Btn, Card, Empty, Input, Notice, PageHeader, Segmented, Select, Toggle, cx } from "../components/ui";
-import { locale, t, tb } from "../lib/i18n";
+import { t, tb } from "../lib/i18n";
 
 const STATUS: Record<BridgeStatus, { label: string; tone: "ok" | "warn" | "hot" | "dim" }> = {
   running: { label: t("Çalışıyor"), tone: "ok" },
@@ -47,7 +47,7 @@ function LimitBar({ label, desc, unit, pair, digits = 0 }: { label: string; desc
       </div>
       <div className="mt-1 flex justify-between text-[11px] text-faint">
         <span>{desc}</span>
-        <span className="num">{locale() === "en-US" ? `${p.toFixed(0)}%` : `%${p.toFixed(0)}`}</span>
+        <span className="num">{fmtUnit(p, 0, "%")}</span>
       </div>
     </div>
   );
@@ -245,7 +245,7 @@ function FanCard({
         {locked && control.mode === "curve" && <Badge tone="accent">{t("Profil yönetiyor")}</Badge>}
         {locked && control.mode === "auto" && <Badge tone="dim">{t("Otomatik")}</Badge>}
         <span className="num ml-auto shrink-0 text-[13px]">
-          {fmt(control.rpm, 0, " RPM")} · <span className="text-accent">{fmt(control.percent, 0, "%")}</span>
+          {fmt(control.rpm, 0, " RPM")} · <span className="text-accent">{fmtUnit(control.percent, 0, "%")}</span>
         </span>
         <button
           type="button"
@@ -308,7 +308,7 @@ function FanCard({
             onPointerUp={() => void call(api.fanSet(control.id, manual)).then(onChanged)}
             onKeyUp={() => void call(api.fanSet(control.id, manual)).then(onChanged)}
           />
-          <span className="num w-10 text-right text-sm text-accent">{manual}%</span>
+          <span className="num w-10 text-right text-sm text-accent">{fmtUnit(manual, 0, "%")}</span>
         </div>
       )}
 

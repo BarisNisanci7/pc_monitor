@@ -204,8 +204,6 @@ const en: Record<string, string> = {
   "Önceki oturumlardan {n} FPS düşük.": "{n} FPS lower than your last sessions.",
   "Önceki oturumlardan {n} FPS yüksek.": "{n} FPS higher than your last sessions.",
   "FPS ölçülemedi; bunun için sensör köprüsünün yönetici olarak çalışması gerekir.": "FPS could not be measured; the sensor bridge has to run as administrator for that.",
-  "FPS (dakikalık)": "FPS (per minute)",
-  "Sıcaklık (dakikalık)": "Temperature (per minute)",
   "İşlemci kısılması": "CPU throttling",
   "“{label}” oturumu silinsin mi?": "Delete the session “{label}”?",
   "Tüm oyunlar": "All games",
@@ -234,7 +232,6 @@ const en: Record<string, string> = {
   "Kare Süreleri": "Frame Times",
   "FPS (saniyelik)": "FPS (per second)",
   "GPU / CPU kullanımı": "GPU / CPU usage",
-  "CPU (ince)": "CPU (thin)",
   "Benchmark kaydedildi": "Benchmark saved",
   "Oyun içi kayıt · kısayol: {key}": "In-game capture · hotkey: {key}",
   "JSON/CSV klasörü": "JSON/CSV folder",
@@ -319,6 +316,9 @@ const en: Record<string, string> = {
   "gerekir.": "to show up.",
   "Bu kayıt eski sürümden: menüler ve yükleme ekranları da FPS'e dahil.": "Recorded by an earlier version: menus and loading screens are part of the FPS.",
   "Menü ve yükleme ekranlarında geçen {time} FPS'e katılmadı.": "{time} of menus and loading screens were left out of the FPS.",
+
+  // ---------- Play history: load per minute, Excel ----------
+  "Listedeki oturumları ve dakikalık değerlerini bir Excel dosyasına yazar": "Writes the listed sessions and their values per minute to an Excel file",
 };
 
 export default en;

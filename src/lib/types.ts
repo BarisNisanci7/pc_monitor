@@ -392,6 +392,8 @@ export interface Settings {
   skippedUpdate: string;
   /** Write every telemetry sample to a daily CSV. */
   sensorLog: boolean;
+  /** Keep the load of the processor, graphics card and memory for 30 days. */
+  loadHistory: boolean;
   /** Notify once per game session when the CPU stays throttled. */
   throttleAlert: boolean;
   gameSummaryAlert: boolean;
@@ -900,7 +902,37 @@ export interface GameSessionSummary {
 
 export interface GameSession extends Omit<GameSessionSummary, "fpsDelta" | "usualFps"> {
   /** One point per minute. */
-  series: { fps: number | null; cpuTempC: number | null; gpuTempC: number | null }[];
+  series: {
+    fps: number | null;
+    cpuTempC: number | null;
+    gpuTempC: number | null;
+    /** Load in %; missing in sessions from before it was kept. */
+    cpu?: number | null;
+    gpu?: number | null;
+    ram?: number | null;
+  }[];
+}
+
+/** Columns of `LoadHistory.series` and `LoadHistory.stats` (loadlog.rs). */
+export const LOAD = { cpu: 0, gpu: 1, ram: 2, vram: 3, cpuTemp: 4, gpuTemp: 5, cpuPower: 6, gpuPower: 7, fps: 8 } as const;
+
+/** A stretch of the load history; times are unix seconds. */
+export interface LoadHistory {
+  from: number;
+  to: number;
+  bucketS: number;
+  series: (number | null)[][];
+  stats: { avg: number | null; max: number | null }[];
+  games: { name: string; from: number; to: number }[];
+  recordedS: number;
+}
+
+export interface ProgramUse {
+  name: string;
+  cpuAvg: number;
+  cpuMax: number;
+  memAvgMb: number;
+  memMaxMb: number;
 }
 
 export interface CoolingHealth {

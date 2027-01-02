@@ -11,6 +11,7 @@ mod brightness;
 mod cooling;
 mod ddc;
 mod colorramp;
+mod excel;
 mod fade;
 mod games;
 mod gpu;
@@ -21,6 +22,7 @@ mod i18n;
 mod keyhook;
 mod lightsched;
 mod fantest;
+mod loadlog;
 mod nightfan;
 mod logs;
 mod net;
@@ -139,6 +141,75 @@ fn open_sensor_log_folder(state: S) -> R<()> {
 fn export_telemetry(state: S) -> R<String> {
     let samples: Vec<_> = state.history.lock().unwrap().iter().cloned().collect();
     sensorlog::export(&state.data_dir, &samples).map(|p| p.to_string_lossy().to_string())
+}
+
+// ---------- load history and Excel files ----------
+
+/// Runs disk work away from the window's thread.
+async fn in_background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> R<T> {
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())
+}
+
+/// Times are unix seconds.
+#[tauri::command]
+async fn get_load_history(state: S<'_>, from: u64, to: u64, bucket_s: u64) -> R<loadlog::History> {
+    let dir = state.data_dir.clone();
+    in_background(move || loadlog::history(&dir, from, to, bucket_s)).await
+}
+
+/// The programs that used the most, busiest first.
+#[tauri::command]
+async fn get_load_programs(state: S<'_>, from: u64, to: u64) -> R<Vec<loadlog::ProgramUse>> {
+    let dir = state.data_dir.clone();
+    in_background(move || {
+        let (_, mut list) = loadlog::programs(&dir, from, to);
+        list.truncate(30);
+        list
+    })
+    .await
+}
+
+#[tauri::command]
+async fn clear_load_history(state: S<'_>) -> R<()> {
+    let dir = state.data_dir.clone();
+    in_background(move || loadlog::clear(&dir)).await?
+}
+
+#[tauri::command]
+async fn export_loads(state: S<'_>, path: std::path::PathBuf, from: u64, to: u64) -> R<()> {
+    let dir = state.data_dir.clone();
+    let hw = &state.hardware;
+    let machine = excel::Machine { cpu: hw.cpu.brand.clone(), gpu: hw.gpus.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(", "), memory_mb: hw.memory_total_mb as f32 };
+    in_background(move || excel::write(&path, &excel::loads(&dir, from, to, &machine), sensorlog::local_offset_ms())).await?
+}
+
+#[tauri::command]
+async fn export_processes(state: S<'_>, path: std::path::PathBuf) -> R<()> {
+    let list: Vec<excel::Process> = process_list(&state)
+        .into_iter()
+        .map(|p| excel::Process {
+            cores: p.affinity.as_deref().and_then(|a| util::parse_mask(a).ok()).map(|m| m.count_ones()),
+            pid: p.pid,
+            name: p.name,
+            exe: p.exe,
+            cpu: p.cpu,
+            mem_mb: p.mem_mb,
+            priority: p.priority,
+        })
+        .collect();
+    in_background(move || excel::write(&path, &excel::processes(&list), 0)).await?
+}
+
+/// The play history of one game, or of all of them.
+#[tauri::command]
+async fn export_sessions(state: S<'_>, path: std::path::PathBuf, game_id: Option<String>) -> R<()> {
+    let dir = state.data_dir.clone();
+    in_background(move || {
+        let mut list = sessions::all(&dir);
+        list.retain(|s| game_id.as_ref().is_none_or(|g| *g == s.summary.game_id));
+        excel::write(&path, &excel::sessions(&list), sensorlog::local_offset_ms())
+    })
+    .await?
 }
 
 // ---------- update check ----------
@@ -1012,8 +1083,7 @@ struct ProcessInfo {
     affinity: Option<String>,
 }
 
-#[tauri::command]
-async fn list_processes(state: S<'_>) -> R<Vec<ProcessInfo>> {
+fn process_list(state: &AppState) -> Vec<ProcessInfo> {
     let procs = state.procs.lock().unwrap().clone();
     let mut out: Vec<ProcessInfo> = procs
         .into_iter()
@@ -1029,7 +1099,12 @@ async fn list_processes(state: S<'_>) -> R<Vec<ProcessInfo>> {
         })
         .collect();
     out.sort_by(|a, b| b.cpu.partial_cmp(&a.cpu).unwrap_or(std::cmp::Ordering::Equal));
-    Ok(out)
+    out
+}
+
+#[tauri::command]
+async fn list_processes(state: S<'_>) -> R<Vec<ProcessInfo>> {
+    Ok(process_list(&state))
 }
 
 #[tauri::command]
@@ -1574,6 +1649,12 @@ pub fn run() {
             open_release_page,
             open_sensor_log_folder,
             export_telemetry,
+            get_load_history,
+            get_load_programs,
+            clear_load_history,
+            export_loads,
+            export_processes,
+            export_sessions,
             get_hardware,
             get_history,
             get_batteries,

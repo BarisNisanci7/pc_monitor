@@ -1,11 +1,14 @@
 import type { ReactNode } from "react";
-import { Activity, Cpu, Fan, Gamepad2, ListTree, MemoryStick, MonitorCog, Zap } from "lucide-react";
+import { Cpu, Fan, Gamepad2, ListTree, MemoryStick, MonitorCog, Zap } from "lucide-react";
 import { useBridge, useHardware, useSettings, useTelemetry } from "../lib/store";
-import { GPU_LOAD, fanPresetLabel, fmt, fmtMb, pct, tail, tempColor } from "../lib/format";
-import { Bar, CoreGrid, Legend, LineChart, RingGauge, Sparkline } from "../components/charts";
+import { GPU_LOAD, fanPresetLabel, fmt, fmtMb, fmtUnit, pct, tail, tempColor } from "../lib/format";
+import { Bar, C_CPU, C_GPU, C_RAM, CoreChart, LineChart, RingGauge, Sparkline } from "../components/charts";
+import { liveTime } from "../lib/chartTime";
 import { Badge, Card, Empty, PageHeader, Stat } from "../components/ui";
 import { QuickProfileCard } from "../components/QuickProfileCard";
 import { NetworkCard } from "../components/NetworkCard";
+import { LoadCard } from "../components/LoadCard";
+import { busiestCore, coreBlocks } from "../lib/cores";
 import { StatusLine } from "../components/StatusLine";
 import type { StatusPage } from "../components/StatusLine";
 import { t } from "../lib/i18n";
@@ -59,7 +62,7 @@ function FanRow({ name, rpm, percent }: { name: string; rpm: Num; percent: Num }
         <span className="truncate text-dim">{name}</span>
         <span className="num shrink-0">
           {fmt(rpm, 0, " RPM")}
-          {percent != null ? <span className="text-dim"> · {percent.toFixed(0)}%</span> : null}
+          {percent != null ? <span className="text-dim"> · {fmtUnit(percent, 0, "%")}</span> : null}
         </span>
       </div>
       <Bar value={percent} color="var(--color-accent2)" />
@@ -73,11 +76,13 @@ export default function Dashboard({ onOpen }: { onOpen: (page: StatusPage) => vo
   const [settings] = useSettings();
   const bridge = useBridge();
   const s = samples.length ? samples[samples.length - 1] : null;
-  const win = tail(samples, 90);
   const short = tail(samples, 40);
+  const last90 = tail(samples, 90);
   const gpu = s?.gpu ?? null;
   const ramPct = s ? pct(s.mem.usedMb, s.mem.totalMb) : null;
   const vramPct = gpu ? pct(gpu.memUsedMb, gpu.memTotalMb) : null;
+  const perCore = s?.cpu.perCore ?? [];
+  const busiest = busiestCore(perCore);
   const hasGpuFan = gpu?.fanPct != null || gpu?.fanRpm != null;
 
   return (
@@ -107,7 +112,7 @@ export default function Dashboard({ onOpen }: { onOpen: (page: StatusPage) => vo
           primaryColor={s?.cpu.tempC != null ? tempColor(s.cpu.tempC) : undefined}
           secondary={[s?.cpu.freqMhz ? fmt(s.cpu.freqMhz, 0, " MHz") : null, s?.cpu.powerW != null ? fmt(s.cpu.powerW, 0, " W") : null].filter(Boolean).join(" · ") || "—"}
           trend={short.map((x) => x?.cpu.usage)}
-          trendColor="var(--color-accent)"
+          trendColor={C_CPU}
         />
         <MetricTile
           icon={<MonitorCog />}
@@ -118,7 +123,7 @@ export default function Dashboard({ onOpen }: { onOpen: (page: StatusPage) => vo
           primaryColor={gpu?.tempC != null ? tempColor(gpu.tempC) : undefined}
           secondary={[gpu?.powerW != null ? fmt(gpu.powerW, 0, " W") : null, gpu?.hotspotC != null ? `Hotspot ${fmt(gpu.hotspotC, 0, "°")}` : gpu?.coreClockMhz != null ? fmt(gpu.coreClockMhz, 0, " MHz") : null].filter(Boolean).join(" · ") || "—"}
           trend={short.map((x) => x?.gpu?.usage)}
-          trendColor="var(--color-accent2)"
+          trendColor={C_GPU}
         />
         <MetricTile
           icon={<MemoryStick />}
@@ -127,7 +132,7 @@ export default function Dashboard({ onOpen }: { onOpen: (page: StatusPage) => vo
           primary={s ? fmtMb(s.mem.usedMb) : "—"}
           secondary={s ? t("Toplam {total}", { total: fmtMb(s.mem.totalMb) }) : "—"}
           trend={short.map((x) => (x ? pct(x.mem.usedMb, x.mem.totalMb) : null))}
-          trendColor="var(--color-violet)"
+          trendColor={C_RAM}
         />
         <MetricTile
           icon={<MemoryStick />}
@@ -136,32 +141,16 @@ export default function Dashboard({ onOpen }: { onOpen: (page: StatusPage) => vo
           primary={fmtMb(gpu?.memUsedMb)}
           secondary={gpu?.memTotalMb != null ? t("Toplam {total}", { total: fmtMb(gpu.memTotalMb) }) : "—"}
           trend={short.map((x) => (x?.gpu ? pct(x.gpu.memUsedMb, x.gpu.memTotalMb) : null))}
-          trendColor="var(--color-violet)"
+          trendColor={C_GPU}
         />
 
-        <Card
-          title={t("Son 90 saniye")}
-          icon={<Activity />}
-          className="col-span-12 xl:col-span-8"
-          bodyClass="flex h-56 flex-col p-4"
-          right={<Legend items={[{ color: "var(--color-accent)", label: "CPU %" }, { color: "var(--color-accent2)", label: "GPU %" }, { color: "var(--color-warn)", label: "CPU °C" }]} />}
-        >
-          <LineChart
-            className="flex-1"
-            max={100}
-            series={[
-              { data: win.map((x) => x?.cpu.usage), color: "var(--color-accent)", fill: true },
-              { data: win.map((x) => x?.gpu?.usage), color: "var(--color-accent2)", fill: true },
-              { data: win.map((x) => x?.cpu.tempC), color: "var(--color-warn)", width: 1.25 },
-            ]}
-          />
-        </Card>
+        <LoadCard className="col-span-12 xl:col-span-8" />
 
         <Card
           title={t("Oyun")}
           icon={<Gamepad2 />}
           className="col-span-12 xl:col-span-4"
-          bodyClass="flex flex-col justify-between gap-3 p-4"
+          bodyClass="flex flex-col gap-3 p-4"
           right={s?.game ? <Badge tone="accent"><span className="pulse size-1.5 rounded-full bg-accent" />{t("Oynanıyor")}</Badge> : <Badge>{t("Boşta")}</Badge>}
         >
           {s?.game ? (
@@ -170,10 +159,10 @@ export default function Dashboard({ onOpen }: { onOpen: (page: StatusPage) => vo
               <span className="num ml-auto shrink-0 text-[11px] text-faint">PID {s.game.pid}</span>
             </div>
           ) : (
-            <div className="text-[13px] text-dim">{t("Çalışan oyun algılanmadı. Bir oyun başlattığınızda burada görünür.")}</div>
+            <div className="m-auto max-w-64 text-center text-[13px] leading-relaxed text-dim">{t("Çalışan oyun algılanmadı. Bir oyun başlattığınızda burada görünür.")}</div>
           )}
           {s?.fps && (
-            <div className="flex items-end gap-5">
+            <div className="flex shrink-0 items-end gap-5">
               <div className="min-w-0">
                 <div className="text-xs text-dim">FPS</div>
                 <div className="num glow text-5xl font-semibold leading-none text-accent" style={{ fontFamily: "var(--font-display)" }}>
@@ -186,18 +175,34 @@ export default function Dashboard({ onOpen }: { onOpen: (page: StatusPage) => vo
               </div>
             </div>
           )}
+          {s?.fps && (
+            <LineChart
+              className="min-h-24 flex-1"
+              time={liveTime(90)}
+              series={[
+                { label: "FPS", data: last90.map((x) => x?.fps?.fps), color: "var(--color-accent)", fill: true },
+                { label: t("%1 Low"), data: last90.map((x) => x?.fps?.low1), color: "var(--color-warn)", width: 1.5 },
+              ]}
+            />
+          )}
           {bridge && !(bridge.status === "running" && bridge.elevated) && <div className="text-xs leading-snug text-faint">{t("FPS ölçümü için sensör köprüsünün yönetici olarak çalışması gerekir.")}</div>}
         </Card>
 
-        <Card title={t("Çekirdek yükleri")} icon={<Cpu />} className="col-span-12 xl:col-span-7" bodyClass="flex h-48 flex-col p-4">
-          <CoreGrid perCore={s?.cpu.perCore ?? []} className="flex-1" />
+        <Card
+          title={t("Çekirdek yükleri")}
+          icon={<Cpu />}
+          className="col-span-12"
+          bodyClass="p-4 pb-3"
+          right={busiest && <span className="num text-xs text-dim">{t("En yoğun: çekirdek {n}, {load}", { n: busiest.core, load: fmtUnit(busiest.load, 0, "%") })}</span>}
+        >
+          <CoreChart perCore={perCore} groups={coreBlocks(hw, perCore.length)} className="h-32" />
         </Card>
 
         <Card
           title={t("Fanlar")}
           icon={<Fan />}
-          className="col-span-12 xl:col-span-5"
-          bodyClass="flex flex-col justify-center gap-3.5 p-4"
+          className="col-span-12"
+          bodyClass="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-x-8 gap-y-4 p-4"
           right={settings ? <Badge tone={settings.fanPreset === "auto" ? "dim" : "accent"}>{fanPresetLabel(settings.fanPreset)}</Badge> : undefined}
         >
           {hasGpuFan && <FanRow name="GPU fan" rpm={gpu?.fanRpm} percent={gpu?.fanPct} />}
@@ -216,7 +221,7 @@ export default function Dashboard({ onOpen }: { onOpen: (page: StatusPage) => vo
                     <td className="w-full max-w-0 truncate px-4 py-2.5">{p.name}</td>
                     <td className="num px-3 text-xs text-faint">{p.pid}</td>
                     <td className="w-40 px-3"><Bar value={p.cpu} /></td>
-                    <td className="num w-16 px-3 text-right">{p.cpu.toFixed(1)}%</td>
+                    <td className="num w-16 px-3 text-right">{fmtUnit(p.cpu, 1, "%")}</td>
                     <td className="num w-24 px-4 text-right text-dim">{fmtMb(p.memMb)}</td>
                   </tr>
                 ))}

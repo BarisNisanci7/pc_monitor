@@ -4,7 +4,8 @@ import { api, events } from "../lib/api";
 import { call, toast, useEvent, usePoll, useSettings } from "../lib/store";
 import { fmt, fmtTime } from "../lib/format";
 import type { BenchmarkResult, BenchmarkState, BenchmarkSummary } from "../lib/types";
-import { FrametimeChart, Legend, LineChart } from "../components/charts";
+import { C_CPU, C_GPU, FrametimeChart, Legend, LineChart } from "../components/charts";
+import { runTime } from "../lib/chartTime";
 import { Badge, Btn, Card, Empty, Input, PageHeader, Segmented } from "../components/ui";
 import { locale, t, tb } from "../lib/i18n";
 
@@ -31,6 +32,19 @@ const ROWS: { label: string; get: Getter; digits: number; unit: string; higherBe
 ];
 
 function Compare({ a, b }: { a: BenchmarkResult; b: BenchmarkResult | null }) {
+  // Runs of different lengths are drawn over each other, so they share no clock.
+  const time = !b || Math.abs(a.durationS - b.durationS) < 2 ? runTime(a.durationS) : undefined;
+  const load = b
+    ? [
+        { label: "A GPU", data: a.samples.map((s) => s.gpu), color: CA },
+        { label: "B GPU", data: b.samples.map((s) => s.gpu), color: CB },
+        { label: "A CPU", data: a.samples.map((s) => s.cpu), color: CA, width: 1.5, dash: "4 3" },
+        { label: "B CPU", data: b.samples.map((s) => s.cpu), color: CB, width: 1.5, dash: "4 3" },
+      ]
+    : [
+        { label: "GPU", data: a.samples.map((s) => s.gpu), color: C_GPU, fill: true },
+        { label: "CPU", data: a.samples.map((s) => s.cpu), color: C_CPU, fill: true },
+      ];
   return (
     <div className="flex flex-col gap-4">
       <Card title={b ? t("Yan Yana Karşılaştırma") : t("Sonuç")} icon={<BarChart3 />} bodyClass="p-0">
@@ -80,33 +94,26 @@ function Compare({ a, b }: { a: BenchmarkResult; b: BenchmarkResult | null }) {
         title={t("Kare Süreleri")}
         right={<Legend items={[{ color: CA, label: `A · ${a.label}` }, ...(b ? [{ color: CB, label: `B · ${b.label}` }] : [])]} />}
       >
-        <FrametimeChart className="h-44" runs={[{ data: a.frametimes, color: CA }, ...(b ? [{ data: b.frametimes, color: CB }] : [])]} />
+        <FrametimeChart className="h-48" time={time} runs={[{ data: a.frametimes, color: CA, label: "A" }, ...(b ? [{ data: b.frametimes, color: CB, label: "B" }] : [])]} />
       </Card>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card title={t("FPS (saniyelik)")}>
           <LineChart
-            className="h-32"
+            className="h-40"
             stretch
-            series={[{ data: a.samples.map((s) => s.fps), color: CA, fill: !b }, ...(b ? [{ data: b.samples.map((s) => s.fps), color: CB }] : [])]}
+            time={time}
+            series={[{ label: b ? "A" : "FPS", data: a.samples.map((s) => s.fps), color: CA, fill: !b }, ...(b ? [{ label: "B", data: b.samples.map((s) => s.fps), color: CB }] : [])]}
           />
         </Card>
-        <Card title={t("GPU / CPU kullanımı")} right={<Legend items={[{ color: CA, label: "A GPU" }, ...(b ? [{ color: CB, label: "B GPU" }] : []), { color: "var(--color-dim)", label: t("CPU (ince)") }]} />}>
+        <Card title={t("GPU / CPU kullanımı")} right={<Legend items={load.map(({ color, label, ...s }) => ({ color, label, dash: "dash" in s }))} />}>
           <LineChart
-            className="h-32"
+            className="h-40"
             stretch
             max={100}
             unit="%"
-            series={[
-              { data: a.samples.map((s) => s.gpu), color: CA },
-              { data: a.samples.map((s) => s.cpu), color: CA, width: 0.75 },
-              ...(b
-                ? [
-                    { data: b.samples.map((s) => s.gpu), color: CB },
-                    { data: b.samples.map((s) => s.cpu), color: CB, width: 0.75 },
-                  ]
-                : []),
-            ]}
+            time={time}
+            series={load}
           />
         </Card>
       </div>

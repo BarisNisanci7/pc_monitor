@@ -3,19 +3,29 @@ import {
   Activity, ArrowLeft, ArrowRight, Clock, Cpu, Fan, Gamepad2, Maximize2, MemoryStick, Minimize2, MonitorPlay, Network, Plus, RotateCcw, Thermometer, X, Zap,
 } from "lucide-react";
 import { api } from "../lib/api";
-import { locale, t, tb } from "../lib/i18n";
+import { locale, t } from "../lib/i18n";
 import { useBridge, useHardware, usePoll, useSettings, useTelemetry } from "../lib/store";
-import { DASH, GPU_LOAD, fmt, fmtMb, loadColor, pct, tail, tempColor } from "../lib/format";
+import { DASH, GPU_LOAD, fmt, fmtMb, fmtUnit, loadColor, pct, tail, tempColor } from "../lib/format";
+import { stats } from "../lib/chartMath";
+import { liveTime } from "../lib/chartTime";
+import { busiestCore, coreBlocks } from "../lib/cores";
 import { DEFAULT_LAYOUT, PANEL_PRESETS, PANEL_WIDGETS, packLayout } from "../lib/panelLayout";
 import type { NetSnapshot, PanelLayout, PanelWidget, PanelWidgetId } from "../lib/types";
-import { CoreGrid, LabeledBar, Legend, LineChart, THROTTLE, ThrottleStrip, type ThrottleReason } from "./charts";
-import { fmtRate } from "./NetworkCard";
+import { C_CPU, C_GPU, C_RAM, CoreChart, LabeledBar, Legend, LineChart, THROTTLE, ThrottleStrip, type Series, type ThrottleReason } from "./charts";
+import { fmtRate, mbit } from "./NetworkCard";
 import { Btn, Card, NoValue, Select, cx } from "./ui";
 
 const WINDOW = 120;
-const C_CPU = "var(--color-accent)";
-const C_GPU = "var(--color-accent2)";
-const C_HOT = "var(--color-warn)";
+const TIME = liveTime(WINDOW);
+
+/** Average and highest of a line, for the middle of its time axis. */
+function summary(s: Series, unit: string) {
+  const { avg, max } = stats(s.data);
+  return t("ort. {avg}, en yüksek {max}", { avg: fmtUnit(avg, 0, unit), max: fmtUnit(max, 0, unit) });
+}
+
+/** The lines of a chart with the value each of them has now. */
+const nowItems = (series: Series[], unit: string) => series.map((s) => ({ color: s.color, dash: !!s.dash, label: s.label, value: fmtUnit(stats(s.data).last, 0, unit) }));
 
 function Big({ label, value, unit, color, glow, small }: { label: string; value: string; unit?: string; color?: string; glow?: boolean; small?: boolean }) {
   return (
@@ -31,12 +41,13 @@ function Big({ label, value, unit, color, glow, small }: { label: string; value:
 
 function NetworkWidget() {
   const net = usePoll<NetSnapshot>(() => api.getNetwork(), 2000);
-  const [rx, setRx] = useState<(number | null)[]>([]);
+  const [hist, setHist] = useState<{ rx: (number | null)[]; tx: (number | null)[] }>({ rx: [], tx: [] });
   const d = net.data;
   useEffect(() => {
     if (!d) return;
     const up = d.adapters.filter((a) => a.connected);
-    setRx((h) => [...h, up.some((a) => a.rxBps != null) ? up.reduce((s, a) => s + (a.rxBps ?? 0), 0) : null].slice(-60));
+    const sum = (k: "rxBps" | "txBps") => (up.some((a) => a[k] != null) ? up.reduce((s, a) => s + (a[k] ?? 0), 0) : null);
+    setHist((h) => ({ rx: [...h.rx, mbit(sum("rxBps"))].slice(-60), tx: [...h.tx, mbit(sum("txBps"))].slice(-60) }));
   }, [d]);
   const up = d?.adapters.filter((a) => a.connected) ?? [];
   const sum = (k: "rxBps" | "txBps") => (up.some((a) => a[k] != null) ? up.reduce((s, a) => s + (a[k] ?? 0), 0) : null);
@@ -47,7 +58,16 @@ function NetworkWidget() {
         <Big small label={t("Yükleme")} value={fmtRate(sum("txBps"))} color="var(--color-violet)" />
         <Big small label={t("Ping")} value={d?.pingHost ? (d.pingMs != null ? String(d.pingMs) : "—") : t("Kapalı")} unit={d?.pingMs != null ? "ms" : undefined} />
       </div>
-      <LineChart className="min-h-8 flex-1" showScale={false} series={[{ data: rx, color: C_CPU, fill: true }]} />
+      <LineChart
+        className="min-h-8 flex-1"
+        unit=" Mbit/s"
+        digits={1}
+        time={liveTime(120, 2)}
+        series={[
+          { label: t("İndirme"), data: tail(hist.rx, 60), color: C_CPU, fill: true },
+          { label: t("Yükleme"), data: tail(hist.tx, 60), color: "var(--color-violet)" },
+        ]}
+      />
     </Card>
   );
 }
@@ -168,12 +188,20 @@ export function TelemetryPanel({ standalone, editing }: { standalone?: boolean; 
     .filter((x) => x.p > 0);
   const ramPct = s ? pct(s.mem.usedMb, s.mem.totalMb) : null;
   const vramPct = gpu ? pct(gpu.memUsedMb, gpu.memTotalMb) : null;
-  const groups = hw?.cpu.groups ?? [];
-  const coreTint = (i: number) => {
-    const g = groups.find((g) => g.kind !== "all" && g.logicalCpus.includes(i));
-    if (!g) return undefined;
-    return g.kind === "vcache" || g.kind === "performance" ? "var(--color-accent)" : "var(--color-dim)";
-  };
+  const perCore = s?.cpu.perCore ?? [];
+  const busiest = busiestCore(perCore);
+  const cpuLoad: Series = { label: "CPU", data: win.map((x) => x?.cpu.usage), color: C_CPU, fill: true };
+  const gpuLoad: Series = { label: "GPU", data: win.map((x) => x?.gpu?.usage), color: C_GPU, fill: true };
+  const temps: Series[] = [
+    { label: "CPU", data: win.map((x) => x?.cpu.tempC), color: C_CPU },
+    { label: "GPU", data: win.map((x) => x?.gpu?.tempC), color: C_GPU },
+    { label: "Hotspot", data: win.map((x) => x?.gpu?.hotspotC), color: C_GPU, width: 1.5, dash: "4 3" },
+  ];
+  const power: Series[] = [
+    { label: "CPU", data: win.map((x) => x?.cpu.powerW), color: C_CPU, fill: true },
+    { label: "GPU", data: win.map((x) => x?.gpu?.powerW), color: C_GPU, fill: true },
+    ...(hasLimits ? [{ label: t("CPU limiti"), data: win.map((x) => x?.limits?.powerLimitW), color: "var(--color-dim)", width: 1.5, dash: "6 4" }] : []),
+  ];
 
   const render = (id: PanelWidgetId): ReactNode => {
     switch (id) {
@@ -196,9 +224,10 @@ export function TelemetryPanel({ standalone, editing }: { standalone?: boolean; 
                 </div>
                 <LineChart
                   className="min-h-8 flex-1"
+                  time={TIME}
                   series={[
-                    { data: win.map((x) => x?.fps?.fps), color: C_CPU, fill: true },
-                    { data: win.map((x) => x?.fps?.low1), color: C_HOT, width: 1 },
+                    { label: "FPS", data: win.map((x) => x?.fps?.fps), color: "var(--color-accent)", fill: true },
+                    { label: t("%1 Low"), data: win.map((x) => x?.fps?.low1), color: "var(--color-warn)", width: 1.5 },
                   ]}
                 />
               </>
@@ -217,7 +246,7 @@ export function TelemetryPanel({ standalone, editing }: { standalone?: boolean; 
               <Big label={t("Sıcaklık")} value={fmt(s?.cpu.tempC)} unit="°C" color={tempColor(s?.cpu.tempC)} />
               <Big label={t("Güç")} value={fmt(s?.cpu.powerW)} unit="W" />
             </div>
-            <LineChart className="min-h-8 flex-1" max={100} unit="%" series={[{ data: win.map((x) => x?.cpu.usage), color: C_CPU, fill: true }]} />
+            <LineChart className="min-h-8 flex-1" max={100} unit="%" time={TIME} caption={summary(cpuLoad, "%")} series={[cpuLoad]} />
           </Card>
         );
       case "gpu":
@@ -228,14 +257,14 @@ export function TelemetryPanel({ standalone, editing }: { standalone?: boolean; 
               <Big label={t("Sıcaklık")} value={fmt(gpu?.tempC)} unit="°C" color={tempColor(gpu?.tempC)} />
               <Big label={t("Güç")} value={fmt(gpu?.powerW)} unit="W" />
             </div>
-            <LineChart className="min-h-8 flex-1" max={100} unit="%" series={[{ data: win.map((x) => x?.gpu?.usage), color: C_GPU, fill: true }]} />
+            <LineChart className="min-h-8 flex-1" max={100} unit="%" time={TIME} caption={summary(gpuLoad, "%")} series={[gpuLoad]} />
           </Card>
         );
       case "memory":
         return (
           <Card title={t("Bellek")} icon={<MemoryStick />} bodyClass="flex flex-col justify-around gap-2">
-            <LabeledBar label="RAM" value={ramPct} text={s ? `${fmtMb(s.mem.usedMb)} / ${fmtMb(s.mem.totalMb)}` : "—"} />
-            <LabeledBar label="VRAM" value={vramPct} color={vramPct != null && vramPct > 90 ? "var(--color-hot)" : C_GPU} text={gpu?.memUsedMb != null ? `${fmtMb(gpu.memUsedMb)} / ${fmtMb(gpu.memTotalMb)}` : "—"} />
+            <LabeledBar label={`RAM ${fmtUnit(ramPct, 0, "%")}`} value={ramPct} color={ramPct != null && ramPct > 90 ? "var(--color-hot)" : C_RAM} text={s ? `${fmtMb(s.mem.usedMb)} / ${fmtMb(s.mem.totalMb)}` : "—"} />
+            <LabeledBar label={`VRAM ${fmtUnit(vramPct, 0, "%")}`} value={vramPct} color={vramPct != null && vramPct > 90 ? "var(--color-hot)" : C_GPU} text={gpu?.memUsedMb != null ? `${fmtMb(gpu.memUsedMb)} / ${fmtMb(gpu.memTotalMb)}` : "—"} />
             <div className="grid grid-cols-3 gap-2 text-xs">
               <div><div className="text-xs font-medium text-dim">Hotspot</div><div className="num" style={{ color: tempColor(gpu?.hotspotC) }}>{fmt(gpu?.hotspotC, 0, "°C")}</div></div>
               <div><div className="text-xs font-medium text-dim">{t("GPU saat")}</div><div className="num">{fmt(gpu?.coreClockMhz, 0, " MHz")}</div></div>
@@ -245,18 +274,9 @@ export function TelemetryPanel({ standalone, editing }: { standalone?: boolean; 
         );
       case "temps":
         return (
-          <Card title={t("Sıcaklıklar")} icon={<Thermometer />} bodyClass="flex flex-col gap-1.5" right={<Legend items={[{ color: C_CPU, label: "CPU" }, { color: C_GPU, label: "GPU" }, { color: C_HOT, label: "Hotspot" }]} />}>
-            <LineChart
-              className="min-h-8 flex-1"
-              min={20}
-              max={105}
-              unit="°"
-              series={[
-                { data: win.map((x) => x?.cpu.tempC), color: C_CPU },
-                { data: win.map((x) => x?.gpu?.tempC), color: C_GPU },
-                { data: win.map((x) => x?.gpu?.hotspotC), color: C_HOT, width: 1 },
-              ]}
-            />
+          <Card title={t("Sıcaklıklar")} icon={<Thermometer />} bodyClass="flex flex-col gap-2">
+            <Legend items={nowItems(temps, "°")} />
+            <LineChart className="min-h-8 flex-1" min={20} max={100} unit="°C" time={TIME} series={temps} />
           </Card>
         );
       case "power":
@@ -265,42 +285,31 @@ export function TelemetryPanel({ standalone, editing }: { standalone?: boolean; 
             title={t("Güç")}
             icon={<Zap />}
             bodyClass="flex flex-col gap-1.5"
-            right={
-              <Legend
-                items={[
-                  { color: C_CPU, label: "CPU W" },
-                  { color: C_GPU, label: "GPU W" },
-                  ...(hasLimits ? [{ color: "var(--color-dim)", label: t("CPU limiti") }] : []),
-                ]}
-              />
-            }
+            right={<Legend items={nowItems(power.slice(0, 2), " W")} />}
           >
             <LineChart
               className="min-h-8 flex-1"
               unit=" W"
-              series={[
-                { data: win.map((x) => x?.cpu.powerW), color: C_CPU, fill: true },
-                { data: win.map((x) => x?.gpu?.powerW), color: C_GPU, fill: true },
-                { data: win.map((x) => x?.limits?.powerLimitW), color: "var(--color-dim)", width: 1, dash: "4 3" },
-              ]}
+              time={TIME}
+              series={power}
+              strip={hasLimits ? <ThrottleStrip className="h-2" reasons={limitWin.map((l) => l?.reason)} /> : undefined}
             />
             {hasLimits && (
-              <div className="flex flex-col gap-1">
-                <ThrottleStrip className="h-2" reasons={limitWin.map((l) => l?.reason)} />
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-dim">
-                  <span className="text-faint">{t("İşlemciyi sınırlayan")}</span>
-                  {throttleSummary.length ? (
-                    throttleSummary.map(({ r, p }) => (
-                      <span key={r} className="num flex items-center gap-1">
-                        <span className="size-2 rounded-sm" style={{ background: THROTTLE[r].color }} />
-                        {THROTTLE[r].label} %{p}
-                      </span>
-                    ))
-                  ) : (
-                    <span>{t("yok")}</span>
-                  )}
-                  <span className="ml-auto text-faint">{limitWin.length >= 60 ? t("son {n} dk", { n: Math.round(limitWin.length / 60) }) : t("son {n} sn", { n: limitWin.length })}</span>
-                </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-dim">
+                <span className="text-faint">{t("İşlemciyi sınırlayan")}</span>
+                {throttleSummary.length ? (
+                  throttleSummary.map(({ r, p }) => (
+                    <span key={r} className="num flex items-center gap-1">
+                      <span className="size-2 rounded-sm" style={{ background: THROTTLE[r].color }} />
+                      {THROTTLE[r].label} {fmtUnit(p, 0, "%")}
+                    </span>
+                  ))
+                ) : (
+                  <span>{t("yok")}</span>
+                )}
+                <span className="ml-auto">
+                  <Legend items={nowItems(power.slice(2), " W")} />
+                </span>
               </div>
             )}
           </Card>
@@ -313,13 +322,13 @@ export function TelemetryPanel({ standalone, editing }: { standalone?: boolean; 
                 {(gpu?.fanPct != null || gpu?.fanRpm != null) && (
                   <div className="flex items-baseline justify-between gap-2 text-[13px]">
                     <span className="truncate text-dim">GPU fan</span>
-                    <span className="num">{fmt(gpu?.fanRpm, 0, " RPM")} · {fmt(gpu?.fanPct, 0, "%")}</span>
+                    <span className="num">{fmt(gpu?.fanRpm, 0, " RPM")} · {fmtUnit(gpu?.fanPct ?? null, 0, "%")}</span>
                   </div>
                 )}
                 {s?.fans.map((f) => (
                   <div key={f.id} className="flex items-baseline justify-between gap-2 text-[13px]">
                     <span className="truncate text-dim">{f.name}</span>
-                    <span className="num shrink-0">{fmt(f.rpm, 0, " RPM")}{f.percent != null ? ` · ${f.percent.toFixed(0)}%` : ""}</span>
+                    <span className="num shrink-0">{fmt(f.rpm, 0, " RPM")}{f.percent != null ? ` · ${fmtUnit(f.percent, 0, "%")}` : ""}</span>
                   </div>
                 ))}
               </>
@@ -330,8 +339,8 @@ export function TelemetryPanel({ standalone, editing }: { standalone?: boolean; 
         );
       case "cores":
         return (
-          <Card title={t("Çekirdek Yük Dağılımı")} icon={<Cpu />} bodyClass="flex flex-col" right={groups.filter((g) => g.kind !== "all").length > 0 && <Legend items={groups.filter((g) => g.kind !== "all").map((g) => ({ color: g.kind === "vcache" || g.kind === "performance" ? "var(--color-accent)" : "var(--color-dim)", label: tb(g.label) }))} />}>
-            <CoreGrid perCore={s?.cpu.perCore ?? []} className="flex-1" highlight={coreTint} />
+          <Card title={t("Çekirdek Yük Dağılımı")} icon={<Cpu />} bodyClass="flex flex-col" right={busiest && <span className="num truncate text-[11px] text-dim">{t("En yoğun: çekirdek {n}, {load}", { n: busiest.core, load: fmtUnit(busiest.load, 0, "%") })}</span>}>
+            <CoreChart perCore={perCore} groups={coreBlocks(hw, perCore.length)} className="flex-1" />
           </Card>
         );
       case "network":

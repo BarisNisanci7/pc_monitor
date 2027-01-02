@@ -8,6 +8,12 @@ export function fmt(v: number | null | undefined, digits = 0, unit = ""): string
   return v.toFixed(digits) + unit;
 }
 
+/** A value with its unit; the percent sign stands where the language puts it. */
+export function fmtUnit(v: number | null | undefined, digits: number, unit: string): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return DASH;
+  return unit === "%" ? t("%{p}", { p: v.toFixed(digits) }) : v.toFixed(digits) + unit;
+}
+
 export function fmtMb(mb: number | null | undefined): string {
   if (mb === null || mb === undefined || !Number.isFinite(mb)) return DASH;
   return mb >= 1024 ? (mb / 1024).toFixed(1) + " GB" : mb.toFixed(0) + " MB";
