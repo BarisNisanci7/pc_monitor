@@ -1,6 +1,6 @@
 # PC Monitor — Yol haritası
 
-Son güncelleme: 29 Aralık 2026 (sürüm 0.6.0).
+Son güncelleme: 2 Ocak 2027 (sürüm 0.7.0).
 
 Risk sınıfları:
 - **Risksiz** — yalnızca okur ya da Windows'un kendi ayarlarını değiştirir; geri alınabilir, donanıma yazmaz.
@@ -117,6 +117,7 @@ Y8. ~~**Tepsideyken arayüzü kapatma**~~ — yapıldı: pencere kapatılınca �
 14e. ~~Çakışan program uyarısı~~ — yapıldı: GCC, iCUE, Armoury Crate gibi programlar aynı ışık ya da fanları yönetebiliyorsa üstte uyarı çıkar.
 14f. ~~Ayar yedeği~~ — yapıldı: tüm ayarlar tek dosyaya; bölüm bölüm geri yükleme (Ayarlar > Yedek ve Hakkında).
 14g. ~~Uygulama içinden güncelleme~~ — yapıldı: indir, SHA-256 ile doğrula, kur, yeniden aç. 0.4.0 ve sonrasından çalışır; 0.4.0'dan 0.5.0'a gerçek güncellemede denendi.
+14h. ~~Yük geçmişi ve Excel~~ — yapıldı: CPU, GPU ve RAM yükü 10 saniyede bir kaydedilir (30 gün), Telemetri > Kayıtlar'da grafikle incelenir; bir ana tıklayınca o dakikanın programları. Yük geçmişi, işlemler ve oyun geçmişi .xlsx olarak aktarılır.
 
 ### Sağlamlık ve yayın (sıradaki, Aşama C'den önce)
 S1. ~~Geçici ağ kuralları ve ayar yedeği~~ — yapıldı: köprü çökse de internet kesme kalkar; bozuk ayar dosyası yedekten geri gelir ve üstte uyarı çıkar.
@@ -182,7 +183,7 @@ MSI Center / Gigabyte Control Center benzeri programlardan derlenen uzun özelli
 - Monitörde giriş seçimi, kontrast ve ses (DDC/CI)
 - Oyunda otomatik Hz ve HDR
 - Saat yanında sıcaklık rakamı
-- Eski kayıtları uygulama içinde grafikle inceleme
+- ~~Eski kayıtları uygulama içinde grafikle inceleme~~ — 0.7.0'da yapıldı (14h)
 - Fanlar için ayrı durma eşiği (Zero RPM); bugün özel eğride %0 seçilebiliyor
 - Sürücü yedekleme
 - "Eğer-öyleyse" kural motoru (büyük iş)

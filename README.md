@@ -20,10 +20,12 @@ PC Monitor replaces the stack of vendor tools most PCs end up with (a sensor vie
 ## Features
 
 ### Monitoring
-- **Overview** — one sentence that says whether anything is wrong, live CPU, GPU, RAM and VRAM gauges, the last 90 seconds as a graph, per-core load, fans, the running game with its FPS and the busiest processes.
+- **Overview** — one sentence that says whether anything is wrong, live CPU, GPU, RAM and VRAM gauges, CPU, GPU and RAM load over the last 90 seconds to 24 hours, per-core load, fans, the running game with its FPS and the busiest processes.
 - **Sensors** — every sensor LibreHardwareMonitor reads, with its lowest and highest value.
 - **CPU power limits (read-only)** — AMD Ryzen PPT / TDC / EDC / thermal limits; Intel PL1 / PL2 from MSR, MMIO and the laptop EC, with the reason the CPU is being held back right now.
 - **Telemetry** — a live dashboard you can rearrange, drag to a second monitor and run full screen; throttle history, continuous CSV logging and a "save the last 5 minutes" button.
+- **Load history** — CPU, GPU and RAM load, temperatures and power of the last 30 days as graphs, with the games you played; click a moment to see which programs used the most. On by default, can be turned off, and never leaves your PC.
+- **Excel export** — the load history, the running programs and the play history as `.xlsx` files.
 - **Hardware** — CPU topology (P/E cores, dual CCD / V-Cache), GPUs, monitors by their own name, drive health, BIOS and driver versions. A section with a warning is marked in the list.
 - **System health (read-only)** — memory speed (is EXPO / XMP on), Resizable BAR, the PCIe link of the graphics card and SSDs, Secure Boot, TPM; a notification when Windows records a hardware error (WHEA).
 - **Battery (laptops)** — charge, wear, capacity, cycle count, live charge/discharge power and time left. Switches power plan and refresh rate when you plug in or unplug.
@@ -47,7 +49,7 @@ PC Monitor replaces the stack of vendor tools most PCs end up with (a sensor vie
 - **Library** — scans Steam, Epic, GOG and Xbox; add any other exe by hand. Each game can have its own fan preset and lighting.
 - **Game mode** — when a game starts: power plan, process priority, core affinity and muted Windows notifications, all restored when it closes.
 - **In-game overlay (OSD)** — FPS, 1% low, frame time, temperatures and more, on the monitor and corner you choose.
-- **Play history** — play time, average FPS, 1% low, peak temperatures and CPU throttling of every session, what held the FPS back, and a comparison with earlier ones of the same game.
+- **Play history** — play time, average FPS, 1% low, peak temperatures and CPU throttling of every session, FPS, load and temperatures minute by minute, what held the FPS back, and a comparison with earlier ones of the same game.
 - **Benchmark** — recording with FPS / 1% low statistics and comparison (JSON / CSV).
 - **Mod profiles** — instant switching (junction / hardlink), config backups and mod log analysis.
 - Keyboard macros, key remapping and a Windows-key lock while gaming.
@@ -74,6 +76,8 @@ PC Monitor replaces the stack of vendor tools most PCs end up with (a sensor vie
 |---|---|
 | ![Sensors and fans](docs/screenshots/sensors.jpg) | ![Telemetry](docs/screenshots/telemetry.jpg) |
 | **Sensors & Fans** | **Telemetry** |
+| ![Load history](docs/screenshots/recordings.jpg) | ![Processes](docs/screenshots/processes.jpg) |
+| **Load history** | **Processes** |
 | ![Games](docs/screenshots/games.jpg) | ![Play History](docs/screenshots/history.jpg) |
 | **Games** | **Play History** |
 | ![In-Game Overlay](docs/screenshots/overlay.jpg) | ![Lighting](docs/screenshots/lighting.jpg) |
@@ -81,7 +85,7 @@ PC Monitor replaces the stack of vendor tools most PCs end up with (a sensor vie
 | ![Network](docs/screenshots/network.jpg) | ![Hardware](docs/screenshots/hardware.jpg) |
 | **Network** | **Hardware** |
 
-<sub>Version 0.6.0, shown with sample data.</sub>
+<sub>Version 0.7.0, shown with sample data.</sub>
 
 ## Install
 
@@ -155,6 +159,7 @@ Tests (on real hardware and a temporary folder): `cargo test --lib -- --test-thr
 | `src-tauri/src/keyhook.rs` | Macros, key remapping, Windows-key lock |
 | `src-tauri/src/profiles.rs`, `logs.rs`, `benchmark.rs` | Mod profiles, log analysis, benchmark |
 | `src-tauri/src/sessions.rs`, `playfps.rs` | Play history |
+| `src-tauri/src/loadlog.rs`, `excel.rs` | Load history; Excel files |
 | `src-tauri/src/overlay.rs` | In-game overlay window |
 | `src-tauri/src/bridge.rs` | Starting the helper and talking to it |
 | `src-tauri/src/approval.rs` | Starting the helper without a prompt, once the user has approved that |
@@ -165,7 +170,7 @@ Tests (on real hardware and a temporary folder): `cargo test --lib -- --test-thr
 | `src/lib/i18n/` | English translations (Turkish is the source language) |
 | `diag/` | Diagnostic scripts for the Uniwill EC and the helper |
 
-Settings, profiles, backups, benchmark results and sensor logs live in `%APPDATA%\com.pcmonitor.app`.
+Settings, profiles, backups, benchmark results, the load history and sensor logs live in `%APPDATA%\com.pcmonitor.app`.
 
 ## License
 

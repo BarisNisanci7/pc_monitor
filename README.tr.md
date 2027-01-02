@@ -20,10 +20,12 @@ PC Monitor, çoğu bilgisayarda birikmiş üretici araçlarının (sensör izley
 ## Özellikler
 
 ### İzleme
-- **Genel Bakış** — bir sorun olup olmadığını söyleyen tek cümle, CPU, GPU, RAM ve VRAM için canlı göstergeler, son 90 saniyenin grafiği, çekirdek yükleri, fanlar, çalışan oyun ve FPS'i, en çok kaynak kullanan işlemler.
+- **Genel Bakış** — bir sorun olup olmadığını söyleyen tek cümle, CPU, GPU, RAM ve VRAM için canlı göstergeler, son 90 saniyeden 24 saate kadar CPU, GPU ve RAM yükünün grafiği, çekirdek yükleri, fanlar, çalışan oyun ve FPS'i, en çok kaynak kullanan işlemler.
 - **Sensörler** — LibreHardwareMonitor'ün okuduğu bütün sensörler, en düşük ve en yüksek değerleriyle.
 - **İşlemci güç limitleri (salt okunur)** — AMD Ryzen'de PPT / TDC / EDC / sıcaklık; Intel'de MSR, MMIO ve dizüstü EC'den PL1 / PL2 ve işlemciyi o an neyin kıstığı.
 - **Telemetri** — düzeni değiştirilebilen, ikinci monitöre sürüklenip tam ekran yapılabilen canlı panel; kısılma geçmişi, sürekli CSV kaydı ve "son 5 dakikayı kaydet".
+- **Yük geçmişi** — son 30 günün CPU, GPU ve RAM yükü, sıcaklıkları ve gücü, oynadığınız oyunlarla birlikte grafikte; bir ana tıklayınca o sırada en çok kaynak kullanan programlar görünür. Açık gelir, kapatılabilir, bilgisayarınızdan dışarı çıkmaz.
+- **Excel'e aktarma** — yük geçmişi, çalışan programlar ve oyun geçmişi `.xlsx` dosyası olarak.
 - **Donanım** — işlemci topolojisi (P/E çekirdek, çift CCD / V-Cache), ekran kartları, kendi adlarıyla monitörler, disk sağlığı, BIOS ve sürücü sürümleri. Uyarısı olan bölüm listede işaretlenir.
 - **Sistem sağlığı (salt okunur)** — bellek hızı (EXPO / XMP açık mı), Resizable BAR, ekran kartı ve SSD'lerin PCIe bağlantısı, Secure Boot, TPM; Windows bir donanım hatası (WHEA) kaydedince bildirim.
 - **Pil (dizüstü)** — şarj, yıpranma, kapasite, döngü sayısı, anlık şarj / deşarj gücü ve kalan süre. Prize takınca / çekince güç planını ve ekran yenileme hızını değiştirir.
@@ -47,7 +49,7 @@ PC Monitor, çoğu bilgisayarda birikmiş üretici araçlarının (sensör izley
 - **Kütüphane** — Steam, Epic, GOG ve Xbox'ı tarar; başka bir exe'yi elle ekleyebilirsiniz. Her oyunun kendi fan profili ve aydınlatması olabilir.
 - **Oyun modu** — oyun başlayınca güç planı, işlem önceliği, oyunun çalışacağı çekirdekler ve susturulan Windows bildirimleri; oyun kapanınca hepsi geri alınır.
 - **Oyun içi gösterge (OSD)** — FPS, %1 low, kare süresi, sıcaklıklar ve fazlası; seçtiğiniz monitörde ve köşede.
-- **Oyun geçmişi** — her oturumun süresi, ortalama FPS'i, %1 low değeri, en yüksek sıcaklıkları, işlemci kısılması ve FPS'i neyin sınırladığı; aynı oyunun önceki oturumlarıyla karşılaştırılır.
+- **Oyun geçmişi** — her oturumun süresi, ortalama FPS'i, %1 low değeri, en yüksek sıcaklıkları, işlemci kısılması, dakika dakika FPS, yük ve sıcaklığı, FPS'i neyin sınırladığı; aynı oyunun önceki oturumlarıyla karşılaştırılır.
 - **Benchmark** — FPS / %1 low istatistikli kayıt ve karşılaştırma (JSON / CSV).
 - **Mod profilleri** — anında geçiş (junction / hardlink), config yedekleri ve mod log analizi.
 - Klavye makroları, tuş atama ve oyunda Windows tuşu kilidi.
@@ -74,6 +76,8 @@ PC Monitor, çoğu bilgisayarda birikmiş üretici araçlarının (sensör izley
 |---|---|
 | ![Sensörler ve fanlar](docs/screenshots/tr/sensors.jpg) | ![Telemetri](docs/screenshots/tr/telemetry.jpg) |
 | **Sensörler ve Fanlar** | **Telemetri** |
+| ![Yük geçmişi](docs/screenshots/tr/recordings.jpg) | ![İşlemler](docs/screenshots/tr/processes.jpg) |
+| **Yük geçmişi** | **İşlemler** |
 | ![Oyunlar](docs/screenshots/tr/games.jpg) | ![Oyun Geçmişi](docs/screenshots/tr/history.jpg) |
 | **Oyunlar** | **Oyun Geçmişi** |
 | ![Oyun İçi Gösterge](docs/screenshots/tr/overlay.jpg) | ![Aydınlatma](docs/screenshots/tr/lighting.jpg) |
@@ -81,7 +85,7 @@ PC Monitor, çoğu bilgisayarda birikmiş üretici araçlarının (sensör izley
 | ![Ağ](docs/screenshots/tr/network.jpg) | ![Donanım](docs/screenshots/tr/hardware.jpg) |
 | **Ağ** | **Donanım** |
 
-<sub>Sürüm 0.6.0, örnek verilerle.</sub>
+<sub>Sürüm 0.7.0, örnek verilerle.</sub>
 
 ## Kurulum
 
@@ -155,6 +159,7 @@ Testler (gerçek donanım + geçici klasör üzerinde): `src-tauri` içinde `car
 | `src-tauri/src/keyhook.rs` | Makrolar, tuş atama, Windows tuşu kilidi |
 | `src-tauri/src/profiles.rs`, `logs.rs`, `benchmark.rs` | Mod profilleri, log analizi, benchmark |
 | `src-tauri/src/sessions.rs`, `playfps.rs` | Oyun geçmişi |
+| `src-tauri/src/loadlog.rs`, `excel.rs` | Yük geçmişi; Excel dosyaları |
 | `src-tauri/src/overlay.rs` | Oyun içi gösterge penceresi |
 | `src-tauri/src/bridge.rs` | Yardımcı süreci başlatma ve onunla konuşma |
 | `src-tauri/src/approval.rs` | Kullanıcı bir kez onayladıysa yardımcı süreci sormadan başlatma |
@@ -165,7 +170,7 @@ Testler (gerçek donanım + geçici klasör üzerinde): `src-tauri` içinde `car
 | `src/lib/i18n/` | İngilizce çeviriler (kaynak dil Türkçe) |
 | `diag/` | Uniwill EC ve yardımcı süreç için tanı betikleri |
 
-Ayarlar, profiller, yedekler, benchmark sonuçları ve sensör kayıtları `%APPDATA%\com.pcmonitor.app` altında tutulur.
+Ayarlar, profiller, yedekler, benchmark sonuçları, yük geçmişi ve sensör kayıtları `%APPDATA%\com.pcmonitor.app` altında tutulur.
 
 ## Lisans
 
