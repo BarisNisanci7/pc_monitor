@@ -84,6 +84,9 @@ namespace PcmBridge
         public static string Script(List<Rule> rules)
         {
             var sb = new StringBuilder();
+            // Before any cmdlet: PowerShell also loads modules from the user's own folder, where any
+            // program could leave one, and this script runs as administrator.
+            sb.AppendLine("$env:PSModulePath = $PSHOME + '\\Modules'");
             sb.AppendLine("[Console]::OutputEncoding = [Text.Encoding]::UTF8; $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'");
             // The stored policies and firewall rules were made by the first version of this feature.
             sb.AppendLine("try { Get-NetQosPolicy -ErrorAction SilentlyContinue | Where-Object { $_.Name -like " + Q(QosPrefix + "*") + " } | Remove-NetQosPolicy -Confirm:$false } catch { Write-Output ('ERR ' + $_.Exception.Message) }");
